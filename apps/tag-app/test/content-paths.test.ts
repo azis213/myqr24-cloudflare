@@ -8,6 +8,8 @@ import {
   globalItemVariantKey,
   tagContentFileKey,
   tagContentFileName,
+  tagContentSourceFileName,
+  tagContentSourceKey,
   tagElementFileKey,
   tagElementFileName,
   tagItemFileKey,
@@ -21,15 +23,19 @@ describe("content path derivation", () => {
     expect(CONTENT_ROOT).toBe("content/v1");
     expect(ITEM_FILE_NAME).toBe("item.json");
     expect(tagContentFileName(8)).toBe("tag-rev8.json");
+    expect(tagContentSourceFileName(8)).toBe("tag-rev8.template.json");
     expect(tagElementFileName(8)).toBe("element-rev8.json");
     expect(descriptionFileName(7)).toBe("content-rev7.json");
     expect(() => tagContentFileName(0)).toThrow();
+    expect(() => tagContentSourceFileName(0)).toThrow();
     expect(() => tagElementFileName(1.5)).toThrow();
   });
 
   it("derives every operative path from numeric identifiers only", () => {
     expect(tagContentFileKey(623187229, "tag-rev8.json"))
       .toBe("content/v1/tags/623187229/tag-rev8.json");
+    expect(tagContentSourceKey(623187229, 8))
+      .toBe("content/v1/tags/623187229/tag-rev8.template.json");
     expect(tagElementFileKey(623187229, "cel_gallery", "element-rev8.json"))
       .toBe("content/v1/tags/623187229/elements/cel_gallery/element-rev8.json");
     expect(tagItemFileKey(623187229, 1850000000000000))

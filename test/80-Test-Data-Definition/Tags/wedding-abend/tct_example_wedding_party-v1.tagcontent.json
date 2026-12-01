@@ -106,7 +106,7 @@
           }
         ]
       },
-      "displayOrder": 20,
+      "displayOrder": 30,
       "elementId": "cel_dress",
       "elementType": "callout",
       "items": {
@@ -117,9 +117,9 @@
       },
       "placement": {
         "order": {
-          "desktop": 20,
-          "mobile": 20,
-          "tablet": 20
+          "desktop": 30,
+          "mobile": 30,
+          "tablet": 30
         },
         "span": {
           "desktop": 6,
@@ -147,15 +147,11 @@
               "width": 1
             },
             "columns": [
-              {
-                "align": "start"
-              },
+              {},
               {
                 "align": "end"
               },
-              {
-                "align": "start"
-              }
+              {}
             ],
             "rows": [
               {
@@ -323,7 +319,7 @@
           }
         ]
       },
-      "displayOrder": 30,
+      "displayOrder": 40,
       "elementId": "cel_bar",
       "elementType": "text",
       "items": {
@@ -336,9 +332,9 @@
       },
       "placement": {
         "order": {
-          "desktop": 30,
-          "mobile": 30,
-          "tablet": 30
+          "desktop": 40,
+          "mobile": 40,
+          "tablet": 40
         },
         "span": {
           "desktop": 6,
@@ -381,7 +377,7 @@
           }
         ]
       },
-      "displayOrder": 50,
+      "displayOrder": 60,
       "elementId": "cel_gallery",
       "elementType": "gallery",
       "items": {
@@ -408,9 +404,9 @@
       },
       "placement": {
         "order": {
-          "desktop": 50,
-          "mobile": 50,
-          "tablet": 50
+          "desktop": 60,
+          "mobile": 60,
+          "tablet": 60
         },
         "span": {
           "desktop": 12,
@@ -461,7 +457,7 @@
           }
         ]
       },
-      "displayOrder": 60,
+      "displayOrder": 70,
       "elementId": "cel_docs",
       "elementType": "documents",
       "items": {
@@ -478,9 +474,9 @@
       },
       "placement": {
         "order": {
-          "desktop": 60,
-          "mobile": 60,
-          "tablet": 60
+          "desktop": 70,
+          "mobile": 70,
+          "tablet": 70
         },
         "span": {
           "desktop": 8,
@@ -525,7 +521,7 @@
         "label": "Playlist öffnen",
         "url": "https://example.org/playlist"
       },
-      "displayOrder": 70,
+      "displayOrder": 80,
       "elementId": "cel_link",
       "elementType": "external-link",
       "items": {
@@ -536,9 +532,9 @@
       },
       "placement": {
         "order": {
-          "desktop": 70,
-          "mobile": 70,
-          "tablet": 70
+          "desktop": 80,
+          "mobile": 80,
+          "tablet": 80
         },
         "span": {
           "desktop": 4,
@@ -549,7 +545,7 @@
       "visibility": "public"
     },
     {
-      "displayOrder": 80,
+      "displayOrder": 90,
       "elementId": "cel_divider",
       "elementType": "divider",
       "items": {
@@ -560,9 +556,9 @@
       },
       "placement": {
         "order": {
-          "desktop": 80,
-          "mobile": 80,
-          "tablet": 80
+          "desktop": 90,
+          "mobile": 90,
+          "tablet": 90
         },
         "span": {
           "desktop": 12,
@@ -593,7 +589,7 @@
           ]
         }
       },
-      "displayOrder": 40,
+      "displayOrder": 50,
       "elementId": "cel_document_jlzb8b",
       "elementType": "document",
       "items": {
@@ -609,9 +605,9 @@
       },
       "placement": {
         "order": {
-          "desktop": 40,
-          "mobile": 40,
-          "tablet": 40
+          "desktop": 50,
+          "mobile": 50,
+          "tablet": 50
         },
         "span": {
           "desktop": 12,
@@ -628,6 +624,70 @@
           "min": 0,
           "required": false,
           "slotId": "document"
+        }
+      ],
+      "visibility": "public"
+    },
+    {
+      "actions": {
+        "delete": {
+          "enabled": true,
+          "principals": [
+            "owner"
+          ]
+        },
+        "upload": {
+          "acceptedTypes": [
+            "image"
+          ],
+          "afterUpload": "ready",
+          "enabled": true,
+          "maxFileSizeMb": 10,
+          "maxItemsPerPrincipal": 12,
+          "principals": [
+            "owner"
+          ]
+        }
+      },
+      "displayOrder": 20,
+      "elementId": "cel_image_czbgxr",
+      "elementType": "image",
+      "items": {
+        "mode": "dynamic",
+        "slotIds": [
+          "image"
+        ]
+      },
+      "payload": {
+        "fit": "contain",
+        "maxHeight": "auto",
+        "zoom": "tap"
+      },
+      "placement": {
+        "order": {
+          "desktop": 20,
+          "mobile": 20,
+          "tablet": 20
+        },
+        "span": {
+          "desktop": 12,
+          "mobile": 12,
+          "tablet": 12
+        }
+      },
+      "slots": [
+        {
+          "accepts": [
+            "image"
+          ],
+          "max": 12,
+          "min": 0,
+          "presentation": {
+            "caption": "optional",
+            "fit": "contain"
+          },
+          "required": false,
+          "slotId": "image"
         }
       ],
       "visibility": "public"

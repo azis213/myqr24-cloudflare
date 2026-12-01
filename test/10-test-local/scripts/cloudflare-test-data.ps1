@@ -30,6 +30,20 @@ function Read-LocalEnvironment {
     return $values
 }
 
+function Test-LocalPlaceholderValue {
+    param([string]$Value)
+
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $true }
+    return $Value -match '^(replace-with|change-me|changeme)'
+}
+
+function Get-LocalFileHash {
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return 'missing' }
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+}
+
 function Set-LocalEnvironmentDefaults {
     param([Parameter(Mandatory = $true)][string]$EnvironmentFile)
 
@@ -38,43 +52,67 @@ function Set-LocalEnvironmentDefaults {
         $lines.Add($line)
     }
 
+    # Edge-Router und Codec müssen denselben Feistel-Schlüssel verwenden (gleiche
+    # Permutation). Ein vorhandener echter Wert gewinnt; sonst wird genau einmal
+    # ein neuer erzeugt und für beide Variablen geschrieben.
+    $existing = Read-LocalEnvironment -EnvironmentFile $EnvironmentFile
+    $feistel = $null
+    foreach ($name in @('LOCAL_EDGE_FEISTEL_SECRET', 'LOCAL_CODEC_FEISTEL_SECRET')) {
+        $candidate = [string]$existing[$name]
+        if (-not (Test-LocalPlaceholderValue $candidate)) {
+            $feistel = $candidate
+            break
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($feistel)) { $feistel = New-LocalSecret 'local-feistel' }
+
     $defaults = [ordered]@{
-        LOCAL_TCP_PORT                    = '8080'
-        LOCAL_TCC_PORT                    = '5174'
-        LOCAL_TAG_APP_PORT                = '5173'
-        LOCAL_TAG_APP_PWA_PORT            = '4174'
-        LOCAL_TAG_APP_BIND_ADDRESS        = '0.0.0.0'
-        LOCAL_TAG_APP_API_PORT            = '8787'
-        LOCAL_MEDIA_SIGNER_PORT           = '8789'
-        LOCAL_EDGE_ROUTER_PORT            = '8786'
-        LOCAL_CODEC_PORT                  = '8788'
-        LOCAL_APP_BOOTSTRAP_SECRET        = (New-LocalSecret 'local-bootstrap')
-        LOCAL_APP_PIN_PEPPER              = (New-LocalSecret 'local-pin-pepper')
-        LOCAL_APP_MEDIA_SIGNER_KEY        = (New-LocalSecret 'local-media-signer')
-        LOCAL_APP_LOCAL_SEED_KEY          = (New-LocalSecret 'local-seed')
-        LOCAL_EDGE_FEISTEL_SECRET         = (New-LocalSecret 'local-edge-feistel')
+        LOCAL_TCP_PORT                     = '8080'
+        LOCAL_TCC_PORT                     = '5174'
+        LOCAL_TAG_APP_PORT                 = '5173'
+        LOCAL_TAG_APP_PWA_PORT             = '4174'
+        LOCAL_TAG_APP_BIND_ADDRESS         = '0.0.0.0'
+        LOCAL_TAG_APP_API_PORT             = '8787'
+        LOCAL_MEDIA_SIGNER_PORT            = '8789'
+        LOCAL_EDGE_ROUTER_PORT             = '8786'
+        LOCAL_CODEC_PORT                   = '8788'
+        LOCAL_APP_BOOTSTRAP_SECRET         = (New-LocalSecret 'local-bootstrap')
+        LOCAL_APP_PIN_PEPPER               = (New-LocalSecret 'local-pin-pepper')
+        LOCAL_APP_MEDIA_SIGNER_KEY         = (New-LocalSecret 'local-media-signer')
+        LOCAL_APP_LOCAL_SEED_KEY           = (New-LocalSecret 'local-seed')
+        LOCAL_EDGE_FEISTEL_SECRET          = $feistel
+        LOCAL_CODEC_FEISTEL_SECRET         = $feistel
         LOCAL_EDGE_REDIRECT_SIGNING_SECRET = (New-LocalSecret 'local-edge-redirect')
     }
 
+    $generated = [System.Collections.Generic.List[string]]::new()
     foreach ($name in $defaults.Keys) {
         $pattern = '^\s*' + [regex]::Escape($name) + '=(.*)$'
         $found = $false
         for ($index = 0; $index -lt $lines.Count; $index++) {
             if ($lines[$index] -match $pattern) {
                 $found = $true
-                if ([string]::IsNullOrWhiteSpace($Matches[1])) {
+                $currentValue = $Matches[1].Trim()
+                $isSecret = $name -match '(SECRET|KEY|PEPPER)$'
+                if ([string]::IsNullOrWhiteSpace($currentValue) -or ($isSecret -and (Test-LocalPlaceholderValue $currentValue))) {
                     $lines[$index] = "$name=$($defaults[$name])"
+                    $generated.Add($name)
                 }
                 break
             }
         }
         if (-not $found) {
             $lines.Add("$name=$($defaults[$name])")
+            $generated.Add($name)
         }
     }
 
     $encoding = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllLines($EnvironmentFile, $lines, $encoding)
+
+    if ($generated.Count -gt 0) {
+        Write-Host "Lokale Werte ergänzt (stabil ab jetzt): $($generated -join ', ')" -ForegroundColor Yellow
+    }
 }
 
 function Set-LocalDevVars {
@@ -231,6 +269,13 @@ function Initialize-LocalCloudflareStateVolume {
     if ($LASTEXITCODE -ne 0) {
         throw "Docker volume $VolumeName could not be initialized."
     }
+}
+
+function Test-LocalCloudflareStateVolume {
+    param([Parameter(Mandatory = $true)][string]$VolumeName)
+
+    $existing = & docker volume ls --filter "name=^$([regex]::Escape($VolumeName))$" --format '{{.Name}}'
+    return $existing -eq $VolumeName
 }
 
 function Remove-LocalCloudflareStateVolume {

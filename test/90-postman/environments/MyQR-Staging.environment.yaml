@@ -6,3 +6,7 @@ values:
     value: ''
   - key: hostname-tag-api
     value: ''
+  - key: hostname-tag-app
+    value: ''
+  - key: publisher-key
+    value: ''

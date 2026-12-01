@@ -30,6 +30,15 @@ export function tagContentFileName(revision: number): string {
   return `tag-rev${revisionNumber(revision)}.json`;
 }
 
+/**
+ * Original-Template einer Revision (Designer-Quelle). Wird bei jedem Publish
+ * neben dem Laufzeitdokument abgelegt und über die Revision adressiert; eine
+ * eigene Revisionsverwaltung gibt es nicht.
+ */
+export function tagContentSourceFileName(revision: number): string {
+  return `tag-rev${revisionNumber(revision)}.template.json`;
+}
+
 export function tagElementFileName(revision: number): string {
   return `element-rev${revisionNumber(revision)}.json`;
 }
@@ -90,6 +99,11 @@ function descriptionSegment(value: string): string {
 
 export function tagContentFileKey(tagNumericId: number | string, contentFile: string): string {
   return `${CONTENT_ROOT}/tags/${numericSegment(tagNumericId)}/${contentFileSegment(contentFile)}`;
+}
+
+/** R2-Schlüssel der Original-Quelle einer Revision (`tag-rev{N}.template.json`). */
+export function tagContentSourceKey(tagNumericId: number | string, revision: number): string {
+  return tagContentFileKey(tagNumericId, tagContentSourceFileName(revision));
 }
 
 export function tagElementFileKey(

@@ -1,7 +1,7 @@
 # Refinement: TAG-App-API – Upload eines TAG-Content-Templates
 
-**Status:** unverbindliches Refinement (Rev. 7: Item-Fähigkeit, Lese-Parameter und Element-Items)
-**Revision:** 7
+**Status:** unverbindliches Refinement (Rev. 8: Original-Template je Revision)
+**Revision:** 8
 **Stand:** 2026-11-26
 **Geltungsbereich:** `apps/tag-app` (Worker `app-api`, D1 `database/0002_tag_content.sql`, R2 `PRIVATE_CONTENT`), Consumer TAG Control Center/TCP und TAG-Content-Designer
 **Verbindlichkeit:** gemäß [`../README.md`](../README.md) ausdrücklich **keine** Anforderung, kein Contract und keine Umsetzungsgrundlage
@@ -282,7 +282,7 @@ Strukturierte Fehler sind hier bewusst zulässig, weil der Aufrufer ein authenti
 | `max` je Slot | 64 | `MAX_ITEMS_PER_SLOT` |
 | Absätze je Textfeld | 16, Zeichen je Absatz 2048, Überschrift 120 | `MAX_PARAGRAPHS`, `MAX_TEXT_LENGTH`, `MAX_HEADING_LENGTH` |
 | Tabellen | 2 je Feld, 6 Spalten, 20 Zeilen, 200 Zeichen/Zelle | `MAX_TABLES`, `MAX_TABLE_*` |
-| Tag-Dokument (`view` + `elements[]`) | 128 kB | `MAX_DOCUMENT_BYTES`; deckt seit `D-14` auch alle Element-Nutzlasten |
+| Tag-Dokument (`view` + `elements[]`) | 128 kB | `MAX_DOCUMENT_BYTES`; deckt seit `D-14` auch alle Element-Nutzlasten; typisch 1,4–1,9× der Quelle, daher effektive Template-Grenze ~60–70 kB (`D-29`) |
 | `elementIds` | ≤ 24 Einträge in der Antwort | `MAX_ELEMENTS` |
 
 ### 6.6 Definition abrufen
@@ -762,7 +762,18 @@ Jeder Fehler **vor** Schritt 9 (R2) führt zu keinem Schreibvorgang. Fehler in S
 
 - verwaiste R2-Objekte (Tag-Revisionen ohne D1-Referenz, plus Altbestand Element-Dokumente),
 - alte Revisionen jenseits der Aufbewahrung,
-- `pending`-Items und deren Varianten (gehört zum Item-Upload).
+- `pending`-Items und deren Varianten (gehört zum Item-Upload),
+- Projektions-Drift: Ältere Revisionen behalten die damalige Projektion; ein Rebuild aus `tag-rev{N}.template.json` ist bewusst nicht Teil von v1 (Betriebs-/Admin-Aufgabe).
+
+### 12.6 Größenbudget Quelle/Projektion
+
+| Template (`schemaVersion 4`) | Quelle (Zeilen / Bytes) | Projektion (Zeilen / Bytes) | Faktor |
+| --- | ---: | ---: | ---: |
+| `vault-standard` | 406 / 8.405 | 568 / 13.128 | 1,40× / 1,56× |
+| `lost-found-luggage` | 506 / 11.146 | 794 / 20.321 | 1,57× / 1,82× |
+| `maintenance-heat-pump` | 633 / 14.198 | 1.050 / 27.017 | 1,66× / 1,90× |
+
+Messung mit `buildProjection` + `canonicalize` (2 Leerzeichen, sortierte Keys) auf den Designer-Beispielen unter `public/templates/**`. Die Beispiele enthalten keine `hidden`-Elemente; ausgeblendete Elemente würden die Projektion verkleinern. Die Differenz entsteht durch die doppelte Element-Nutzlast (`view.vault.blocks` und `elements[].payload`), abgeleitete Klartextfelder und den Dokument-Wrapper. Bei ~70 kB Template-Größe ist das 128-KiB-Ziel der Projektion erreicht; für Autoren gilt daher eine konservative Grenze von ~60–70 kB (`D-29`).
 
 ---
 
@@ -908,6 +919,11 @@ Nach jedem Publish ist ein Smoke-Test möglich: `GET /api/v1/tags/{tagId}/conten
 | `D-22` | Sichtbarkeitsprojektion | `viewAs=scanner\|guest\|owner` filtert View, Elemente und Items; das Credential bestimmt die erlaubten Werte. Sessions verengen nur, `TAG_CONTENT_API_KEY_S01` deckt alle Rollen (Standard `owner`) | **umgesetzt** |
 | `D-23` | View-Filterung | Blöcke tragen `elementId`, `visibility`, `items.mode`; die Content-Route filtert `view.vault.blocks` bei **jedem** Aufruf nach Sichtbarkeit. Ältere Dokumente ohne `visibility` gelten als `public` | **umgesetzt** |
 | `D-24` | Element-Items-Route | `GET …/elements/{elementId}/items` liefert dieselbe Item-Struktur wie `items=true` inkl. `displayMode` und `itemsEtag` (304 bei `If-None-Match`); 404 neutral bei unbekanntem/unsichtbarem Element | **umgesetzt** |
+| `D-25` | Original-Template je Revision | Jeder erfolgreiche Publish schreibt zusätzlich `content/v1/tags/{numeric}/tag-rev{N}.template.json` mit dem **unveränderten** `template`-Block aus dem Request (nicht die normalisierte Projektion). Auch `unchanged` aktualisiert die Quelle der aktuellen Revision. Keine Revisionsverwaltung, keine neue Tabelle; die Referenz ist `tag_content.content_revision` | **umgesetzt** |
+| `D-26` | Quelle laden | `GET /api/v1/tags/{tagId}/content/template[?revision=N]` (Publisher) liefert die Quelle byte-identisch mit `ETag`/`X-Content-Revision`; Default ist die aktuelle Revision. `404 template_not_found` für Altbestand ohne Quelle | **umgesetzt** |
+| `D-27` | Element-Konflikt im Fehler | `409 elements_in_use` nennt je Element `elementId`, `elementType` und `itemCount` in `error.elements[]` und in der Meldung (`cel_gallery (gallery, 3 Items)`) | **umgesetzt** |
+| `D-28` | Zwei-Dokumente-Modell | Quelle (`*.template.json`) bleibt die Autoren-Wahrheit für den Designer-Round-Trip; die Projektion (`*.json`) bleibt der Laufzeit-Cache für PWA und Publisher-GET. Eine Konsolidierung auf nur ein Dokument wurde verworfen: Die Projektion ist abgeleitet (Texte, Sichtbarkeit, `elementId`/`items`), Items liegen in D1 und ändern sich ohne Revision, `ETag`/`304` kommen aus gespeichertem SHA-256/Bytes, und die Schema-Migration gehört in den Publish statt in jeden Read. Kein Rebuild-Endpunkt in v1 | **entschieden** |
+| `D-29` | Größenverhältnis Quelle/Projektion | Die Projektion ist bewusst ~1,4–1,9× so groß wie die Quelle (doppelte Nutzlast in `view.vault.blocks` und `elements[]`, abgeleitete Klartextfelder, Wrapper). Beide werden gegen 128 KiB geprüft; daraus folgt eine effektive Template-Grenze von ~60–70 KiB. Minify/Dedupe wurden geprüft und für v1 verworfen (ein R2-Objekt, ein Hash, O(1)-Reads) | **entschieden** |
 
 ---
 

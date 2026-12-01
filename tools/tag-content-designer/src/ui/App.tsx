@@ -105,6 +105,10 @@ export function App({
   const [publishResult, setPublishResult] = useState<Record<string, unknown> | null>(null);
   const [publishConfirm, setPublishConfirm] = useState("");
   const [publishBusy, setPublishBusy] = useState(false);
+  const [sourceRevision, setSourceRevision] = useState("");
+  const [sourceBusy, setSourceBusy] = useState(false);
+  const [sourceStatus, setSourceStatus] = useState("");
+  const [sourceError, setSourceError] = useState("");
   const [testTagRouting, setTestTagRouting] = useState({
     status: "active",
     targetType: "internal",
@@ -678,8 +682,14 @@ export function App({
         const detail = apiError && typeof apiError === "object" && "message" in apiError
           ? String((apiError as { message: unknown }).message)
           : typeof apiError === "string" ? apiError : `Publish fehlgeschlagen (HTTP ${response.status}).`;
+        const blocked = apiError && typeof apiError === "object" && Array.isArray((apiError as { elements?: unknown }).elements)
+          ? ((apiError as { elements: Array<{ elementId?: unknown; elementType?: unknown; itemCount?: unknown }> }).elements)
+          : [];
+        const elementHint = blocked.length > 0
+          ? ` Betroffen: ${blocked.map((entry) => `${String(entry.elementId)} (${String(entry.elementType ?? "?")}, ${String(entry.itemCount ?? 0)} Items)`).join(", ")}.`
+          : "";
         setPublishResult(result);
-        throw new Error(detail);
+        throw new Error(`${detail}${elementHint}`);
       }
       setPublishResult(result);
       setPublishStatus(`Erfolgreich veröffentlicht: Revision ${String(result.revision ?? "unbekannt")} · ${String(result.status ?? "OK")}.`);
@@ -690,6 +700,57 @@ export function App({
       setPublishBusy(false);
     }
   }, [blocking, doc.template.name, publishConfirm, publishEnvironment, publishNumericId, publishTagId, state.doc, testTagRouting.status, testTagRouting.targetType]);
+
+  const loadSourceFromTag = useCallback(async () => {
+    setSourceStatus("");
+    setSourceError("");
+    const tagId = publishTagId.trim().toLowerCase();
+    if (!/^(?:[0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})$/u.test(tagId)) {
+      setSourceError("Bitte zuerst eine gültige TAG-ID eingeben (6, 8 oder 10 Zeichen).");
+      return;
+    }
+    const revisionText = sourceRevision.trim();
+    if (revisionText && !/^[1-9][0-9]*$/u.test(revisionText)) {
+      setSourceError("Revision muss eine positive Ganzzahl sein oder leer bleiben.");
+      return;
+    }
+    setSourceBusy(true);
+    try {
+      const response = await fetch("/__tag-content/source", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          environment: publishEnvironment,
+          tagId,
+          ...(revisionText ? { revision: Number(revisionText) } : {}),
+        }),
+      });
+      const result = await response.json() as { template?: unknown; revision?: unknown; error?: unknown };
+      if (!response.ok) {
+        const apiError = result.error;
+        const detail = apiError && typeof apiError === "object" && "message" in apiError
+          ? String((apiError as { message: unknown }).message)
+          : typeof apiError === "string" ? apiError : `Original-Quelle konnte nicht geladen werden (HTTP ${response.status}).`;
+        throw new Error(detail);
+      }
+      if (!result.template || typeof result.template !== "object" || Array.isArray(result.template)) {
+        throw new Error("Antwort enthält kein Template.");
+      }
+      loadTemplateFromText(JSON.stringify(result.template), null);
+      setTemplateHandle(null);
+      setSample(null);
+      setPublishTagId(tagId);
+      const revision = typeof result.revision === "number" ? result.revision : null;
+      if (revision !== null) setSourceRevision(String(revision));
+      setSourceStatus(
+        `Original-Quelle aus Revision ${revision ?? "?"} geladen.${publishNumericId ? "" : " Numeric-ID noch auflösen, bevor publiziert wird."}`,
+      );
+    } catch (caught) {
+      setSourceError(caught instanceof Error ? caught.message : "Quelle konnte nicht geladen werden.");
+    } finally {
+      setSourceBusy(false);
+    }
+  }, [loadTemplateFromText, publishEnvironment, publishNumericId, publishTagId, sourceRevision]);
 
   const openPublishDialog = useCallback(() => {
     setPublishError("");
@@ -1093,6 +1154,23 @@ export function App({
               </div>
             </section>
             <section className="publish-tabpanel" role="tabpanel" id="manage-panel" aria-labelledby="manage-tab" hidden={publishDialogTab !== "manage"}>
+            <fieldset className="publish-admin-fields" disabled={publishBusy || sourceBusy}>
+              <legend>Original-Quelle aus TAG laden</legend>
+              <p className="publish-admin-note">
+                Lädt das beim Publish gespeicherte Original-Template (Designer-JSON) der gewählten Revision.
+                Element-IDs bleiben erhalten, damit vorhandene Items zugeordnet bleiben. Leer = aktuelle Revision.
+              </p>
+              <label>Revision
+                <input aria-label="Quell-Revision" type="number" min="1" step="1" placeholder="aktuell" value={sourceRevision} onChange={(event) => setSourceRevision(event.target.value)} />
+              </label>
+              <div className="publish-actions">
+                <button type="button" disabled={publishBusy || sourceBusy || !publishTagId.trim()} onClick={() => void loadSourceFromTag()}>
+                  {sourceBusy ? "Bitte warten…" : "Original-Quelle laden"}
+                </button>
+              </div>
+              {sourceStatus ? <p className="publish-success" role="status">{sourceStatus}</p> : null}
+              {sourceError ? <p className="errorbar publish-error" role="alert">{sourceError}</p> : null}
+            </fieldset>
             <fieldset className="publish-admin-fields" disabled={publishBusy}>
               <legend>Test-TAG-Verwaltung · {publishEnvironment === "local" ? "Lokal" : "Staging"}</legend>
               <button type="button" disabled={publishBusy} title="Lokal nutzt den lokalen Test-Key; Staging benötigt den getrennten TAG_TEST_ADMIN_KEY_S01. Ohne Freigabe bleiben die Verwaltungsaktionen deaktiviert." onClick={() => void checkTestTagAdmin()}>Verwaltungs-API prüfen</button>

@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [switch]$ResetData,
-    [switch]$SkipSmoke
+    [switch]$SkipSmoke,
+    [switch]$Reseed
 )
 
 Set-StrictMode -Version Latest
@@ -19,6 +20,9 @@ $routingSeedSqlFile = Join-Path $seedRoot 'generated-routing.sql'
 $helper = Join-Path $testRoot 'scripts\cloudflare-test-data.ps1'
 $startTcpScript = Join-Path $testRoot 'scripts\start-local-test.ps1'
 $smokeScript = Join-Path $testRoot 'scripts\app-api-smoke.mjs'
+$seedMarker = Join-Path $testRoot '.seeded'
+$tagDevVars = Join-Path $repositoryRoot 'apps\tag-app\.dev.vars'
+$edgeDevVars = Join-Path $repositoryRoot 'apps\edge-router\.dev.vars'
 
 . $helper
 
@@ -27,24 +31,35 @@ if (-not (Test-Path -LiteralPath $environmentFile -PathType Leaf)) {
     Write-Warning "Created $environmentFile. Review the synthetic local values before sharing this environment."
 }
 
+$envBefore = Get-LocalFileHash -Path $environmentFile
 Set-LocalEnvironmentDefaults -EnvironmentFile $environmentFile
+$envChanged = $envBefore -ne (Get-LocalFileHash -Path $environmentFile)
 $values = Read-LocalEnvironment -EnvironmentFile $environmentFile
 
-Set-LocalDevVars -Path (Join-Path $repositoryRoot 'apps\tag-app\.dev.vars') -Updates @{
+$devVarsBefore = "$(Get-LocalFileHash -Path $tagDevVars)|$(Get-LocalFileHash -Path $edgeDevVars)"
+Set-LocalDevVars -Path $tagDevVars -Updates @{
     APP_BOOTSTRAP_SECRET_S01 = $values['LOCAL_APP_BOOTSTRAP_SECRET']
     APP_PIN_PEPPER_S01       = $values['LOCAL_APP_PIN_PEPPER']
     APP_MEDIA_SIGNER_KEY_S01 = $values['LOCAL_APP_MEDIA_SIGNER_KEY']
     APP_LOCAL_SEED_KEY       = $values['LOCAL_APP_LOCAL_SEED_KEY']
 }
-Set-LocalDevVars -Path (Join-Path $repositoryRoot 'apps\edge-router\.dev.vars') -Updates @{
+Set-LocalDevVars -Path $edgeDevVars -Updates @{
     FEISTEL_SECRET_S01          = $values['LOCAL_EDGE_FEISTEL_SECRET']
     REDIRECT_SIGNING_SECRET_S01 = $values['LOCAL_EDGE_REDIRECT_SIGNING_SECRET']
     APP_BOOTSTRAP_SECRET_S01    = $values['LOCAL_APP_BOOTSTRAP_SECRET']
 }
+$devVarsChanged = $devVarsBefore -ne "$(Get-LocalFileHash -Path $tagDevVars)|$(Get-LocalFileHash -Path $edgeDevVars)"
+$secretsChanged = $envChanged -or $devVarsChanged
+if ($secretsChanged) {
+    Write-Host 'Lokale Secrets haben sich geändert; Worker werden neu erstellt.' -ForegroundColor Yellow
+}
 
+$stateVolumeExisted = Test-LocalCloudflareStateVolume -VolumeName $stateVolumeName
 if ($ResetData) {
     Stop-LocalCloudflareServices -RepositoryRoot $repositoryRoot -EnvironmentFile $environmentFile -ComposeFile $composeFile
     Remove-LocalCloudflareStateVolume -VolumeName $stateVolumeName
+    Remove-Item -LiteralPath $seedMarker -Force -ErrorAction SilentlyContinue
+    $stateVolumeExisted = $false
     Write-Host 'Cloudflare local D1/R2/KV state reset.' -ForegroundColor Yellow
 }
 
@@ -58,6 +73,13 @@ if ($LASTEXITCODE -ne 0) {
 
 Invoke-LocalCompose -RepositoryRoot $repositoryRoot -EnvironmentFile $environmentFile -ComposeFile $composeFile `
     -Arguments @('--profile', 'cloudflare', 'up', '--detach')
+
+if ($secretsChanged) {
+    # `up` allein lässt laufende Container mit alten Secrets weiterlaufen; nur ein
+    # Recreate übernimmt die neuen .dev.vars-/env-Werte (Codec schreibt sie beim Start).
+    Invoke-LocalCompose -RepositoryRoot $repositoryRoot -EnvironmentFile $environmentFile -ComposeFile $composeFile `
+        -Arguments @('--profile', 'cloudflare', 'up', '--detach', '--force-recreate', 'tag-app-api', 'edge-router', 'tag-codec')
+}
 
 $apiPort = [int]$values['LOCAL_TAG_APP_API_PORT']
 $edgePort = [int]$values['LOCAL_EDGE_ROUTER_PORT']
@@ -76,21 +98,38 @@ Invoke-LocalCompose -RepositoryRoot $repositoryRoot -EnvironmentFile $environmen
         '--config', 'wrangler.app-api.local.toml'
     )
 
-Invoke-LocalAppApiSeed -ApiPort $apiPort -SeedKey $values['LOCAL_APP_LOCAL_SEED_KEY']
-Install-CloudflareSeed -RepositoryRoot $repositoryRoot -EnvironmentFile $environmentFile -ComposeFile $composeFile -RoutingSqlFile $routingSeedSqlFile
+$seedMarkerExists = Test-Path -LiteralPath $seedMarker -PathType Leaf
+# Ein **bestehendes** State-Volume gilt als initialisiert, auch wenn der Marker
+# (Einführung dieser Logik) noch fehlt. Damit werden vorhandene Publish-Stände
+# beim ersten Start nach dem Update nicht überschrieben.
+$needsSeed = $Reseed -or (-not $stateVolumeExisted)
+if ($needsSeed) {
+    Invoke-LocalAppApiSeed -ApiPort $apiPort -SeedKey $values['LOCAL_APP_LOCAL_SEED_KEY']
+    Install-CloudflareSeed -RepositoryRoot $repositoryRoot -EnvironmentFile $environmentFile -ComposeFile $composeFile -RoutingSqlFile $routingSeedSqlFile
+    Set-Content -LiteralPath $seedMarker -Value (Get-Date).ToString('o') -Encoding utf8
 
-Invoke-LocalCompose -RepositoryRoot $repositoryRoot -EnvironmentFile $environmentFile -ComposeFile $composeFile `
-    -Arguments @('restart', 'edge-router')
-Wait-LocalTcpPort -Port $edgePort -TimeoutSeconds 120
-Wait-LocalTcpPort -Port $codecPort -TimeoutSeconds 120
-Start-Sleep -Seconds 3
+    Invoke-LocalCompose -RepositoryRoot $repositoryRoot -EnvironmentFile $environmentFile -ComposeFile $composeFile `
+        -Arguments @('restart', 'edge-router')
+    Wait-LocalTcpPort -Port $edgePort -TimeoutSeconds 120
+    Wait-LocalTcpPort -Port $codecPort -TimeoutSeconds 120
+    Start-Sleep -Seconds 3
+}
+else {
+    if (-not $seedMarkerExists) {
+        Set-Content -LiteralPath $seedMarker -Value ("existing:" + (Get-Date).ToString('o')) -Encoding utf8
+    }
+    Write-Host 'Seeding übersprungen: lokaler Stand ist bereits initialisiert (mit -Reseed erzwingen).' -ForegroundColor DarkYellow
+}
 
 if (-not $SkipSmoke) {
     $previousSecret = $env:APP_BOOTSTRAP_SECRET_S01
     $previousBaseUrl = $env:APP_API_BASE_URL
+    $previousExpect = $env:APP_API_SMOKE_EXPECT
     try {
         $env:APP_BOOTSTRAP_SECRET_S01 = $values['LOCAL_APP_BOOTSTRAP_SECRET']
         $env:APP_API_BASE_URL = "http://127.0.0.1:$apiPort"
+        # Nur direkt nach dem Seeding werden Galerie/Item/Revision 8 erwartet.
+        $env:APP_API_SMOKE_EXPECT = if ($needsSeed) { 'seed' } else { 'basic' }
 
         $apiSmokeDeadline = (Get-Date).AddSeconds(60)
         $apiSmokeExit = 1
@@ -112,6 +151,8 @@ if (-not $SkipSmoke) {
         else { $env:APP_BOOTSTRAP_SECRET_S01 = $previousSecret }
         if ($null -eq $previousBaseUrl) { Remove-Item Env:\APP_API_BASE_URL -ErrorAction SilentlyContinue }
         else { $env:APP_API_BASE_URL = $previousBaseUrl }
+        if ($null -eq $previousExpect) { Remove-Item Env:\APP_API_SMOKE_EXPECT -ErrorAction SilentlyContinue }
+        else { $env:APP_API_SMOKE_EXPECT = $previousExpect }
     }
 
     $curl = Get-Command curl.exe -ErrorAction SilentlyContinue

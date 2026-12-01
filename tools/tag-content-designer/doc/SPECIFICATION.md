@@ -15,7 +15,9 @@ Das Tool ist bewusst:
 
 - **offline** – kein Login, kein Server, keine Cloud-Ablage, keine Credentials;
 - **eine Datei-Werkbank** – `Load`, `Save`, `Save as` auf lokalen Dateien;
-- **kein Publisher** – Veröffentlichung erfolgt später über TCC/TCP;
+- **kein offizieller Publisher** – Veröffentlichung erfolgt später über TCC/TCP;
+  Ausnahme: In der Entwicklung gibt es eine Publisher-Funktion für die Staging-Umgebung.
+  Optionaler Ausbau: Diese Tool kann auch dafür verwendet um Standard-Templates als globale Artefakte zu deployen um Vorlagen für einen Benutzer als Auswahl bereitzustellen.
 - **kein Berechtigungssystem** – das Template *beantragt* Rechte, die tag-api entscheidet.
 
 Nicht enthalten: Template-Verwaltung, Benutzerkonten, Medien-Upload, PDF-Rendering, Wartungsdaten-Erfassung.
@@ -24,12 +26,12 @@ Nicht enthalten: Template-Verwaltung, Benutzerkonten, Medien-Upload, PDF-Renderi
 
 ## 2. Begriffe und Artefakte
 
-| Artefakt | Schema | Datei | Rolle |
-| --- | --- | --- | --- |
-| TAG-Content-Template | `myqr24-tag-content-template-v1` | `*.tagcontent.json` | vollständige Ansicht für einen TAG-Typ |
-| TAG-Instanz | `myqr24-tag-content-instance-v1` | `*.tagcontent.json` | benutzerspezifische, geflattete Kopie für ein TAG |
-| Element-Bibliothek | `myqr24-tag-element-library-v1` | `*.tagelements.json` | **eine** Datei mit allen Complex-Item-Bausteinen |
-| Element-Template | – | Teil der Bibliothek | wiederverwendbarer Baustein (Gallery, Dokumente, Wartung) |
+| Artefakt             | Schema                             | Datei                  | Rolle                                                     |
+| -------------------- | ---------------------------------- | ---------------------- | --------------------------------------------------------- |
+| TAG-Content-Template | `myqr24-tag-content-template-v1` | `*.tagcontent.json`  | vollständige Ansicht für einen TAG-Typ                  |
+| TAG-Instanz          | `myqr24-tag-content-instance-v1` | `*.tagcontent.json`  | benutzerspezifische, geflattete Kopie für ein TAG        |
+| Element-Bibliothek   | `myqr24-tag-element-library-v1`  | `*.tagelements.json` | **eine** Datei mit allen Complex-Item-Bausteinen    |
+| Element-Template     | –                                 | Teil der Bibliothek    | wiederverwendbarer Baustein (Gallery, Dokumente, Wartung) |
 
 Regeln:
 
@@ -44,7 +46,7 @@ Regeln:
 ```json
 {
   "schema": "myqr24-tag-content-template-v1",
-  "schemaVersion": 1,
+  "schemaVersion": 4,
   "template": { },
   "shell": { },
   "layout": { },
@@ -54,14 +56,14 @@ Regeln:
 }
 ```
 
-| Block | Inhalt |
-| --- | --- |
-| `template` | `templateId`, `templateVersion`, `tagType`, `name`, `description`, `locale`, `status`, `compatibility` |
-| `shell` | `presentation`, `features`, `theme` (Farben, Typografie, Layout), `navigation`, `statusBar` |
-| `layout` | `mode: grid-flow`, `columns: 12`, `gap`, `container`, `responsive` (`autoReflow`, `minColumnWidth`, `preferredColumns`) |
-| `editability` | Whitelist der später im User-Designer änderbaren Pfade + `limits` |
-| `palette` | eigene Farben der Formatierleiste (`custom`, max. 24 × `#rrggbb`) – Teil der Konfiguration |
-| `elements` | geordnete Elemente mit `elementId`, `elementType`, `items`, `displayOrder`, `visibility`, `placement`, `style`, `payload`, `content`, `actions`, `slots` |
+| Block           | Inhalt                                                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `template`    | `templateId`, `templateVersion`, `tagType`, `name`, `description`, `locale`, `status`, `compatibility`                                                         |
+| `shell`       | `presentation`, `features`, `theme` (Farben, Typografie, Layout), `navigation`, `statusBar`                                                                          |
+| `layout`      | `mode: grid-flow`, `columns: 12`, `gap`, `container`, `responsive` (`autoReflow`, `minColumnWidth`, `preferredColumns`)                                        |
+| `editability` | Whitelist der später im User-Designer änderbaren Pfade + `limits`                                                                                                          |
+| `palette`     | eigene Farben der Formatierleiste (`custom`, max. 24 × `#rrggbb`) – Teil der Konfiguration                                                                               |
+| `elements`    | geordnete Elemente mit `elementId`, `elementType`, `items`, `displayOrder`, `visibility`, `placement`, `style`, `payload`, `content`, `actions`, `slots` |
 
 ### 3.1 Elemente
 
@@ -76,10 +78,10 @@ Zusätzlich verfügbar: `hero`, `callout`, `external-link`, `divider`, `finder-n
 { "items": { "mode": "dynamic", "slotIds": ["images"] } }
 ```
 
-| `items.mode` | Bedeutung beim Publish |
-| --- | --- |
-| `dynamic` | Element erhält eine Zeile in `tag_content_elements` und kann `tag_content_element_items` aufnehmen (Galerie, Dokumentenliste, Wartungshistorie, Fund-Formular, Einzelbild, Einzel-Dokument, später Chat). |
-| `none` | Kein Item, keine Elementzeile: Der Inhalt steht ausschließlich im Tag-Dokument (Text, Hinweis, Trenner, externer Link, Kontaktweg, Hero, Theme-Assets). |
+| `items.mode` | Bedeutung beim Publish                                                                                                                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dynamic`    | Element erhält eine Zeile in `tag_content_elements` und kann `tag_content_element_items` aufnehmen (Galerie, Dokumentenliste, Wartungshistorie, Fund-Formular, Einzelbild, Einzel-Dokument, später Chat). |
+| `none`       | Kein Item, keine Elementzeile: Der Inhalt steht ausschließlich im Tag-Dokument (Text, Hinweis, Trenner, externer Link, Kontaktweg, Hero, Theme-Assets).                                                        |
 
 Der Wert ist eine **Katalog-Eigenschaft** und wird je Elementtyp fest vorgegeben (`text`/`callout`/… = `none`; `gallery`/`documents`/`maintenance-history`/`finder-form`/`image`/`document` = `dynamic`). `slotIds` bindet die Slots, die Items aufnehmen; leer ist zulässig, wenn die Items aus einem Subsystem stammen (Chat).
 
@@ -115,31 +117,31 @@ Text ist ein **Runs-Modell**, kein HTML und kein Markdown. Zeichen- und Absatzfo
       "type": "table",
       "columns": [{}, { "align": "end" }],
       "rows": [
-        { "header": true, "cells": [{ "text": "Fach" }, { "text": "Standort" }] },
-        { "cells": [{ "text": "Roman" }, { "text": "A-12" }] }
+        { "header": true, "cells": [{ "runs": [{ "text": "Fach" }] }, { "runs": [{ "text": "Standort" }] }] },
+        { "cells": [{ "runs": [{ "text": "Roman" }] }, { "runs": [{ "text": "A-12" }] }] }
       ]
     }
   ]
 }
 ```
 
-| Feld | Werte | Bedeutung |
-| --- | --- | --- |
-| `run.marks[].type` | `bold`, `italic`, `underline` | Zeichenauszeichnung |
-| `run.color` | `#rrggbb` | Zeichenfarbe |
-| `run.background` | `#rrggbb` | Markierung (Hintergrund des markierten Textes) |
-| `run.fontSize` | `12, 14, 16, 18, 20, 24, 28, 32` | Schriftgröße in px |
-| `run.fontFamily` | `sans`, `serif`, `mono` | gemappte Font-Stacks, keine freien Namen |
-| `run.link.href` | `https://…` oder `mailto:…` | Allowlist, `rel="noopener noreferrer nofollow"` |
-| `paragraph.heading` | `1…5` | Zeile ist Überschrift (nicht zusammen mit `list`) |
-| `paragraph.align` | `start`, `center`, `end` | Ausrichtung |
-| `paragraph.lineHeight` | `1, 1.15, 1.3, 1.5, 1.75, 2` | Zeilenabstand |
-| `paragraph.indent` | `0…3` | Einrückung ohne Liste |
-| `paragraph.list` | `kind: bullet\|ordered`, `level: 0…3` | Aufzählung/Nummerierung |
-| `block.type = "table"` | `columns[]`, `rows[]`, `border?` | Tabelle; Zellen tragen **Runs** (Inline wie Absätze) und optionalen Zellhintergrund; ein **globaler** Gitterrahmen |
-| `cell.runs` | `TextRun[]` | Zellinhalt: Text, `\n`, Marks, `color`, `background` (Textmarkierung), Link – keine Absätze/Listen |
-| `cell.background` | `#rrggbb` | **Zellfläche** (nicht zu verwechseln mit `run.background` = Textmarkierung) |
-| `table.border` | `{ color, style, width }` | Gitterrahmen: `solid`/`dashed`/`dotted`/`double`, `1`/`2 px` – gilt für alle Zellkanten |
+| Feld                     | Werte                                     | Bedeutung                                                                                                                       |
+| ------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `run.marks[].type`     | `bold`, `italic`, `underline`       | Zeichenauszeichnung                                                                                                             |
+| `run.color`            | `#rrggbb`                               | Zeichenfarbe                                                                                                                    |
+| `run.background`       | `#rrggbb`                               | Markierung (Hintergrund des markierten Textes)                                                                                  |
+| `run.fontSize`         | `12, 14, 16, 18, 20, 24, 28, 32`        | Schriftgröße in px                                                                                                            |
+| `run.fontFamily`       | `sans`, `serif`, `mono`             | gemappte Font-Stacks, keine freien Namen                                                                                        |
+| `run.link.href`        | `https://…` oder `mailto:…`         | Allowlist, `rel="noopener noreferrer nofollow"`                                                                               |
+| `paragraph.heading`    | `1…5`                                  | Zeile ist Überschrift (nicht zusammen mit `list`)                                                                            |
+| `paragraph.align`      | `start`, `center`, `end`            | Ausrichtung                                                                                                                     |
+| `paragraph.lineHeight` | `1, 1.15, 1.3, 1.5, 1.75, 2`            | Zeilenabstand                                                                                                                   |
+| `paragraph.indent`     | `0…3`                                  | Einrückung ohne Liste                                                                                                          |
+| `paragraph.list`       | `kind: bullet\|ordered`, `level: 0…3` | Aufzählung/Nummerierung                                                                                                        |
+| `block.type = "table"` | `columns[]`, `rows[]`, `border?`    | Tabelle; Zellen tragen **Runs** (Inline wie Absätze) und optionalen Zellhintergrund; ein **globaler** Gitterrahmen |
+| `cell.runs`            | `TextRun[]`                             | Zellinhalt: Text, `\n`, Marks, `color`, `background` (Textmarkierung), Link – keine Absätze/Listen                      |
+| `cell.background`      | `#rrggbb`                               | **Zellfläche** (nicht zu verwechseln mit `run.background` = Textmarkierung)                                            |
+| `table.border`         | `{ color, style, width }`               | Gitterrahmen: `solid`/`dashed`/`dotted`/`double`, `1`/`2 px` – gilt für alle Zellkanten                           |
 
 Regeln:
 
@@ -152,20 +154,19 @@ Regeln:
 - Absätze/Blöcke je Element: höchstens 16 (Listeneinträge und Tabellen zählen mit), Text je Absatz höchstens 2048 Zeichen.
 - **Tabellen:** max. 6 Spalten, 20 Zeilen, 200 Zeichen je Zelle, 2 Tabellen je Textfeld; Ausrichtung je Spalte; Kopfzeile markiert. Zellen tragen **Inline-Runs wie Absätze** (Text mit `\n`, fett/kursiv/unterstrichen, Textfarbe, Text-Hintergrund, Links) – aber keine Absätze, Listen oder Bilder. Drei Farbebenen bleiben getrennt: `cell.background` (Fläche), `run.color` (Schrift), `run.background` (Markierung). Der Gitterrahmen gilt **global** für die Tabelle (bewusste Entscheidung `D-47`: Einzelkanten je Zelle sind in CSS mit `border-collapse` nicht konfliktfrei darstellbar).
 - **Eigene Farben** der Formatierleiste liegen in `palette.custom` (max. 24, `#rrggbb`) und werden mit der Konfiguration gespeichert.
-- **Dateigröße:** höchstens **128 kB** (kanonisch, `LIMIT_DOCUMENT_BYTES`). Das Budget reicht für zwei volle Tabellen (6 × 20) mit Rahmen und Zellhintergründen plus Text (`D-50`).
+- **Dateigröße:** höchstens **128 kB** (kanonisch, `LIMIT_DOCUMENT_BYTES`). Das Budget reicht für zwei volle Tabellen (6 × 20) mit Rahmen und Zellhintergründen plus Text (`D-50`). Beim Publish prüft der Worker zusätzlich das projizierte Runtime-Dokument gegen dasselbe 128-kB-Limit; es ist typisch 1,4–1,9× so groß wie die Datei. Die sichere Obergrenze für Templates liegt daher bei **ca. 60–70 kB**.
 - **`heading` auf Inhaltsebene** (`content.heading`) gehört zu schemaVersion 1; die Migration überführt es in einen Absatz mit `heading: 3` (siehe §6).
-
 
 ---
 
 ## 4. Dateiarbeit: Load / Save / Save as
 
-| Aktion | Verhalten | Kürzel |
-| --- | --- | --- |
-| **Load** | Datei öffnen, Version prüfen, migrieren, validieren, laden | `Strg+O` |
-| **Save** | in **dieselbe** Datei schreiben (vorhandenes Handle) | `Strg+S` |
-| **Save as** | neuen Speichern-Dialog öffnen, neue Datei anlegen | `Strg+Shift+S` |
-| **Download** | zusätzlicher Notausgang: Datei immer als Download | – |
+| Aktion             | Verhalten                                                    | Kürzel          |
+| ------------------ | ------------------------------------------------------------ | ---------------- |
+| **Load**     | Datei öffnen, Version prüfen, migrieren, validieren, laden | `Strg+O`       |
+| **Save**     | in **dieselbe** Datei schreiben (vorhandenes Handle)   | `Strg+S`       |
+| **Save as**  | neuen Speichern-Dialog öffnen, neue Datei anlegen           | `Strg+Shift+S` |
+| **Download** | zusätzlicher Notausgang: Datei immer als Download           | –               |
 
 Technik: **File System Access API** (`showOpenFilePicker`, `showSaveFilePicker`). Das Handle wird im Speicher und in `IndexedDB` gehalten; nach einem Neustart ist eine erneute Berechtigungsabfrage nötig.
 
@@ -178,17 +179,31 @@ Weitere Regeln:
 - Ohne Handle verhält sich `Save` wie `Save as`.
 - Kanonische Ausgabe: sortierte Schlüssel, 2 Leerzeichen, LF, abschließender Umbruch; der SHA-256 wird angezeigt, aber nicht gespeichert.
 
+### 4.1 Vorhandenes TAG laden (Original-Quelle)
+
+Der Publisher speichert bei jedem Publish zusätzlich das **unveränderte Original-Template** der Revision (`tag-rev{N}.template.json`). Der Tab **Manage Tag** bietet dafür:
+
+| Feld/Aktion                     | Verhalten                                                                                                                                                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Revision**              | positive Ganzzahl; leer = aktuelle Revision des TAGs                                                                                                                                             |
+| **Original-Quelle laden** | lädt die Quelle über den lokalen Publish-Proxy (Publisher-Key bleibt serverseitig) und ersetzt das Dokument im Editor; Element-IDs bleiben erhalten, damit vorhandene Items zugeordnet bleiben |
+| Status/Fehler                   | zeigt geladene Revision bzw. `404 template_not_found` (Altbestand ohne Quelle)                                                                                                                 |
+
+Nur die Original-Quelle ist **round-trip-fähig**: Sie wird byte-identisch geladen und kann unverändert weiterbearbeitet und erneut publiziert werden. Das Runtime-Dokument (`GET …/content/document`) ist eine Projektion (abgeleitete Texte, Sichtbarkeitsmetadaten, `elementId`) und wird **nicht** in den Editor geladen.
+
+Es gibt keine Revisionsliste und keine Löschfunktion: Die Quelle wird aus der Revision abgeleitet und nur bei Bedarf geladen. Nach dem Laden sind TAG-ID/Numeric-ID für den nächsten Publish vorbelegt; die Numeric-ID muss ggf. neu aufgelöst werden. Ältere Dateien werden beim Laden bzw. vor dem Publish auf die aktuelle `schemaVersion` migriert; die Quelle bleibt inhaltlich erhalten.
+
 ---
 
 ## 5. Vorlagen und Default-Bibliothek (Golden Files)
 
 Beim Start lädt das Tool Dateien aus `public/`:
 
-| Datei | Zweck |
-| --- | --- |
-| `public/templates/vault-standard.tagcontent.json` | Startdokument und Vorlage „Vault – Standard" |
-| `public/templates/lost-found-standard.tagcontent.json` | Vorlage „Lost & Found – Standard" |
-| `public/elements/default.tagelements.json` | Default-Bibliothek mit Gallery-, Documents- und Wartungs-Baustein |
+| Datei                                                    | Zweck                                                             |
+| -------------------------------------------------------- | ----------------------------------------------------------------- |
+| `public/templates/vault-standard.tagcontent.json`      | Startdokument und Vorlage „Vault – Standard"                    |
+| `public/templates/lost-found-standard.tagcontent.json` | Vorlage „Lost & Found – Standard"                               |
+| `public/elements/default.tagelements.json`             | Default-Bibliothek mit Gallery-, Documents- und Wartungs-Baustein |
 
 Diese Dateien sind **zugleich** die Golden Files der Tests. Änderungen daran sind bewusste Versionserhöhungen (`templateVersion`/`libraryVersion`), keine Testanpassungen.
 
@@ -196,18 +211,18 @@ Diese Dateien sind **zugleich** die Golden Files der Tests. Änderungen daran si
 
 Zusätzlich liegen vier **Beispiel-Templates** mit Testdaten bei. Sie sind vollständige, valide v3-Templates und dienen als Testkörper für die spätere TAG-App-Anbindung:
 
-| Beispiel | TAG-Typ / Presentation | Inhalt |
-| --- | --- | --- |
-| `wedding-garden` | `event` / `wedding` | Hero mit Cover, Willkommen, Einzelbild, **Ablauf** und **Speisekarte** als Tabellen, Gästegalerie mit Upload, Dokumente (`shared`), Kontakttext |
-| `wedding-party` | `event` / `wedding` | Dunkles Theme, Dresscode-Hinweis, **Getränkekarte** als Tabelle, Partyfotos (nur Download), Ablaufplan, externer Link (Playlist) |
-| `lost-found-luggage` | `lost-found` / `standard` | Fundhinweis, Fundmeldung mit Foto-Slot, **Funddaten** als Tabelle, Datenschutz-Hinweis, Kontaktweg (`shared`) |
-| `maintenance-heat-pump` | `maintenance` / `standard` | Wartungshistorie mit Dokumenten, **Wartungstabelle**, Typenschild, Sicherheitshinweis, Prüfprotokolle (`shared`) |
+| Beispiel                  | TAG-Typ / Presentation         | Inhalt                                                                                                                                                         |
+| ------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wedding-garden`        | `event` / `wedding`        | Hero mit Cover, Willkommen, Einzelbild, **Ablauf** und **Speisekarte** als Tabellen, Gästegalerie mit Upload, Dokumente (`shared`), Kontakttext |
+| `wedding-party`         | `event` / `wedding`        | Dunkles Theme, Dresscode-Hinweis, **Getränkekarte** als Tabelle, Partyfotos (nur Download), Ablaufplan, externer Link (Playlist)                        |
+| `lost-found-luggage`    | `lost-found` / `standard`  | Fundhinweis, Fundmeldung mit Foto-Slot, **Funddaten** als Tabelle, Datenschutz-Hinweis, Kontaktweg (`shared`)                                          |
+| `maintenance-heat-pump` | `maintenance` / `standard` | Wartungshistorie mit Dokumenten, **Wartungstabelle**, Typenschild, Sicherheitshinweis, Prüfprotokolle (`shared`)                                      |
 
 Struktur je Beispiel:
 
 ```text
 public/templates/examples/<id>/
-├── template.tagcontent.json   vollständiges Template (schemaVersion 3)
+├── template.tagcontent.json   vollständiges Template (schemaVersion 4)
 ├── sample.json                Beispieldaten (Medien, Dokumente, Einträge, Beiträge, slotFill)
 └── README.md                  Zweck, Datenlage, Prüfpunkte
 ```
@@ -216,7 +231,7 @@ public/templates/examples/<id>/
 
 **Beispieldaten sind Editor-Kontext, kein Artefakt** (`D-60`): Sie werden nie in `.tagcontent.json` geschrieben (keine Bildpfade, keine Storage-Keys im Template) und beim Laden einer anderen Vorlage oder von einer Datei verworfen. Medienpfade in `sample.json` sind auf `/…` oder `https://…` beschränkt (`data:` wird abgewiesen); die Vorschau rendert sie als `<img>` mit `alt` aus den Daten.
 
-**Terminplan und Speisekarte** sind bewusst **Tabellen in Textfeldern** (max. 2 Tabellen je Feld, 6×20): Das hält die Beispiele bei `schemaVersion 3`. Ein eigenes `schedule`/`menu`-Element wäre ein Schema-Bump und braucht zuerst einen Blocktyp im Content-Vertrag.
+**Terminplan und Speisekarte** sind bewusst **Tabellen in Textfeldern** (max. 2 Tabellen je Feld, 6×20): Das hält die Beispiele bei `schemaVersion 4`. Ein eigenes `schedule`/`menu`-Element wäre ein weiterer Schema-Bump und braucht zuerst einen Blocktyp im Content-Vertrag.
 
 Die Assets unter `examples/assets/*.svg` sind selbst erzeugte Platzhalter (offline, keine externen Dienste, keine neuen Dependencies).
 
@@ -232,42 +247,42 @@ Bibliotheksarbeit:
 
 Drei getrennte Achsen:
 
-| Achse | Bedeutung |
-| --- | --- |
-| `toolVersion` | Version des Werkzeugs (nur informativ) |
-| `schemaVersion` | Format der Datei, steuert die Migrationskette |
-| `templateVersion` | fachliche Version der Vorlage |
+| Achse               | Bedeutung                                     |
+| ------------------- | --------------------------------------------- |
+| `toolVersion`     | Version des Werkzeugs (nur informativ)        |
+| `schemaVersion`   | Format der Datei, steuert die Migrationskette |
+| `templateVersion` | fachliche Version der Vorlage                 |
 
 Ladepipeline: lesen → `schema` prüfen → `schemaVersion` vergleichen → Migration (kumulativ, pur) → Defaults → Validierung → laden.
 
-| Fall | Verhalten |
-| --- | --- |
-| gleiche Version | unverändert laden |
-| ältere Version, Stufe vorhanden | migrieren, Änderungen protokollieren |
-| ältere Version, Stufe fehlt | harter Fehler `MIGRATION_STEP_MISSING` |
-| neuere Version | harter Fehler `SCHEMA_TOO_NEW` („Tool aktualisieren") |
-| unbekanntes `schema` | harter Fehler `SCHEMA_UNKNOWN` |
-| unbekannte Felder | Warnung, Feld wird verworfen (`x-`-Präfixe bleiben) |
+| Fall                             | Verhalten                                                |
+| -------------------------------- | -------------------------------------------------------- |
+| gleiche Version                  | unverändert laden                                       |
+| ältere Version, Stufe vorhanden | migrieren, Änderungen protokollieren                    |
+| ältere Version, Stufe fehlt     | harter Fehler `MIGRATION_STEP_MISSING`                 |
+| neuere Version                   | harter Fehler `SCHEMA_TOO_NEW` („Tool aktualisieren") |
+| unbekanntes `schema`           | harter Fehler `SCHEMA_UNKNOWN`                         |
+| unbekannte Felder                | Warnung, Feld wird verworfen (`x-`-Präfixe bleiben)   |
 
 Bei blockierenden Fehlern öffnet das Tool die Datei im **Reparaturmodus** (lesend), damit das störende Element gelöscht werden kann. Es gibt keinen stillen „Best effort"-Import.
 
 Migrationsstufen liegen in `src/domain/migrate.ts`:
 
-| Stufe | Inhalt |
-| --- | --- |
-| `1 → 2` | `content.heading` (eine Überschrift am Feldanfang) wird zum ersten Absatz mit `heading: 3`; Feld wird entfernt. Danach sind Überschriften Absatz-Attribute und damit beliebig positionierbar (H1–H5). |
+| Stufe      | Inhalt                                                                                                                                                                                                                                                   |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `1 → 2` | `content.heading` (eine Überschrift am Feldanfang) wird zum ersten Absatz mit `heading: 3`; Feld wird entfernt. Danach sind Überschriften Absatz-Attribute und damit beliebig positionierbar (H1–H5).                                             |
 | `2 → 3` | Tabellenzellen werden von `cell.text` auf `cell.runs` umgestellt (`{ text }` → `runs: [{ text }]`, leerer Text → `runs: []`). Damit sind Textfarbe/Text-Hintergrund/Marks/Links in Zellen möglich; `cell.background` bleibt unverändert. |
-| `3 → 4` | Jedes Element erhält `items` mit dem Katalog-Standard (`dynamic` für Galerie/Dokumentenliste/Wartungshistorie/Fund-Formular/Einzelbild/Einzel-Dokument, sonst `none`). Rein additiv, keine Inhalte werden verändert. |
+| `3 → 4` | Jedes Element erhält `items` mit dem Katalog-Standard (`dynamic` für Galerie/Dokumentenliste/Wartungshistorie/Fund-Formular/Einzelbild/Einzel-Dokument, sonst `none`). Rein additiv, keine Inhalte werden verändert.                            |
 
 ---
 
 ## 7. Validierung (L1–L3)
 
-| Stufe | Inhalt |
-| --- | --- |
-| **L1 strukturell** | Pflichtfelder, Typen, Enums, Muster, Längen, Limits |
-| **L2 semantisch** | eindeutige `elementId`/`displayOrder`/`slotId`, Typ↔TAG-Typ-Kompatibilität, `min <= max`, bekannte Binding-Quellen, Platzierungsbereiche |
-| **L3 Policy** | kein gespeichertes HTML (Markup im Text ist nur eine Warnung, weil es als Text erscheint), kein `javascript:`/`data:`/`url(...)`/`on*=`-Muster, keine Storage-Keys, Farben nur `#rrggbb` oder Palettentoken, Schriftgrößen/Abstände nur aus den Skalen, Links nur `https:`/`mailto:`, Gesamtgröße ≤ 48 KiB |
+| Stufe                    | Inhalt                                                                                                                                                                                                                                                                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **L1 strukturell** | Pflichtfelder, Typen, Enums, Muster, Längen, Limits                                                                                                                                                                                                                                                                           |
+| **L2 semantisch**  | eindeutige `elementId`/`displayOrder`/`slotId`, Typ↔TAG-Typ-Kompatibilität, `min <= max`, bekannte Binding-Quellen, Platzierungsbereiche                                                                                                                                                                             |
+| **L3 Policy**      | kein gespeichertes HTML (Markup im Text ist nur eine Warnung, weil es als Text erscheint), kein `javascript:`/`data:`/`url(...)`/`on*=`-Muster, keine Storage-Keys, Farben nur `#rrggbb` oder Palettentoken, Schriftgrößen/Abstände nur aus den Skalen, Links nur `https:`/`mailto:`, Gesamtgröße ≤ 48 KiB |
 
 Fehler blockieren `Save`/`Save as`; Warnungen nicht. Jeder Befund hat `code`, `path`, `message` und optional `hint`.
 
@@ -302,18 +317,18 @@ Bekannte, dokumentierte Abweichung: `guestScope: ownOnly` ist derzeit eine **War
 - Text, Hinweis, Titelbereich, Fundhinweis, Fundformular und Kontaktweg sind in der Vorschau direkt editierbar; Galerie- und Dokumenten-Überschriften bleiben lesend.
 - Fokus im Textfeld → Leiste **oberhalb** des Feldes, in Gruppen:
 
-| Gruppe | Funktionen |
-| --- | --- |
-| Absatzstil | **Text** oder **Überschrift 1–5** (`#`-Kürzel, `Strg+Alt+1…5`, `Strg+Alt+0` = Text) |
-| Schrift | Familie (`Standard`/`serif`/`sans`/`mono`) und **Größe als natives Zahlenfeld** (Pfeile erscheinen beim Fokussieren/Hover) – wirken nur auf den markierten Text |
-| Zeichen | **B**, *I*, U̲ (`Strg+B/I/U`) als Symbolknöpfe |
-| Farben | **A** mit Farbbalken (Zeichenfarbe), **Marker** (Text-Markierung), **Farbeimer** (Box-Hintergrund) – jeweils mit Farbmenü |
-| Absatz | linksbündig, zentriert, rechtsbündig, Zeilenabstand (6 Stufen) |
-| Listen | Aufzählung (`Strg+Shift+8`), Nummerierung (`Strg+Shift+7`), einrücken, ausrücken (Symbolknöpfe) |
-| Tabelle | **Tabelle mit 2 Spalten** einfügen (Kopfzeile + Datenzeile); `Tab` springt zur nächsten Zelle, am Tabellenende entsteht eine neue Spalte (bis 6), danach eine neue Zeile (bis 20), `Shift+Tab` rückwärts |
-| Link | setzen/ändern (`Strg+K`, Inline-Feld mit Validierung), entfernen |
-| Reset | Zeichen- und Absatzformatierung entfernen |
-| MD / JSON | öffnen ein **Panel unter dem Feld** (Markdown ein-/ausgeben bzw. JSON anzeigen); erneuter Klick auf denselben Knopf, jede andere Formatierung oder „Schließen" blendet es wieder aus |
+| Gruppe     | Funktionen                                                                                                                                                                                                             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Absatzstil | **Text** oder **Überschrift 1–5** (`#`-Kürzel, `Strg+Alt+1…5`, `Strg+Alt+0` = Text)                                                                                                              |
+| Schrift    | Familie (`Standard`/`serif`/`sans`/`mono`) und **Größe als natives Zahlenfeld** (Pfeile erscheinen beim Fokussieren/Hover) – wirken nur auf den markierten Text                                       |
+| Zeichen    | **B**, *I*, U̲ (`Strg+B/I/U`) als Symbolknöpfe                                                                                                                                                             |
+| Farben     | **A** mit Farbbalken (Zeichenfarbe), **Marker** (Text-Markierung), **Farbeimer** (Box-Hintergrund) – jeweils mit Farbmenü                                                                          |
+| Absatz     | linksbündig, zentriert, rechtsbündig, Zeilenabstand (6 Stufen)                                                                                                                                                       |
+| Listen     | Aufzählung (`Strg+Shift+8`), Nummerierung (`Strg+Shift+7`), einrücken, ausrücken (Symbolknöpfe)                                                                                                                |
+| Tabelle    | **Tabelle mit 2 Spalten** einfügen (Kopfzeile + Datenzeile); `Tab` springt zur nächsten Zelle, am Tabellenende entsteht eine neue Spalte (bis 6), danach eine neue Zeile (bis 20), `Shift+Tab` rückwärts |
+| Link       | setzen/ändern (`Strg+K`, Inline-Feld mit Validierung), entfernen                                                                                                                                                    |
+| Reset      | Zeichen- und Absatzformatierung entfernen                                                                                                                                                                              |
+| MD / JSON  | öffnen ein **Panel unter dem Feld** (Markdown ein-/ausgeben bzw. JSON anzeigen); erneuter Klick auf denselben Knopf, jede andere Formatierung oder „Schließen" blendet es wieder aus                          |
 
 **Anzeige folgt der Auswahl:** Das Absatzstil-Feld zeigt `Text`/`Überschrift n`, die Listenknöpfe sind aktiv, und Schrift/Größe zeigen immer den **Ist-Wert** am Cursor bzw. in der Markierung. Ohne gesetztes Zeichen-Mark steht im Schriftfeld `Standard` und im Größenfeld die effektive Standardgröße (gestrichelter Rahmen); erst eine Änderung setzt das Mark.
 
@@ -321,12 +336,12 @@ Bekannte, dokumentierte Abweichung: `guestScope: ownOnly` ist derzeit eine **War
 
 **Farbmenü** (Word-nah, je Farbknopf):
 
-| Abschnitt | Inhalt |
-| --- | --- |
-| Theme | Farben des TAG-Rahmens (`background`, `surface`, `text`, `mutedText`, `heading`, `accent`, `accentText`, `border`, `danger`, `success`) |
-| Standard | 24 feste Farben (Graustufen + kräftige/gedeckte Töne) |
-| Eigene Farben | selbst gespeicherte Farben; **＋ Eigene** fügt die aktuelle Farbe hinzu, **×** entfernt sie wieder |
-| RGB | freier Farbwähler + Hex-Feld (wie zuvor), „✓" übernimmt, „＋ Eigene" speichert zusätzlich |
+| Abschnitt     | Inhalt                                                                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Theme         | Farben des TAG-Rahmens (`background`, `surface`, `text`, `mutedText`, `heading`, `accent`, `accentText`, `border`, `danger`, `success`) |
+| Standard      | 24 feste Farben (Graustufen + kräftige/gedeckte Töne)                                                                                                     |
+| Eigene Farben | selbst gespeicherte Farben; **＋ Eigene** fügt die aktuelle Farbe hinzu, **×** entfernt sie wieder                                            |
+| RGB           | freier Farbwähler + Hex-Feld (wie zuvor), „✓" übernimmt, „＋ Eigene" speichert zusätzlich                                                             |
 
 - Eigene Farben landen in `palette.custom` im Dokument und werden mit `Save`/`Save as` in der Konfigurationsdatei gespeichert.
 - Die zuletzt bearbeitete Konfiguration wird zusätzlich lokal als **„letzte Konfiguration"** gehalten und beim Start/Reload geladen (siehe §8.4).
@@ -361,15 +376,15 @@ Bekannte, dokumentierte Abweichung: `guestScope: ownOnly` ist derzeit eine **War
 
 Markdown ist **Eingabe- und Ausgabeformat**, nie Speicherformat (`D-40`). Das Modell bleibt JSON; Markdown erzeugt und liest Tokens.
 
-| Kürzel / Eingabe | Ergebnis |
-| --- | --- |
-| `# ` … `##### ` am Zeilenanfang | Überschrift 1–5 (`###### ` bleibt Text) |
-| `- ` / `* `, `1. ` | Aufzählung / Nummerierung (auch verschachtelt) |
-| `**fett**`, `*kursiv*` / `_kursiv_` | Marks `bold`, `italic` |
-| `[Text](https://…)` | Link (nur `https`/`mailto`; andere Protokolle bleiben Text) |
-| Tabellen (`\| A \| B \|` + Ausrichtungszeile `\|:--\|--:\|`) | Tabellenblock mit Kopfzeile und Spaltenausrichtung |
-| Einfügen von Markdown-Text | automatisch, wenn der eingefügte Klartext nach Markdown aussieht (`#`, `- `, `1. `, `**`, Tabelle …) – über `markdown-it` (`html: false`) in Tokens übersetzt |
-| **MD**-Knopf | Dialog „Markdown einfügen oder exportieren" (Vorschau, Warnhinweise, Kopieren) |
+| Kürzel / Eingabe                                          | Ergebnis                                                                                                                                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `# ` … `##### ` am Zeilenanfang                       | Überschrift 1–5 (`###### ` bleibt Text)                                                                                                                                    |
+| `- ` / `* `, `1. `                                   | Aufzählung / Nummerierung (auch verschachtelt)                                                                                                                                |
+| `**fett**`, `*kursiv*` / `_kursiv_`                  | Marks `bold`, `italic`                                                                                                                                                     |
+| `[Text](https://…)`                                     | Link (nur `https`/`mailto`; andere Protokolle bleiben Text)                                                                                                                |
+| Tabellen (`\| A \| B \|` + Ausrichtungszeile `\|:--\|--:\|`) | Tabellenblock mit Kopfzeile und Spaltenausrichtung                                                                                                                             |
+| Einfügen von Markdown-Text                                | automatisch, wenn der eingefügte Klartext nach Markdown aussieht (`#`, `- `, `1. `, `**`, Tabelle …) – über `markdown-it` (`html: false`) in Tokens übersetzt |
+| **MD**-Knopf                                         | Dialog „Markdown einfügen oder exportieren" (Vorschau, Warnhinweise, Kopieren)                                                                                               |
 
 - HTML im Markdown wird **nie interpretiert**, sondern als Text übernommen (`html: false`).
 - Nicht abbildbare Auszeichnungen (Code, Durchstreichen, Bilder, Trennlinien, Zitate) werden zu Text bzw. verworfen – der Dialog nennt die Punkte.
@@ -398,23 +413,20 @@ Markdown ist **Eingabe- und Ausgabeformat**, nie Speicherformat (`D-40`). Das Mo
 - **Tastatur:** `Tab` → nächste Zelle, am Tabellenende neue Spalte (bis 6), danach neue Zeile (bis 20); `Shift+Tab` rückwärts; `Enter` am Tabellenende → neue Zeile, `Enter` in der Zelle → weicher Umbruch (`\n`). Bei erreichten Limits erscheint ein kurzer Hinweis (`role="status"`).
 - **Markdown:** Rahmen- und Zellhintergrundfarben sind nicht Teil von Markdown (Export warnt); Textfarben/Markierungen ebenso; **fett/kursiv/Links in Zellen** werden exportiert (Pipes maskiert), Zellumbrüche zu Leerzeichen.
 
-
-
 ---
 
 ## 9. Oberfläche
 
-| Bereich | Inhalt |
-| --- | --- |
-| Kopfzeile | TAG-Typ + „Neu", Vorlagenauswahl, Load/Save/Save as/Download, Undo/Redo, Vorschau-Breiten (Handy/Tablet/Web + Fit) und der Schalter **Compact** (mehrspaltig ↔ untereinander) |
-| Bibliotheksleiste | Name, `libraryVersion`, Anzahl Bausteine, Load/Save/Save as/Default |
-| Links | Elementliste (sortieren, löschen, hinzufügen), JSON-Ansicht mit Größe und Hash; **Breite per Ziehgriff verstellbar** (220–680 px, in `localStorage` gemerkt) |
-| Mitte | Live-Vorschau in der gewählten Breite (Handy/Tablet/Web oder `Fit`) und im gewählten Spaltenmodus (`Compact`/`Untereinander`), Kopfzeile mit Breite · Gerät · Modus · Spalten, klickbare Elemente, **RTF-Textfelder mit Leiste** (Zeichen, Absatz, Listen, Schrift, Farben, Link); darunter die Layout-Hinweise |
-| Rechts | Inspektor: Template-Rahmen, Farben, Layout, Element-Eigenschaften, Verhalten, Slots; **Breite per Ziehgriff verstellbar** (280–760 px, in `localStorage` gemerkt); Textkontrolle als **bearbeitbares JSON** (scrollbar, prüft beim Verlassen/„Übernehmen") |
-| Unten | Validierungsliste mit Sprung zum betroffenen Element |
+| Bereich           | Inhalt                                                                                                                                                                                                                                                                                                                            |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kopfzeile         | TAG-Typ + „Neu", Vorlagenauswahl, Load/Save/Save as/Download, Undo/Redo, Vorschau-Breiten (Handy/Tablet/Web + Fit) und der Schalter **Compact** (mehrspaltig ↔ untereinander)                                                                                                                                             |
+| Bibliotheksleiste | Name, `libraryVersion`, Anzahl Bausteine, Load/Save/Save as/Default                                                                                                                                                                                                                                                             |
+| Links             | Elementliste (sortieren, löschen, hinzufügen), JSON-Ansicht mit Größe und Hash; **Breite per Ziehgriff verstellbar** (220–680 px, in `localStorage` gemerkt)                                                                                                                                                         |
+| Mitte             | Live-Vorschau in der gewählten Breite (Handy/Tablet/Web oder `Fit`) und im gewählten Spaltenmodus (`Compact`/`Untereinander`), Kopfzeile mit Breite · Gerät · Modus · Spalten, klickbare Elemente, **RTF-Textfelder mit Leiste** (Zeichen, Absatz, Listen, Schrift, Farben, Link); darunter die Layout-Hinweise |
+| Rechts            | Inspektor: Template-Rahmen, Farben, Layout, Element-Eigenschaften, Verhalten, Slots; **Breite per Ziehgriff verstellbar** (280–760 px, in `localStorage` gemerkt); Textkontrolle als **bearbeitbares JSON** (scrollbar, prüft beim Verlassen/„Übernehmen")                                                      |
+| Unten             | Validierungsliste mit Sprung zum betroffenen Element                                                                                                                                                                                                                                                                              |
 
 Tastenkürzel: `Strg+O` Load, `Strg+S` Save, `Strg+Shift+S` Save as, `Strg+Z`/`Strg+Shift+Z` Undo/Redo (im Textfeld bleibt das native Text-Undo aktiv), `Shift+Enter` weicher Umbruch, `Strg+B/I/U`, `Strg+K` Link.
-
 
 ---
 
@@ -422,31 +434,31 @@ Tastenkürzel: `Strg+O` Load, `Strg+S` Save, `Strg+Shift+S` Save as, `Strg+Z`/`S
 
 `npm test` (Vitest) deckt ab:
 
-| Datei | Inhalt |
-| --- | --- |
-| `validate.test.ts` | Golden Files fehlerfrei; doppelte IDs/Orders, Slot-Range, HTML, `javascript:`, Farben, Typ-Kompatibilität, unbekanntes Schema, Binding-Quellen, Ownership-Warnung |
-| `serialize.test.ts` | kanonische Sortierung, Idempotenz, stabiler Hash, Dateinamen |
-| `migrate.test.ts` | gleiche/neuere/fehlende Version, kumulative Stufe, fehlende `schemaVersion`, Zell-Migration `text` → `runs` |
-| `library.test.ts` | Default-Bibliothek gültig, doppelte IDs, unbekannter Typ, Merge-Regeln, `libraryVersion` |
-| `layout.test.ts` | Spalten bei 360/768/1280, Span als Rasteranteil (8/4 → 2/1 bei drei, 4/2 bei sechs Spalten), Spaltenmodus (`view: stacked` → eine Spalte, alle Spans 1, Reihenfolge unverändert), fehlende Platzierung, Sortierung, ausgeblendete Elemente |
-| `layoutChecks.test.ts` | Layout-Hinweise: zu schmale Spalten, zu kleine Basisschrift, breite Tabellen auf dem Handy (mit Elementbezug), Obergrenze von vier Hinweisen, keine Fehlalarme auf breiten Ansichten |
-| `bindings.test.ts` | erlaubte Quellen, Auflösung, Fallback, Flatten |
-| `store.test.ts` | Reihenfolge sofort in der Vorschau sichtbar, `placement.order` je Breakpoint, Randfälle, Undo-Bündelung von Tipp-Bursts |
-| `richtext.test.ts` | Link-Allowlist, Zusammenfassen von Runs mit allen Attributen, `groupBlocks` (Verschachtelung, Ebenen-Normalisierung), Präsentations-Mapping |
-| `parseCss.test.ts` | Paste-Konvertierung: Hex/rgb → `#rrggbb`, px/pt/rem → Größenskala, Font-Stacks → Tokens, Ausrichtung, Zeilenabstand |
-| `mapping.test.ts` | Modell → Editor-Dokument → Modell (Roundtrip), Marks/Attribute, Listen mit Ebenen, **weiche Zeilenumbrüche**, unsichere Links verworfen, kanonische Idempotenz, Tabellen mit Rahmen/Zellhintergrund sowie Textfarbe/Markierung/Marks/Links **in Zellen** |
-| `schema.test.ts` | Schema enthält nur unsere Nodes/Marks (inkl. `hardBreak`), Überschrift ohne Marks, Listen + Einrücken, Absatz-Attribute, `richStyle`, `javascript:`-Links verworfen |
+| Datei                      | Inhalt                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `validate.test.ts`       | Golden Files fehlerfrei; doppelte IDs/Orders, Slot-Range, HTML, `javascript:`, Farben, Typ-Kompatibilität, unbekanntes Schema, Binding-Quellen, Ownership-Warnung                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `serialize.test.ts`      | kanonische Sortierung, Idempotenz, stabiler Hash, Dateinamen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `migrate.test.ts`        | gleiche/neuere/fehlende Version, kumulative Stufe, fehlende `schemaVersion`, Zell-Migration `text` → `runs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `library.test.ts`        | Default-Bibliothek gültig, doppelte IDs, unbekannter Typ, Merge-Regeln, `libraryVersion`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `layout.test.ts`         | Spalten bei 360/768/1280, Span als Rasteranteil (8/4 → 2/1 bei drei, 4/2 bei sechs Spalten), Spaltenmodus (`view: stacked` → eine Spalte, alle Spans 1, Reihenfolge unverändert), fehlende Platzierung, Sortierung, ausgeblendete Elemente                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `layoutChecks.test.ts`   | Layout-Hinweise: zu schmale Spalten, zu kleine Basisschrift, breite Tabellen auf dem Handy (mit Elementbezug), Obergrenze von vier Hinweisen, keine Fehlalarme auf breiten Ansichten                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `bindings.test.ts`       | erlaubte Quellen, Auflösung, Fallback, Flatten                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `store.test.ts`          | Reihenfolge sofort in der Vorschau sichtbar, `placement.order` je Breakpoint, Randfälle, Undo-Bündelung von Tipp-Bursts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `richtext.test.ts`       | Link-Allowlist, Zusammenfassen von Runs mit allen Attributen, `groupBlocks` (Verschachtelung, Ebenen-Normalisierung), Präsentations-Mapping                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `parseCss.test.ts`       | Paste-Konvertierung: Hex/rgb → `#rrggbb`, px/pt/rem → Größenskala, Font-Stacks → Tokens, Ausrichtung, Zeilenabstand                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `mapping.test.ts`        | Modell → Editor-Dokument → Modell (Roundtrip), Marks/Attribute, Listen mit Ebenen, **weiche Zeilenumbrüche**, unsichere Links verworfen, kanonische Idempotenz, Tabellen mit Rahmen/Zellhintergrund sowie Textfarbe/Markierung/Marks/Links **in Zellen**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `schema.test.ts`         | Schema enthält nur unsere Nodes/Marks (inkl. `hardBreak`), Überschrift ohne Marks, Listen + Einrücken, Absatz-Attribute, `richStyle`, `javascript:`-Links verworfen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `RichTextField.test.tsx` | Modell-Anzeige, Leiste erst bei Fokus, B/I/U, Ausrichtung, Zeilenabstand, Listen, Schriftgröße/-familie auf der Auswahl (auch nach Fokuswechsel und sichtbar als Merk-Dekoration), Ist-Anzeige von Schrift/Größe (`Standard` + Basisgröße), Tabellen-Einfügen mit sichtbarem Standardrahmen sowie Tab/Shift-Tab (neue Spalte, danach neue Zeile) und Enter (neue Zeile/Umbruch), Gitter-Toolbox (Rahmen, Zellhintergrund je Ziel inkl. Cursor-Spalte, Formate), Spaltenoperationen (links einfügen, Cursor-Spalte entfernen, Hinweis bei einer Spalte), Textfarbe/Text-Hintergrund **in Zellen** getrennt vom Zellhintergrund, MD-/JSON-Panels inkl. Umschalten/Schließen, Farbmenü (Theme/Standard/Eigene/RGB, hinzufügen/entfernen), Box-Hintergrund, Link-Validierung, weicher Umbruch, Commit bei Blur, Formatierung entfernen |
-| `RichText.test.tsx` | Vorschau-Renderer: Listen/Ausrichtung/Einrückung, Link ohne Navigation, HTML-Markup nur als Text, unsichere Links verworfen, Tabellen (Gitterrahmen über CSS-Variablen, Zellfläche vs. Text-Hintergrund vs. Schriftfarbe, Links in Zellen, linienlose Tabellen) |
-| `markdown.test.ts` | Export/Import: Überschriften, Listen, Links, Tabellen (Marks/Links in Zellen, Pipe-Maskierung, Warnungen für Farben/Umbrüche), HTML als Text |
-| `paste.test.ts` | Sanitizer entfernt Script/Style/iframe/`on*`/`javascript:` und lässt normale Formatierung stehen |
-| `architecture.test.ts` | Quellscan: kein `innerHTML`/`dangerouslySetInnerHTML`/`getHTML()`/`eval`; Mapping enthält keine HTML-Pfade |
-| `session.test.ts` | „Letzte Konfiguration": kanonisch speichern, unverändert laden, unbrauchbare Stände verwerfen, Speicher leeren |
-| `markdown.test.ts` | Markdown → Modell (Überschriften 1–5/6, Marks, Links inkl. Ablehnung, Listen, Tabellen mit Ausrichtung, HTML nur als Text) und Modell → Markdown (Struktur, Maskierung, Warnungen, Stabiler Roundtrip) |
-| `Inspector.test.tsx` | Textkontrolle als JSON: Anzeige des Runs-Modells, Übernahme gültiger Änderungen, Abweisung von kaputtem JSON und Regelverstößen |
-| `examples.test.ts` | Beispiel-Manifest (gültig, feste Reihenfolge, fremde Pfade/doppelte IDs abgewiesen), alle vier Templates fehlerfrei validiert, ≤ 24 Elemente/≤ 128 kB, eindeutige IDs und Spans 1–12, Tabellenlimits (≤ 6 Spalten, ≤ 20 Zeilen, Zellen mit Runs, ≤ 200 Zeichen), Spaltenzahl je Breite (360 → 1, 1280 → 2/3), `slotFill` nur mit vorhandenen Elementen, Slots und Content-IDs |
-| `sample.test.ts` | Beispieldaten lesen, fremdes Schema/doppelte IDs/`data:`-Pfade/unbekannte Beitrags-Medien abgewiesen; Rollenmatrix (`public`/`shared`/`private`/`ownerOnly` × `scanner`/`guest`/`owner`); Slot-Auflösung in Datenreihenfolge, unbekannte IDs werden ignoriert; Galeriebeiträge je Rolle; Wartungseinträge sortiert und nach Jahr gruppiert; Dokumentarten |
-| `App.test.tsx` | End-to-End: Aufbau der Arbeitsfläche, Sortieren wirkt sofort in der Vorschau, Leiste mit allen Gruppen (inkl. Farbmenüs, Absatzstil, Größenfeld) beim Fokus, Vorschau-Breiten 320–1440 + `Fit` mit Statuszeile („Breite · Gerät · Modus · Spalten"), mitwanderndem Inspektor-Breakpoint, dem **Compact**-Schalter (untereinander, Badge, Spans 1, Persistenz in `localStorage`) sowie dem **Beispiel-Laden** (Bilder, Dokumente, Galeriezähler, „Beispiel (Gast)") inklusive Beispieldaten-Schalter und Rollenwechsel auf `Scanner` (`shared`-Inhalte ausgeblendet, Bilder bleiben) |
+| `RichText.test.tsx`      | Vorschau-Renderer: Listen/Ausrichtung/Einrückung, Link ohne Navigation, HTML-Markup nur als Text, unsichere Links verworfen, Tabellen (Gitterrahmen über CSS-Variablen, Zellfläche vs. Text-Hintergrund vs. Schriftfarbe, Links in Zellen, linienlose Tabellen)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `markdown.test.ts`       | Export/Import: Überschriften, Listen, Links, Tabellen (Marks/Links in Zellen, Pipe-Maskierung, Warnungen für Farben/Umbrüche), HTML als Text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `paste.test.ts`          | Sanitizer entfernt Script/Style/iframe/`on*`/`javascript:` und lässt normale Formatierung stehen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `architecture.test.ts`   | Quellscan: kein `innerHTML`/`dangerouslySetInnerHTML`/`getHTML()`/`eval`; Mapping enthält keine HTML-Pfade                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `session.test.ts`        | „Letzte Konfiguration": kanonisch speichern, unverändert laden, unbrauchbare Stände verwerfen, Speicher leeren                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `markdown.test.ts`       | Markdown → Modell (Überschriften 1–5/6, Marks, Links inkl. Ablehnung, Listen, Tabellen mit Ausrichtung, HTML nur als Text) und Modell → Markdown (Struktur, Maskierung, Warnungen, Stabiler Roundtrip)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `Inspector.test.tsx`     | Textkontrolle als JSON: Anzeige des Runs-Modells, Übernahme gültiger Änderungen, Abweisung von kaputtem JSON und Regelverstößen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `examples.test.ts`       | Beispiel-Manifest (gültig, feste Reihenfolge, fremde Pfade/doppelte IDs abgewiesen), alle vier Templates fehlerfrei validiert, ≤ 24 Elemente/≤ 128 kB, eindeutige IDs und Spans 1–12, Tabellenlimits (≤ 6 Spalten, ≤ 20 Zeilen, Zellen mit Runs, ≤ 200 Zeichen), Spaltenzahl je Breite (360 → 1, 1280 → 2/3), `slotFill` nur mit vorhandenen Elementen, Slots und Content-IDs                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `sample.test.ts`         | Beispieldaten lesen, fremdes Schema/doppelte IDs/`data:`-Pfade/unbekannte Beitrags-Medien abgewiesen; Rollenmatrix (`public`/`shared`/`private`/`ownerOnly` × `scanner`/`guest`/`owner`); Slot-Auflösung in Datenreihenfolge, unbekannte IDs werden ignoriert; Galeriebeiträge je Rolle; Wartungseinträge sortiert und nach Jahr gruppiert; Dokumentarten                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `App.test.tsx`           | End-to-End: Aufbau der Arbeitsfläche, Sortieren wirkt sofort in der Vorschau, Leiste mit allen Gruppen (inkl. Farbmenüs, Absatzstil, Größenfeld) beim Fokus, Vorschau-Breiten 320–1440 + `Fit` mit Statuszeile („Breite · Gerät · Modus · Spalten"), mitwanderndem Inspektor-Breakpoint, dem **Compact**-Schalter (untereinander, Badge, Spans 1, Persistenz in `localStorage`) sowie dem **Beispiel-Laden** (Bilder, Dokumente, Galeriezähler, „Beispiel (Gast)") inklusive Beispieldaten-Schalter und Rollenwechsel auf `Scanner` (`shared`-Inhalte ausgeblendet, Bilder bleiben)                                                                                                                                                                                                                                   |
 
 Nachweisstand: **239 Tests grün** (22 Dateien), `tsc --noEmit` fehlerfrei, `vite build` erfolgreich (856 kB JS / 20 kB CSS; gzip 283 kB / 4,9 kB).
 
@@ -480,17 +492,17 @@ Nachweisstand: **239 Tests grün** (22 Dateien), `tsc --noEmit` fehlerfrei, `vit
 
 ## 12. Editor-Technologie (Tiptap/ProseMirror)
 
-| Punkt | Festlegung |
-| --- | --- |
-| Bibliothek | `@tiptap/react`, `@tiptap/core`, `@tiptap/pm` und 8 Extension-Pakete, **exakt 3.34.0** |
-| Lizenz | MIT (Tiptap + ProseMirror), siehe [`../THIRD-PARTY.md`](../THIRD-PARTY.md) |
-| Schema | `doc > (richHeading \| paragraph \| bulletList \| orderedList \| richTable)+`; `richHeading.level` 1–5; `richTable > richTableRow+ > richTableCell+` (Zellen `text*`); Marks `bold`, `italic`, `underline`, `link`, `richStyle` (Farbe/Markierung/Größe/Familie); `hardBreak` für weiche Umbrüche |
-| Markdown | `markdown-it` 14 (`html: false`) als Tokenizer für Paste/Dialog; eigene Serialisierung für den Export (`src/rich/markdown.ts`) |
-| Brücke | `src/rich/mapping.ts`: `contentToDoc` (Modell → Editor) und `docToContent` (Editor → Modell) – der **einzige** Weg; kein direkter DOM-Zugriff |
-| Invariante | `docToContent(contentToDoc(x))` ist kanonisch gleich `x` (Roundtrip-Test, unsichere/ungültige Werte werden gedroppt) |
-| Speicherung | Editor-JSON wird **nie** gespeichert; `getHTML()` ist per Architektur-Test verboten |
-| Paste | `transformPastedHTML` (Sanitizer) + Schema-Parser; Ergebnis sind Tokens |
-| Bündel | Tabellen-, Drop- und Gapcursor von Tiptap sind **nicht** im Build (Tabellen sind eigene, schlanke Nodes); Gesamtgröße 815 kB JS (272 kB gzip), offline ohne CDN |
+| Punkt       | Festlegung                                                                                                                                                                                                                                                                                                             |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bibliothek  | `@tiptap/react`, `@tiptap/core`, `@tiptap/pm` und 8 Extension-Pakete, **exakt 3.34.0**                                                                                                                                                                                                                     |
+| Lizenz      | MIT (Tiptap + ProseMirror), siehe [`../THIRD-PARTY.md`](../THIRD-PARTY.md)                                                                                                                                                                                                                                            |
+| Schema      | `doc > (richHeading \| paragraph \| bulletList \| orderedList \| richTable)+`; `richHeading.level` 1–5; `richTable > richTableRow+ > richTableCell+` (Zellen `text*`); Marks `bold`, `italic`, `underline`, `link`, `richStyle` (Farbe/Markierung/Größe/Familie); `hardBreak` für weiche Umbrüche |
+| Markdown    | `markdown-it` 14 (`html: false`) als Tokenizer für Paste/Dialog; eigene Serialisierung für den Export (`src/rich/markdown.ts`)                                                                                                                                                                                 |
+| Brücke     | `src/rich/mapping.ts`: `contentToDoc` (Modell → Editor) und `docToContent` (Editor → Modell) – der **einzige** Weg; kein direkter DOM-Zugriff                                                                                                                                                           |
+| Invariante  | `docToContent(contentToDoc(x))` ist kanonisch gleich `x` (Roundtrip-Test, unsichere/ungültige Werte werden gedroppt)                                                                                                                                                                                              |
+| Speicherung | Editor-JSON wird **nie** gespeichert; `getHTML()` ist per Architektur-Test verboten                                                                                                                                                                                                                            |
+| Paste       | `transformPastedHTML` (Sanitizer) + Schema-Parser; Ergebnis sind Tokens                                                                                                                                                                                                                                              |
+| Bündel     | Tabellen-, Drop- und Gapcursor von Tiptap sind **nicht** im Build (Tabellen sind eigene, schlanke Nodes); Gesamtgröße 815 kB JS (272 kB gzip), offline ohne CDN                                                                                                                                                |
 
 ---
 
@@ -501,11 +513,3 @@ Nachweisstand: **239 Tests grün** (22 Dateien), `tsc --noEmit` fehlerfrei, `vit
 - Access-Vertrag: [`../../../docs/10-Architecture/35-Contracts/tag-app-access-v1.md`](../../../docs/10-Architecture/35-Contracts/tag-app-access-v1.md)
 - TAG-App: [`../../../apps/tag-app/`](../../../apps/tag-app/)
 - Label-Designer (Vorbild): [`../../tag-designer/`](../../tag-designer/)
-
-
-
-
-
-
-
-

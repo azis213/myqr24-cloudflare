@@ -75,9 +75,16 @@ Das Skript:
 2. schreibt die ignorierten `.dev.vars` für TAG-App-API und Edge Router,
 3. startet den bestehenden TCP/TCC/TAG-App-Stack,
 4. startet die Cloudflare-Profile `tag-media-signer`, `tag-app-api` und `edge-router`,
-5. erzeugt Schema und Testdaten über die lokale D1-/R2-Bindung der API,
-6. seedet die Edge-Routing-DB und KV-Projektion,
-7. prüft Public-Session, Content, Item-Mitgliedschaft, fail-closed Media Signer und Edge-Router-`302`.
+5. erzeugt Schema und Testdaten über die lokale D1-/R2-Bindung der API (nur bei der Erstinitialisierung),
+6. seedet die Edge-Routing-DB und KV-Projektion (nur bei der Erstinitialisierung),
+7. prüft Public-Session, Content, fail-closed Media Signer und Edge-Router-`302` (Seed-Daten nur direkt nach dem Seeding).
+
+### Seeding, Secrets und Neustarts
+
+- **Seeding läuft nur einmal:** Nach einem erfolgreichen Seed entsteht die ignorierte Markerdatei `test/10-test-local/.seeded`. Bei späteren Starts/Rebuilds wird nicht erneut geseedet, damit eigene Publish-Stände und Items erhalten bleiben. Erzwingen mit `.\test\00-Test-Scripts\start-cloudflare-test-env.ps1 -Reseed`; ein frisches State-Volume (`-ResetData`) seedet ebenfalls automatisch.
+- **Secrets bleiben stabil:** `.env.local` wird nur beim ersten Start aus `.env.example` erzeugt; Platzhalter (`replace-with…`) werden einmalig durch zufällige Werte ersetzt und danach nie überschrieben. Edge-Router und Codec teilen sich denselben Feistel-Schlüssel (`LOCAL_EDGE_FEISTEL_SECRET` = `LOCAL_CODEC_FEISTEL_SECRET`).
+- **Neue Secrets ⇒ Container-Recreate:** Ändern sich `.env.local` oder `apps/tag-app/.dev.vars` bzw. `apps/edge-router/.dev.vars`, werden `tag-app-api`, `edge-router` und `tag-codec` per `--force-recreate` neu erstellt. Ein reiner `docker compose restart` würde alte Secrets im laufenden Prozess behalten.
+- **Smoke-Modus:** `APP_API_SMOKE_EXPECT=seed` prüft Galerie/Item/Revision 8; `basic` (Standard bei übersprungenem Seeding) prüft nur Session, TAG-ID und Revision, damit ein weiterbearbeitetes TAG den Start nicht blockiert.
 
 Der lokale Seed verwendet ein minimales D1-Testschema über die Bindung des laufenden Workers. Die vollständige produktive Migrations-DDL wird separat durch `database-schema.test.mjs` geprüft.
 

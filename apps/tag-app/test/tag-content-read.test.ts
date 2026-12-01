@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PublisherEnv } from "../workers/tag-content/http";
-import { getTagContentDocument } from "../workers/tag-content/read";
+import { getTagContentDocument, getTagContentSource } from "../workers/tag-content/read";
 
 const TAG_ID = "ab12cd";
 const NUMERIC = 623187229;
@@ -22,7 +22,7 @@ function document(revision = 2): Record<string, unknown> {
   };
 }
 
-function environment(options: { exists?: boolean; text?: string; bytes?: number } = {}) {
+function environment(options: { exists?: boolean; text?: string; bytes?: number; sourceText?: string | null } = {}) {
   const text = options.text ?? JSON.stringify(document());
   const row = options.exists === false
     ? null
@@ -52,6 +52,10 @@ function environment(options: { exists?: boolean; text?: string; bytes?: number 
     async get(key: string) {
       keys.push(key);
       if (!row) return null;
+      if (key.endsWith(".template.json")) {
+        const source = options.sourceText;
+        return source === undefined || source === null ? null : { text: async () => source };
+      }
       return { text: async () => text };
     },
   };
@@ -128,3 +132,68 @@ describe("GET /api/v1/tags/{tagId}/content/document", () => {
     expect(((await response.json()) as { error: { code: string } }).error.code).toBe("internal");
   });
 });
+
+describe("GET /api/v1/tags/{tagId}/content/template", () => {
+  const sourceText = JSON.stringify({
+    schema: "myqr24-tag-content-template-v1",
+    schemaVersion: 4,
+    palette: { custom: ["#123456"] },
+    elements: [],
+  });
+
+  it("liefert die Original-Quelle der aktuellen Revision", async () => {
+    const { env, keys } = environment({ sourceText });
+    const response = await getTagContentSource(request(), env, TAG_ID);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(response.headers.get("x-content-revision")).toBe("2");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("etag")).toMatch(/^".+"$/);
+    expect(await response.text()).toBe(sourceText);
+    expect(keys).toEqual([`content/v1/tags/${NUMERIC}/tag-rev2.template.json`]);
+  });
+
+  it("liefert die Quelle einer bestimmten Revision", async () => {
+    const { env, keys } = environment({ sourceText });
+    const response = await getTagContentSource(request(), env, TAG_ID, "1");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-content-revision")).toBe("1");
+    expect(keys).toEqual([`content/v1/tags/${NUMERIC}/tag-rev1.template.json`]);
+  });
+
+  it("antwortet 404, wenn keine Original-Quelle gespeichert ist", async () => {
+    const { env } = environment({ sourceText: null });
+    const response = await getTagContentSource(request(), env, TAG_ID);
+
+    expect(response.status).toBe(404);
+    const body = await response.json<{ error: { code: string } }>();
+    expect(body.error.code).toBe("template_not_found");
+  });
+
+  it("antwortet 404 für unbekannte TAGs, 400 für ungültige Revisionen und 304 bei passendem ETag", async () => {
+    const missing = await getTagContentSource(request(), environment({ exists: false }).env, TAG_ID);
+    expect(missing.status).toBe(404);
+
+    const invalid = await getTagContentSource(request(), environment({ sourceText }).env, TAG_ID, "abc");
+    expect(invalid.status).toBe(400);
+
+    const { env } = environment({ sourceText });
+    const first = await getTagContentSource(request(), env, TAG_ID);
+    const etag = first.headers.get("etag") ?? "";
+    const cached = await getTagContentSource(request({ "if-none-match": etag }), env, TAG_ID);
+    expect(cached.status).toBe(304);
+  });
+
+  it("verlangt den Publisher-Key", async () => {
+    const { env } = environment({ sourceText });
+    const response = await getTagContentSource(
+      new Request(`https://app.test/api/v1/tags/${TAG_ID}/content/template`),
+      env,
+      TAG_ID,
+    );
+    expect(response.status).toBe(401);
+  });
+});
+

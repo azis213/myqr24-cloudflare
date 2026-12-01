@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{hostname-tag-app}}/api/v1/tags/{{tag-id}}/content/template"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{publisher-key}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Original-Quelle abrufbar', function () { pm.response.to.have.status(200); });
+      pm.test('Quelle ist ein Designer-Template', function () { pm.expect(pm.response.json().schema).to.eql('myqr24-tag-content-template-v1'); });
+    language: text/javascript
+order: 1500

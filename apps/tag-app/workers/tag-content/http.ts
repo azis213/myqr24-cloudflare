@@ -18,7 +18,7 @@ export function fail(
   status: number,
   code: string,
   message: string,
-  extra?: { issues?: TemplateIssue[]; elements?: Array<{ elementId: string; itemCount: number }> },
+  extra?: { issues?: TemplateIssue[]; elements?: Array<{ elementId: string; elementType?: string; itemCount: number }> },
 ): Response {
   return json(
     {

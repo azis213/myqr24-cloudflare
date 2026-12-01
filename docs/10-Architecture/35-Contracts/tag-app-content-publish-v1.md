@@ -4,7 +4,7 @@
 **Status:** `implemented-local` (Worker-Deployment/Secrets sind separate Betriebsgates)
 **Owner:** TAG Application API Worker (`workers/tag-content/{publish,read}.ts`)
 **Consumer:** vertrauenswürdiger serverseitiger Publisher beziehungsweise Designer-Export; nicht der TAG-PWA-Browser
-**Eingabeschema:** `myqr24-tag-content-template-v1`, `schemaVersion: 3`
+**Eingabeschema:** `myqr24-tag-content-template-v1`, `schemaVersion: 4`
 **Runtime-Schema:** `myqr24-tag-content-v2`
 **Verwandte Contracts:** [TAG Runtime API](tag-app-runtime-api-v1.md), [TAG-App Access](tag-app-access-v1.md)
 
@@ -12,7 +12,7 @@
 
 Die Publisher-API veröffentlicht ein validiertes vollständiges Content-Template für einen existierenden aktiven internen TAG. Der Worker projiziert das Template in die TAG-App-Runtime, schreibt ein versioniertes JSON-Dokument nach privatem R2 und aktualisiert Content-Pointer, Elementstruktur und Routing-Revision in D1.
 
-Diese API verwaltet den **aktuellen veröffentlichten TAG-Stand**, nicht die Vorlagenbibliothek im Designer. Sie bietet keine Routen für Template-Katalog, frühere Revisionen, Rollback, Content-Löschung, Routenverwaltung, Bild-Upload oder Item-CRUD. Der Publisher-GET liefert die aktuelle Runtime-Projektion, nicht die ursprüngliche Designer-Datei; der GET-Body kann daher nicht unverändert an den PUT zurückgesendet werden.
+Diese API verwaltet den **aktuellen veröffentlichten TAG-Stand**, nicht die Vorlagenbibliothek im Designer. Sie bietet keine Routen für Template-Katalog, frühere Revisionen, Rollback, Content-Löschung, Routenverwaltung, Bild-Upload oder Item-CRUD. Der Publisher-GET liefert die aktuelle Runtime-Projektion, nicht die ursprüngliche Designer-Datei; der GET-Body kann daher nicht unverändert an den PUT zurückgesendet werden. Die Original-Quelle (`…/content/template`) ist die Autoren-Wahrheit für den Designer-Round-Trip; die Runtime-Projektion ist der Laufzeit-Cache für PWA und Publisher-GET.
 
 ## 2. Endpunkte und Authentisierung
 
@@ -20,6 +20,7 @@ Diese API verwaltet den **aktuellen veröffentlichten TAG-Stand**, nicht die Vor
 | --- | --- | --- |
 | `PUT` | `/api/v1/tags/{tagId}/content` | vollständiges Template validieren und veröffentlichen/ersetzen |
 | `GET` | `/api/v1/tags/{tagId}/content/document` | veröffentlichtes Runtime-Dokument für Publisher lesen |
+| `GET` | `/api/v1/tags/{tagId}/content/template` | Original-Template (Designer-Quelle) einer Revision lesen |
 
 Beide Routen verlangen:
 
@@ -47,7 +48,7 @@ Content-Type: application/json
   "expectedRevision": 4,
   "template": {
     "schema": "myqr24-tag-content-template-v1",
-    "schemaVersion": 3,
+    "schemaVersion": 4,
     "template": {
       "templateId": "tct_vault_standard",
       "templateVersion": 1,
@@ -100,7 +101,7 @@ Pflichtfelder des äußeren Objekts sind `tagId`, `tagNumericId` und `template`.
 
 ### 3.2 Template-Validierung
 
-Das `template`-Objekt muss dem Schema `myqr24-tag-content-template-v1` in Version 3 entsprechen. Der Worker validiert unter anderem:
+Das `template`-Objekt muss dem Schema `myqr24-tag-content-template-v1` in Version 4 entsprechen. Jedes Element trägt `items` (`{ mode: "none" | "dynamic", slotIds? }`); fehlt das Feld, normalisiert der Worker auf den Katalog-Default des Elementtyps, damit ältere Templates gültig bleiben. Der Worker validiert unter anderem:
 
 - `templateId`, positive `templateVersion`, erlaubten `tagType`, Name mit 1–120 Zeichen, optionale Beschreibung bis 500 Zeichen, ausschließlich `de-DE` und Status `draft`, `pending-review`, `published` oder `retired`;
 - Präsentation, zum TAG-Typ passende Features und ein Theme mit light/dark-Modus sowie erforderlichen Hex-Farben;
@@ -121,7 +122,10 @@ Nach Authentisierung, vollständiger Validierung und Prüfung des aktiven intern
 
 ```text
 content/v1/tags/{tagNumericId}/tag-rev{revision}.json
+content/v1/tags/{tagNumericId}/tag-rev{revision}.template.json
 ```
+
+Das zweite Objekt ist das **unveränderte Original-Template** aus dem Publish-Request (Designer-JSON, kanonisiert). Es dient ausschließlich dem Publisher-Round-Trip (Bearbeiten im Designer) und wird nie öffentlich ausgeliefert. Eine eigene Revisionsverwaltung gibt es nicht: Die Quelle wird über `tag_content.content_revision` referenziert und aus der Revision abgeleitet.
 
 Elementstruktur (`elementId`, Typ, Reihenfolge, Sichtbarkeit) liegt in `tag_content_elements`; Payloads liegen ausschließlich inline im einen JSON-Dokument. R2-Key und Storage-Metadaten werden nie in der API-Antwort offengelegt.
 
@@ -141,9 +145,30 @@ Erstveröffentlichung liefert `201 Created`; geänderte Veröffentlichung `200 O
 }
 ```
 
-Semantisch identischer Inhalt ist idempotent: `200`, `status: "unchanged"`, gleiche Revision und `unchanged: true`; es erfolgen weder R2-Put noch D1-Batch. Geänderte Inhalte erhöhen die Laufzeitrevision um eins.
+Semantisch identischer Inhalt ist idempotent: `200`, `status: "unchanged"`, gleiche Revision und `unchanged: true`; es erfolgt kein neuer Laufzeitstand und kein D1-Batch. Die Original-Quelle der aktuellen Revision wird dabei **aktualisiert**, damit reine Designer-Änderungen (z. B. Palette, Navigation) im Round-Trip erhalten bleiben. Geänderte Inhalte erhöhen die Laufzeitrevision um eins.
 
-`revision` im Runtime-Dokument, `tag_content.content_revision` und `tag_routing.content_revision` werden gemeinsam fortgeschrieben. Elemente können hinzugefügt, aktualisiert und umbenannt werden. Elemente mit bestehenden Item-Zuordnungen dürfen nicht entfernt werden (`409 elements_in_use`); nicht belegte Elemente dürfen entfernt werden.
+`revision` im Runtime-Dokument, `tag_content.content_revision` und `tag_routing.content_revision` werden gemeinsam fortgeschrieben. Elemente können hinzugefügt, aktualisiert und umbenannt werden. Elemente mit bestehenden Item-Zuordnungen dürfen nicht entfernt werden (`409 elements_in_use`); nicht belegte Elemente dürfen entfernt werden. Die Fehlerdetails nennen je betroffenem Element `elementId`, `elementType` und `itemCount`.
+
+### 3.4 Zwei Dokumente – Rollentrennung
+
+| | Original-Quelle (`tag-rev{N}.template.json`) | Runtime-Projektion (`tag-rev{N}.json`) |
+| --- | --- | --- |
+| Inhalt | roher `template`-Block aus dem Request, kanonisiert; enthält auch `palette`, `navigation`, `statusBar`, `compatibility`, `hidden`-Elemente, Slots/Actions/Bindings und `items.mode` | `buildProjection(template)`: `view.vault.blocks` mit abgeleiteten Texten, nur sichtbaren Elementen und `elementId`/`visibility`/`items`-Metadaten |
+| Zweck | Bearbeiten im Designer (Round-Trip), Nachvollziehbarkeit der Autorenfassung | Auslieferung an die PWA, Publisher-GET, `ETag`/`304` |
+| Konsument | Publisher-Key (Designer) | TAG-Access-Session und Publisher-Key |
+| Änderbarkeit | je Revision; `unchanged` aktualisiert die Quelle der aktuellen Revision | neue Revision nur bei geändertem Laufzeitinhalt |
+| Round-Trip | ja, byte-identisch | nein (bewusst) |
+
+Eine Konsolidierung auf ein einziges Dokument wurde geprüft und verworfen (`D-28` im Refinement):
+
+- Die Projektion ist **abgeleitet** (Plaintext aus RichText, `hidden` entfernt, `elementId`/`visibility`/`items` injiziert) und nicht nur eine andere Serialisierung.
+- Items liegen in `tag_content_element_items` (D1) und ändern sich **ohne** neue Revision; die Laufzeitantwort ist daher keine reine Funktion des Templates.
+- `ETag`/`304` kommen aus `content_sha256`/`content_bytes`; eine Read-Time-Projektion müsste den Hash über Projektion **plus** Items je Anfrage berechnen.
+- Schema-Migration und Katalog-Defaults gehören in den Publish; bei „nur Quelle" müsste jeder öffentliche Read migrieren und validieren.
+
+**Größenverhältnis:** Die Projektion enthält die Element-Nutzlasten zweimal (`view.vault.blocks[].{content,options,style,slots,actions,bindings}` und `elements[].payload`) und ergänzt abgeleitete Klartextfelder. Gemessen an den Designer-Beispielen (`schemaVersion 4`) liegt sie bei **1,4–1,7× der Zeilen** bzw. **1,6–1,9× der Bytes** der Quelle. Quelle und Projektion werden gegen dasselbe 128-KiB-Limit geprüft; praktisch liegt die sichere Template-Größe daher bei **ca. 60–70 KiB**. Das ist bewusst so: ein R2-Objekt, ein Hash, O(1)-Reads (`D-14`/`D-29`). Minify/Dedupe sind nicht Teil von v1.
+
+Die Quelle bleibt damit die Autoren-Wahrheit, die Projektion der Laufzeit-Cache. Ein Rebuild der Projektion aus der Quelle ist bewusst **nicht** Teil von v1 (Betriebs-/Admin-Aufgabe).
 
 ## 4. Veröffentlichten Stand lesen und ändern
 
@@ -167,15 +192,34 @@ X-Content-Type-Options: nosniff
 
 Bei exakt passendem `If-None-Match` wird `304` mit ETag und `no-store` zurückgegeben. Ohne veröffentlichten Stand oder ohne zugehöriges R2-Objekt lautet die Antwort `404 content_not_found`.
 
-Der GET liefert **nicht** das ursprüngliche `myqr24-tag-content-template-v1`, sondern das daraus erzeugte Runtime-Dokument. Er ist zur Inspektion und zum Abgleich des aktuellen veröffentlichten Zustands gedacht, nicht als verlustfreier Designer-Template-Export.
+Der GET liefert **nicht** das ursprüngliche `myqr24-tag-content-template-v1`, sondern das daraus erzeugte Runtime-Dokument. Für den Round-Trip im Designer dient `GET …/content/template` (§4.2).
 
-### 4.2 Aktualisierung und Verwaltung
+### 4.2 Original-Template (Designer-Quelle)
 
-Es gibt keinen PATCH-/Merge-Endpunkt. Ein Update ist immer ein vollständiger PUT mit einem vollständigen Template. `expectedRevision` schützt vor Lost Updates. Die GET-Antwort kann nicht unverändert als PUT-Request dienen. Es gibt keine Publisher-API zum Auflisten von TAGs/Templates, Abrufen älterer Revisionen, Rollback, expliziten Delete oder Löschen alter R2-Objekte. R2-Cleanup ist ein separater Betriebsprozess.
+```http
+GET /api/v1/tags/ab12cd/content/template
+GET /api/v1/tags/ab12cd/content/template?revision=4
+Authorization: Bearer <Publisher-Secret>
+```
 
-Der öffentliche PWA-Leseweg ist `GET /api/v1/tags/{tagId}/content` aus dem [Runtime-Contract](tag-app-runtime-api-v1.md); diese Publisher-GET-Route ist immer Bearer-geschützt.
+Ohne `revision` gilt die aktuelle Revision aus `tag_content`; die Datei wird als `tag-rev{revision}.template.json` abgeleitet. Die Antwort ist das beim Publish übermittelte, unveränderte Designer-JSON (byte-identisch) mit:
 
-### 4.3 Publisher-Smoke-Aufrufe
+```http
+ETag: "<SHA-256 der Quelle>"
+X-Content-Revision: 5
+Cache-Control: no-store
+X-Content-Type-Options: nosniff
+```
+
+`304` bei passendem `If-None-Match`. `404 content_not_found` ohne veröffentlichten Stand, `404 template_not_found` wenn für die Revision keine Quelle gespeichert ist (z. B. Altbestand vor Einführung der Quelle). Die Quelle ist publisher-only und niemals Teil der öffentlichen Runtime-API. Alte Quellen werden nicht verwaltet oder gelöscht; sie bleiben als R2-Objekte liegen. Nur die Quelle ist round-trip-fähig; das Runtime-Dokument aus `GET …/content/document` wird **nicht** in den Designer geladen.
+
+### 4.3 Aktualisierung und Verwaltung
+
+Es gibt keinen PATCH-/Merge-Endpunkt. Ein Update ist immer ein vollständiger PUT mit einem vollständigen Template. `expectedRevision` schützt vor Lost Updates. Die GET-Antwort kann nicht unverändert als PUT-Request dienen. Es gibt keine Publisher-API zum Auflisten von TAGs/Templates, für Rollback oder expliziten Delete. R2-Cleanup ist ein separater Betriebsprozess.
+
+Der öffentliche PWA-Leseweg ist `GET /api/v1/tags/{tagId}/content` aus dem [Runtime-Contract](tag-app-runtime-api-v1.md); diese Publisher-GET-Routen sind immer Bearer-geschützt.
+
+### 4.4 Publisher-Smoke-Aufrufe
 
 Nach erfolgreichem Worker-Deployment und Konfiguration des Worker-Secrets kann ein Publisher beispielsweise so testen (PowerShell):
 
@@ -191,6 +235,9 @@ curl.exe -i -X PUT "$baseUrl/api/v1/tags/$tagId/content" `
 
 curl.exe -i "$baseUrl/api/v1/tags/$tagId/content/document" `
   -H "Authorization: Bearer $env:APP_CONTENT_PUBLISH_KEY_S01"
+curl.exe -i "$baseUrl/api/v1/tags/$tagId/content/template?revision=5" `
+  -H "Authorization: Bearer $env:APP_CONTENT_PUBLISH_KEY_S01"
+
 ```
 
 `payload.json` ist das vollständige äußere Publish-Objekt aus §3.1. Der Beispielhost ist absichtlich ein Platzhalter: Ein Dry-Run stellt keinen erreichbaren API-Host bereit. Secrets nicht in Shell-History, Logs oder Dateien schreiben.
@@ -219,7 +266,8 @@ Validierungsantworten enthalten höchstens 20 `issues`.
 | `401` | `unauthorized` | Bearer fehlt oder ist ungültig |
 | `404` | `tag_not_found` | TAG fehlt, ist inaktiv oder nicht intern geroutet |
 | `404` | `content_not_found` | Kein veröffentlichter Stand/R2-Dokument für Publisher-GET |
-| `413` | `payload_too_large` | Request oder projiziertes Runtime-Dokument überschreitet das Limit |
+| `404` | `template_not_found` | Für die Revision ist keine Original-Quelle gespeichert |
+| `413` | `payload_too_large` | `Request` (132 KiB), Original-Quelle (128 KiB) oder projiziertes Runtime-Dokument (128 KiB) überschreitet das Limit |
 | `415` | `unsupported_media_type` | Content-Type ist nicht `application/json` |
 | `422` | `template_invalid` | Schema-/Policy-Validierung fehlgeschlagen; `error.issues[]` enthält Pfad und Code |
 | `409` | `revision_conflict` | `expectedRevision` ist veraltet oder konkurrierender D1-Update-Konflikt |

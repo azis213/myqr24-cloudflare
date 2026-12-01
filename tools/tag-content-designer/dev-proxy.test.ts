@@ -289,3 +289,100 @@ describe("TAG-Content Dev-Proxy", () => {
     expect(response.statusCode).toBe(413);
   });
 });
+
+describe("TAG-Content Dev-Proxy – Original-Quelle", () => {
+  const legacyTemplate = {
+    schema: "myqr24-tag-content-template-v1",
+    schemaVersion: 3,
+    template: { templateId: "tct_legacy", templateVersion: 1, tagType: "vault", name: "Legacy", locale: "de-DE", status: "draft" },
+    shell: { presentation: "standard", features: ["vault"] },
+    layout: { mode: "grid-flow", columns: 12, gap: "md", responsive: { autoReflow: true } },
+    elements: [{
+      elementId: "cel_text",
+      elementType: "text",
+      displayOrder: 10,
+      visibility: "public",
+      payload: {},
+      content: { paragraphs: [{ runs: [{ text: "Alt" }] }] },
+    }],
+  };
+
+  async function withPublishEnvironment(run: (fetchMock: ReturnType<typeof vi.fn>) => Promise<void>) {
+    const previous = {
+      api: process.env.MYQR_STAGING_TAG_APP_API_BASE_URL,
+      publishKey: process.env.MYQR_STAGING_PUBLISH_KEY,
+    };
+    process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = "https://tag-api.example.test";
+    process.env.MYQR_STAGING_PUBLISH_KEY = "publisher-test-key";
+    const fetchMock = vi.fn(async () => Response.json({ status: "created", revision: 1 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await run(fetchMock);
+    } finally {
+      vi.unstubAllGlobals();
+      if (previous.api === undefined) delete process.env.MYQR_STAGING_TAG_APP_API_BASE_URL;
+      else process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = previous.api;
+      if (previous.publishKey === undefined) delete process.env.MYQR_STAGING_PUBLISH_KEY;
+      else process.env.MYQR_STAGING_PUBLISH_KEY = previous.publishKey;
+    }
+  }
+
+  it("migriert ein älteres Template beim Publish auf die aktuelle Schema-Version", async () => {
+    await withPublishEnvironment(async (fetchMock) => {
+      const middleware = await getMiddleware();
+      const response = createResponse();
+      await middleware(createRequest("/__tag-content/publish", {
+        environment: "staging",
+        tagId: "ab12cd",
+        tagNumericId: "623187229",
+        confirm: "PUBLISH ab12cd",
+        template: legacyTemplate,
+      }), response, vi.fn());
+
+      expect(response.statusCode).toBe(200);
+      const [url, init] = fetchMock.mock.calls[0] as [RequestInfo | URL, RequestInit];
+      expect(String(url)).toBe("https://tag-api.example.test/api/v1/tags/ab12cd/content");
+      const body = JSON.parse(String(init.body)) as { template: { schemaVersion: number; elements: Array<{ items?: unknown }> } };
+      expect(body.template.schemaVersion).toBe(4);
+      expect(body.template.elements[0].items).toEqual({ mode: "none" });
+      expect(new Headers(init.headers).get("authorization")).toBe("Bearer publisher-test-key");
+    });
+  });
+
+  it("lädt die Original-Quelle über den Publisher-Key und gibt ihn nicht an den Browser", async () => {
+    const sourceTemplate = { schema: "myqr24-tag-content-template-v1", schemaVersion: 4, template: { name: "Quelle" } };
+    const previous = {
+      api: process.env.MYQR_STAGING_TAG_APP_API_BASE_URL,
+      publishKey: process.env.MYQR_STAGING_PUBLISH_KEY,
+    };
+    process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = "https://tag-api.example.test";
+    process.env.MYQR_STAGING_PUBLISH_KEY = "publisher-test-key";
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(sourceTemplate), {
+      status: 200,
+      headers: { "content-type": "application/json", "x-content-revision": "3" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const middleware = await getMiddleware();
+      const response = createResponse();
+      await middleware(createRequest("/__tag-content/source", {
+        environment: "staging",
+        tagId: "ab12cd",
+        revision: 3,
+      }), response, vi.fn());
+
+      expect(response.statusCode).toBe(200);
+      expect(JSON.parse(response.body)).toEqual({ tagId: "ab12cd", revision: 3, template: sourceTemplate });
+      const [url, init] = fetchMock.mock.calls[0] as [RequestInfo | URL, RequestInit];
+      expect(String(url)).toBe("https://tag-api.example.test/api/v1/tags/ab12cd/content/template?revision=3");
+      expect(new Headers(init.headers).get("authorization")).toBe("Bearer publisher-test-key");
+      expect(response.body).not.toContain("publisher-test-key");
+    } finally {
+      vi.unstubAllGlobals();
+      if (previous.api === undefined) delete process.env.MYQR_STAGING_TAG_APP_API_BASE_URL;
+      else process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = previous.api;
+      if (previous.publishKey === undefined) delete process.env.MYQR_STAGING_PUBLISH_KEY;
+      else process.env.MYQR_STAGING_PUBLISH_KEY = previous.publishKey;
+    }
+  });
+});

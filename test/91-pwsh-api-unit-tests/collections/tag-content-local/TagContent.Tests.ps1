@@ -98,6 +98,18 @@ Describe 'TAG Content – Get published document after publish' {
     }
 }
 
+Describe 'TAG Content – Get original template source' {
+    It 'liest nach einem Publish die gespeicherte Original-Quelle der aktuellen Revision' {
+        Invoke-LocalSeed | Out-Null
+        $publish = Invoke-PublishTemplate
+        Assert-ApiTrue ([int]$publish.StatusCode -in @(200, 201)) 'Publish muss HTTP 200 oder 201 liefern.'
+        $response = Invoke-ApiRequest -Method GET -Uri (Get-ApiBaseUri $baseUri "$tagPath/content/template") -Headers (Get-ApiAuthorizationHeaders ([string]$config.publisherKey)) -Transport $transport
+        Assert-ApiEqual $response.StatusCode 200 'Original-Quelle muss HTTP 200 liefern.'
+        Assert-ApiEqual $response.Body.schema 'myqr24-tag-content-template-v1' 'Quelle muss ein Designer-Template sein.'
+        Assert-ApiEqual $response.Headers['x-content-revision'] ([string]$publish.Body.revision) 'Quelle muss zur Revision passen.'
+    }
+}
+
 Describe 'TAG Content – Create signed public bootstrap' {
     It 'autorisiert Public-Zugang und liefert das Session-Cookie' {
         Invoke-LocalSeed | Out-Null

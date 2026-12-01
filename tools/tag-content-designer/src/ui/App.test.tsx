@@ -318,4 +318,70 @@ describe("App", () => {
     expect(container.querySelector('img[alt="Garten mit Lichterkette"]')).not.toBeNull();
     expect(window.localStorage.getItem("myqr24.tcd.sampleRole")).toBe("scanner");
   });
+
+  it("lädt die Original-Quelle aus dem TAG in den Editor", async () => {
+    window.localStorage.setItem("myqr24.tcd.publish.environment", "staging");
+    window.localStorage.setItem("myqr24.tcd.publish.tagId", "ab12cd");
+    const source = template();
+    source.template.name = "Aus TAG geladen";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      if (String(input).endsWith("/source")) {
+        return { ok: true, status: 200, json: async () => ({ tagId: "ab12cd", revision: 7, template: source }) } as Response;
+      }
+      return { ok: true, status: 200, json: async () => ({ enabled: false, environment: "staging" }) } as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = setup();
+
+    fireEvent.click(within(container).getByRole("button", { name: "Publish…" }));
+    const dialog = within(container).getByRole("dialog", { name: "TAG-Content veröffentlichen" });
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Manage Tag" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Original-Quelle laden" }));
+
+    await waitFor(() => {
+      expect(within(dialog).getAllByRole("status").some((status) => status.textContent?.includes("Revision 7"))).toBe(true);
+    });
+    expect((within(dialog).getByLabelText("Quell-Revision") as HTMLInputElement).value).toBe("7");
+    const sourceCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/source"));
+    expect(JSON.parse(String(sourceCall?.[1]?.body))).toEqual({ environment: "staging", tagId: "ab12cd" });
+    expect(container.querySelector(".doc-name")?.textContent ?? container.textContent).toContain("Aus TAG geladen");
+  });
+
+  it("zeigt beim Publish-Konflikt die betroffenen Elemente mit Typ und Anzahl", async () => {
+    window.localStorage.setItem("myqr24.tcd.publish.environment", "staging");
+    window.localStorage.setItem("myqr24.tcd.publish.tagId", "ab12cd");
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/admin-status")) {
+        return { ok: true, status: 200, json: async () => ({ enabled: true, environment: "staging" }) } as Response;
+      }
+      if (String(input).endsWith("/resolve")) {
+        return { ok: true, status: 200, json: async () => ({ tagNumericId: "623187229" }) } as Response;
+      }
+      return {
+        ok: false,
+        status: 409,
+        json: async () => ({
+          error: {
+            code: "elements_in_use",
+            message: "Elemente mit Inhalten können nicht entfernt werden: cel_gallery (gallery, 3 Items).",
+            elements: [{ elementId: "cel_gallery", elementType: "gallery", itemCount: 3 }],
+          },
+        }),
+      } as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = setup();
+
+    fireEvent.click(within(container).getByRole("button", { name: "Publish…" }));
+    const dialog = within(container).getByRole("dialog", { name: "TAG-Content veröffentlichen" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Numeric-ID aktualisieren" }));
+    await waitFor(() => expect((within(dialog).getByLabelText("Numeric-ID") as HTMLInputElement).value).toBe("623187229"));
+    fireEvent.change(within(dialog).getByLabelText("Publish-Bestätigung"), { target: { value: "PUBLISH ab12cd" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Jetzt vollständig ersetzen" }));
+
+    await waitFor(() => {
+      expect(dialog.querySelector(".publish-error")?.textContent ?? "").toContain("cel_gallery (gallery, 3 Items)");
+    });
+  });
+
 });

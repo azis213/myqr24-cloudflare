@@ -14,7 +14,7 @@ import {
   type Visibility,
 } from "./tag-content/principal";
 import { publishTagContent } from "./tag-content/publish";
-import { getTagContentDocument } from "./tag-content/read";
+import { getTagContentDocument, getTagContentSource } from "./tag-content/read";
 import { handleTagTestAdminRequest } from "./tag-test-admin";
 
 const TAG_ID = /^(?:[0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})$/;
@@ -467,6 +467,14 @@ app.get("/api/test-admin/status", async (c) => {
 
 app.get("/api/v1/tags/:tagId/content/document", async (c) => {
   return getTagContentDocument(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+/**
+ * Original-Quelle einer Revision (Designer-Round-Trip). Ohne `revision` gilt die
+ * aktuelle Revision; die Datei wird aus der Revision abgeleitet.
+ */
+app.get("/api/v1/tags/:tagId/content/template", async (c) => {
+  return getTagContentSource(c.req.raw, c.env, c.req.param("tagId"), c.req.query("revision"));
 });
 
 app.post("/api/v1/tags/:tagId/elements/:elementId/items", async (c) => {

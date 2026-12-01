@@ -1,4 +1,4 @@
-import { tagContentFileKey, tagContentFileName } from "../content-paths";
+import { tagContentFileKey, tagContentFileName, tagContentSourceKey } from "../content-paths";
 import { byteLength, canonicalize, sha256Hex } from "./canonical";
 import { fail, json, publisherDenied, type PublisherEnv } from "./http";
 import {
@@ -101,6 +101,16 @@ export async function publishTagContent(
   const template = validation.document;
   const numeric = Number(tagNumericId);
 
+  /**
+   * Original-Quelle: das unveränderte Designer-Template aus dem Request (nicht
+   * die normalisierte Projektion). Sie wird vor allen Schreibvorgängen geprüft,
+   * damit auch ein `unchanged`-Publish die Quelle aktualisieren kann.
+   */
+  const sourceText = canonicalize(body.template);
+  if (byteLength(sourceText) > MAX_TEMPLATE_BYTES) {
+    return fail(413, "payload_too_large", `Original-Template überschreitet ${MAX_TEMPLATE_BYTES} Bytes.`);
+  }
+
   const routing = await env.APP_DB.prepare(
     "SELECT tag_id, status, target_type, content_revision FROM tag_routing WHERE tag_id = ?1 LIMIT 1",
   ).bind(tagId).first<RoutingRow>();
@@ -150,6 +160,18 @@ export async function publishTagContent(
   if (existing
     && compareSha256 === existing.content_sha256
     && existing.content_revision === routing.content_revision) {
+    /**
+     * Kein neuer Laufzeitstand, aber die Quelle kann sich geändert haben
+     * (z. B. Palette, Navigation). Die Quelle der aktuellen Revision wird
+     * aktualisiert, damit der Round-Trip den bearbeiteten Stand liefert.
+     */
+    try {
+      await env.PRIVATE_CONTENT.put(tagContentSourceKey(numeric, compareRevision), sourceText, {
+        httpMetadata: { contentType: "application/json" },
+      });
+    } catch {
+      return fail(500, "internal", "Original-Template konnte nicht gespeichert werden.");
+    }
     return json({
       status: "unchanged",
       tagId,
@@ -175,12 +197,16 @@ export async function publishTagContent(
   let removed: string[] = [];
   if (existing) {
     const existingRows = await env.APP_DB.prepare(
-      "SELECT content_element_id FROM tag_content_elements WHERE tag_numeric_id = ?1",
-    ).bind(numeric).all<{ content_element_id: string }>();
+      "SELECT content_element_id, content_element_type FROM tag_content_elements WHERE tag_numeric_id = ?1",
+    ).bind(numeric).all<{ content_element_id: string; content_element_type: string }>();
     const itemRows = await env.APP_DB.prepare(
       "SELECT content_element_id, COUNT(*) AS item_count FROM tag_content_element_items WHERE tag_numeric_id = ?1 GROUP BY content_element_id",
     ).bind(numeric).all<{ content_element_id: string; item_count: number }>();
 
+    const elementTypes = new Map<string, string>();
+    for (const row of existingRows.results ?? []) {
+      elementTypes.set(row.content_element_id, row.content_element_type);
+    }
     const itemCounts = new Map<string, number>();
     for (const row of itemRows.results ?? []) {
       itemCounts.set(row.content_element_id, Number(row.item_count) || 0);
@@ -192,9 +218,16 @@ export async function publishTagContent(
 
     const blocked = removed
       .filter((elementId) => (itemCounts.get(elementId) ?? 0) > 0)
-      .map((elementId) => ({ elementId, itemCount: itemCounts.get(elementId) ?? 0 }));
+      .map((elementId) => ({
+        elementId,
+        elementType: elementTypes.get(elementId) ?? "unknown",
+        itemCount: itemCounts.get(elementId) ?? 0,
+      }));
     if (blocked.length > 0) {
-      return fail(409, "elements_in_use", "Elemente mit Inhalten können nicht entfernt werden.", {
+      const details = blocked
+        .map((entry) => `${entry.elementId} (${entry.elementType}, ${entry.itemCount} ${entry.itemCount === 1 ? "Item" : "Items"})`)
+        .join(", ");
+      return fail(409, "elements_in_use", `Elemente mit Inhalten können nicht entfernt werden: ${details}.`, {
         elements: blocked,
       });
     }
@@ -206,6 +239,9 @@ export async function publishTagContent(
     return fail(413, "payload_too_large", `Tag-Dokument überschreitet ${MAX_TEMPLATE_BYTES} Bytes.`);
   }
   const contentSha256 = await sha256Hex(canonical);
+
+  // Quelle je Revision; Inhalt und Größe wurden oben bereits geprüft.
+  const sourceKey = tagContentSourceKey(numeric, revision);
 
   const responseBody = (status: string): Record<string, unknown> => ({
     status,
@@ -227,7 +263,12 @@ export async function publishTagContent(
     await env.PRIVATE_CONTENT.put(objectKey, canonical, {
       httpMetadata: { contentType: "application/json" },
     });
+    await env.PRIVATE_CONTENT.put(sourceKey, sourceText, {
+      httpMetadata: { contentType: "application/json" },
+    });
   } catch {
+    // Kein halber Stand: das bereits geschriebene Laufzeitdokument wieder entfernen.
+    try { await env.PRIVATE_CONTENT.delete(objectKey); } catch { /* Cleanup-Gate */ }
     return fail(500, "internal", "Content konnte nicht gespeichert werden.");
   }
 

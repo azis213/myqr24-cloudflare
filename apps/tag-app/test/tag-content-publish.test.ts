@@ -33,6 +33,9 @@ function template(): Record<string, unknown> {
       presentation: "standard",
       features: ["vault"],
       theme: { colorMode: "light", colors: { ...HEX_COLORS } },
+      // Designer-only: wird von der Projektion verworfen, muss aber in der Quelle erhalten bleiben.
+      navigation: { mode: "single", items: [] },
+      statusBar: { showTagId: true, showPresentation: false },
     },
     layout: {
       mode: "grid-flow",
@@ -44,6 +47,8 @@ function template(): Record<string, unknown> {
         preferredColumns: { desktop: 2 },
       },
     },
+    // Designer-only: eigene Farben der Formatierleiste.
+    palette: { custom: ["#123456"] },
     elements: [
       {
         elementId: "cel_theme",
@@ -118,10 +123,15 @@ interface State {
   batchThrows: boolean;
   /** Bestehende Elementzeilen in D1. */
   elementIds: string[];
+  /** Typ je bestehendem Element (für Fehlerdetails). */
+  elementTypes: Record<string, string>;
   /** Zuordnungen je Element (Item-Zahl). */
   itemCounts: Record<string, number>;
   /** Ergebnis des DELETE-Statements (für den Race-Test). */
   deleteChanges: number;
+  /** Simuliert einen Fehler beim Schreiben der Original-Quelle. */
+  failSourcePut: boolean;
+  deletedKeys: string[];
 }
 
 function state(overrides: Partial<State> = {}): State {
@@ -134,8 +144,11 @@ function state(overrides: Partial<State> = {}): State {
     batchChanges: 1,
     batchThrows: false,
     elementIds: [],
+    elementTypes: {},
     itemCounts: {},
     deleteChanges: 1,
+    failSourcePut: false,
+    deletedKeys: [],
     ...overrides,
   };
 }
@@ -153,7 +166,12 @@ function env(current: State): PublishEnv {
         },
         async all() {
           if (sql.includes("FROM tag_content_elements")) {
-            return { results: current.elementIds.map((elementId) => ({ content_element_id: elementId })) };
+            return {
+              results: current.elementIds.map((elementId) => ({
+                content_element_id: elementId,
+                content_element_type: current.elementTypes[elementId] ?? "gallery",
+              })),
+            };
           }
           if (sql.includes("FROM tag_content_element_items")) {
             return {
@@ -210,8 +228,14 @@ function env(current: State): PublishEnv {
 
   const bucket = {
     async put(key: string, value: string) {
+      if (current.failSourcePut && key.endsWith(".template.json")) throw new Error("source put failed");
       current.puts += 1;
       current.r2.set(key, value);
+      return {};
+    },
+    async delete(key: string) {
+      current.deletedKeys.push(key);
+      current.r2.delete(key);
       return {};
     },
   };
@@ -265,8 +289,17 @@ describe("PUT /api/v1/tags/{tagId}/content", () => {
 
     expect(response.status).toBe(201);
     expect(json).toMatchObject({ status: "created", revision: 1, unchanged: false });
-    expect(current.puts).toBe(1);
-    expect([...current.r2.keys()]).toEqual([`content/v1/tags/${NUMERIC}/tag-rev1.json`]);
+    expect(current.puts).toBe(2);
+    expect([...current.r2.keys()]).toEqual([
+      `content/v1/tags/${NUMERIC}/tag-rev1.json`,
+      `content/v1/tags/${NUMERIC}/tag-rev1.template.json`,
+    ]);
+
+    const source = JSON.parse(current.r2.get(`content/v1/tags/${NUMERIC}/tag-rev1.template.json`)!) as Record<string, unknown>;
+    // Die Quelle ist das unveränderte Original-Template – inklusive Designer-only-Feldern.
+    expect(source.palette).toEqual({ custom: ["#123456"] });
+    expect((source.shell as { navigation?: unknown }).navigation).toEqual({ mode: "single", items: [] });
+    expect(source.schemaVersion).toBe(4);
 
     const statements = current.batch.map((entry) => entry.sql);
     expect(statements.some((sql) => sql.startsWith("INSERT INTO tag_content "))).toBe(true);
@@ -290,7 +323,7 @@ describe("PUT /api/v1/tags/{tagId}/content", () => {
     expect([...current.r2.keys()]).toContain(`content/v1/tags/${NUMERIC}/tag-rev2.json`);
   });
 
-  it("meldet identische Uploads als unchanged ohne Schreibzugriff", async () => {
+  it("meldet identische Uploads als unchanged und aktualisiert nur die Quelle", async () => {
     const current = state();
     await call(current, body());
     const putsBefore = current.puts;
@@ -299,7 +332,8 @@ describe("PUT /api/v1/tags/{tagId}/content", () => {
     const { response, json } = await call(current, body());
     expect(response.status).toBe(200);
     expect(json).toMatchObject({ status: "unchanged", unchanged: true, revision: 1 });
-    expect(current.puts).toBe(putsBefore);
+    // Kein neuer Laufzeitstand, aber die Original-Quelle wird erneut geschrieben.
+    expect(current.puts).toBe(putsBefore + 1);
     expect(current.batch.length).toBe(statementsBefore);
   });
 
@@ -513,7 +547,8 @@ describe("PUT /api/v1/tags/{tagId}/content", () => {
     expect(response.status).toBe(409);
     const error = json.error as { code: string; elements: Array<{ elementId: string; itemCount: number }> };
     expect(error.code).toBe("elements_in_use");
-    expect(error.elements).toEqual([{ elementId: "cel_gallery", itemCount: 3 }]);
+    expect(error.elements).toEqual([{ elementId: "cel_gallery", elementType: "gallery", itemCount: 3 }]);
+    expect((json.error as { message: string }).message).toContain("cel_gallery (gallery, 3 Items)");
     expect(current.puts).toBe(putsBefore);
     expect(current.batch).toEqual([]);
   });
@@ -591,7 +626,7 @@ describe("PUT /api/v1/tags/{tagId}/content", () => {
     await call(current, body());
     await call(current, body({ tagName: "Zweite Fassung" }));
 
-    const raw = [...current.r2.values()].at(-1)!;
+    const raw = current.r2.get(`content/v1/tags/${NUMERIC}/tag-rev2.json`)!;
     const document = JSON.parse(raw) as { revision: number };
     expect(document.revision).toBe(2);
     expect(current.content?.content_revision).toBe(2);
@@ -604,7 +639,49 @@ describe("PUT /api/v1/tags/{tagId}/content", () => {
     expect(response.status).toBe(500);
     expect((json.error as { code: string }).code).toBe("internal");
     expect(current.batch).toEqual([]);
-    expect(current.puts).toBe(1);
+    // Content + Original-Quelle wurden vor dem Batch geschrieben (Orphan-Cleanup-Gate).
+    expect(current.puts).toBe(2);
+  });
+
+  it("speichert je Revision die jeweilige Original-Quelle", async () => {
+    const current = state();
+    await call(current, body());
+    const second = template();
+    second.palette = { custom: ["#abcdef"] };
+    (second.elements as Array<Record<string, unknown>>)[2].content = {
+      paragraphs: [{ runs: [{ text: "Neue Fassung" }] }],
+    };
+    await call(current, body({ template: second }));
+
+    const first = JSON.parse(current.r2.get(`content/v1/tags/${NUMERIC}/tag-rev1.template.json`)!) as Record<string, unknown>;
+    const secondSource = JSON.parse(current.r2.get(`content/v1/tags/${NUMERIC}/tag-rev2.template.json`)!) as Record<string, unknown>;
+    expect(first.palette).toEqual({ custom: ["#123456"] });
+    expect(secondSource.palette).toEqual({ custom: ["#abcdef"] });
+  });
+
+  it("aktualisiert die Original-Quelle auch ohne neue Laufzeitrevision", async () => {
+    const current = state();
+    await call(current, body());
+    const paletteOnly = template();
+    paletteOnly.palette = { custom: ["#abcdef"] };
+
+    const { response, json } = await call(current, body({ template: paletteOnly }));
+    expect(response.status).toBe(200);
+    expect(json).toMatchObject({ status: "unchanged", revision: 1, unchanged: true });
+
+    const source = JSON.parse(current.r2.get(`content/v1/tags/${NUMERIC}/tag-rev1.template.json`)!) as Record<string, unknown>;
+    expect(source.palette).toEqual({ custom: ["#abcdef"] });
+  });
+
+  it("entfernt das Laufzeitdokument, wenn die Original-Quelle nicht geschrieben werden kann", async () => {
+    const current = state({ failSourcePut: true });
+    const { response, json } = await call(current, body());
+
+    expect(response.status).toBe(500);
+    expect((json.error as { code: string }).code).toBe("internal");
+    expect([...current.r2.keys()]).toEqual([]);
+    expect(current.deletedKeys).toEqual([`content/v1/tags/${NUMERIC}/tag-rev1.json`]);
+    expect(current.batch).toEqual([]);
   });
 
   it("gibt weder Storage-Keys noch Secrets in der Antwort preis", async () => {

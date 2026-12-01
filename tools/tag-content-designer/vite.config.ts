@@ -5,6 +5,8 @@ import { isIP } from "node:net";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { migrateDocument } from "./src/domain/migrate";
+import { TEMPLATE_SCHEMA } from "./src/domain/types";
 
 const toolDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(toolDirectory, "../..");
@@ -67,7 +69,7 @@ function publishDevApi() {
     configureServer(server: import("vite").ViteDevServer) {
       server.middlewares.use(async (request, response, next) => {
         const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
-        if (pathname !== "/__tag-content/resolve" && pathname !== "/__tag-content/publish" && pathname !== "/__tag-content/admin" && pathname !== "/__tag-content/admin-status") {
+        if (pathname !== "/__tag-content/resolve" && pathname !== "/__tag-content/publish" && pathname !== "/__tag-content/admin" && pathname !== "/__tag-content/admin-status" && pathname !== "/__tag-content/source") {
           next();
           return;
         }
@@ -277,6 +279,46 @@ function publishDevApi() {
             jsonResponse(response, 400, { error: "Publish-API muss HTTPS verwenden (lokal ausschließlich 127.0.0.1)." });
             return;
           }
+
+          if (pathname === "/__tag-content/source") {
+            const revision = input.revision;
+            let query = "";
+            if (revision !== undefined && revision !== null && revision !== "") {
+              if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) {
+                jsonResponse(response, 400, { error: "Revision muss eine positive Ganzzahl sein." });
+                return;
+              }
+              query = `?revision=${revision}`;
+            }
+            const sourceResponse = await fetch(new URL(`/api/v1/tags/${tagId}/content/template${query}`, apiBaseUrl), {
+              method: "GET",
+              headers: { authorization: `Bearer ${publishKey}` },
+              redirect: "error",
+              signal: AbortSignal.timeout(20_000),
+            });
+            const sourceText = await sourceResponse.text();
+            if (!sourceResponse.ok) {
+              let parsed: unknown = null;
+              try { parsed = JSON.parse(sourceText); } catch { parsed = null; }
+              jsonResponse(response, sourceResponse.status, parsed ?? { error: "Original-Quelle konnte nicht geladen werden." });
+              return;
+            }
+            let sourceTemplate: unknown;
+            try {
+              sourceTemplate = JSON.parse(sourceText);
+            } catch {
+              jsonResponse(response, 502, { error: "Original-Quelle ist kein gültiges JSON." });
+              return;
+            }
+            const headerRevision = Number(sourceResponse.headers.get("x-content-revision") ?? "");
+            jsonResponse(response, 200, {
+              tagId,
+              revision: Number.isSafeInteger(headerRevision) && headerRevision > 0 ? headerRevision : null,
+              template: sourceTemplate,
+            });
+            return;
+          }
+
           const numericId = input.tagNumericId;
           const template = input.template;
           if (typeof numericId !== "string" || !/^[1-9][0-9]{0,15}$/u.test(numericId)) {
@@ -288,8 +330,18 @@ function publishDevApi() {
             return;
           }
           const document = template as Record<string, unknown>;
-          if (document.schema !== "myqr24-tag-content-template-v1" || document.schemaVersion !== 3) {
-            jsonResponse(response, 400, { error: "Erwartet wird ein TAG-Content-Template der Schema-Version 3." });
+          if (document.schema !== TEMPLATE_SCHEMA) {
+            jsonResponse(response, 400, { error: `Erwartet wird ein TAG-Content-Template (${TEMPLATE_SCHEMA}).` });
+            return;
+          }
+          // Ältere Dateien werden migriert; das Original bleibt inhaltlich erhalten.
+          let publishTemplate: Record<string, unknown>;
+          try {
+            publishTemplate = migrateDocument(template).document;
+          } catch (caught) {
+            jsonResponse(response, 400, {
+              error: caught instanceof Error ? caught.message : "Template-Version wird nicht unterstützt.",
+            });
             return;
           }
           if (input.confirm !== `PUBLISH ${tagId}`) {
@@ -308,7 +360,7 @@ function publishDevApi() {
           const publishResponse = await fetch(new URL(`/api/v1/tags/${tagId}/content`, apiBaseUrl), {
             method: "PUT",
             headers: { authorization: `Bearer ${publishKey}`, "content-type": "application/json" },
-            body: JSON.stringify({ tagId, tagNumericId: numericId, tagName, ...(expectedRevision === undefined ? {} : { expectedRevision }), template }),
+            body: JSON.stringify({ tagId, tagNumericId: numericId, tagName, ...(expectedRevision === undefined ? {} : { expectedRevision }), template: publishTemplate }),
             redirect: "error",
             signal: AbortSignal.timeout(20_000),
           });
