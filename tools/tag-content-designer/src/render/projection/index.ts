@@ -9,6 +9,8 @@
 export { canonicalize, byteLength, canonicalByteLength, sha256Hex } from "./canonical";
 export { buildBlock, buildProjection, contentTexts, itemElementIds } from "./project";
 export { CONTENT_SCHEMA, buildPublishDocument } from "./publish";
+export { CONTENT_SCHEMA_V3, buildPublishedDocument } from "./v3";
+export type { PublishedDocumentInput } from "./v3";
 export type { PublishDocument, PublishDocumentInput } from "./publish";
 export { allowedPrincipalsForScope, isVisibleToPrincipal, principalFromScope } from "./principal";
 export type {

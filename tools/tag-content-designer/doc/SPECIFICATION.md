@@ -209,6 +209,27 @@ Die **Publish-Hülle** enthält `schema`, `tagId`, `tagNumericId` und `revision`
 
 **Byte-Gleichheit ist getestet, nicht zugesagt:** `projection-parity.test.ts` (im Tool-Wurzelverzeichnis) importiert den echten Worker-Code und vergleicht die kanonische Ausgabe für alle Template-Dateien aus Designer, Testdaten und Postman.
 
+### 4.3 Ziel-Format v3 und Modus „Ausgabe"
+
+Das Tool rechnet zusätzlich das **schlanke Laufzeitdokument** `myqr24-tag-content-v3` (`src/render/projection/v3.ts`) und rendert es mit dem eigenen Renderer `src/render/view`. Damit ist die Laufzeit im Designer prüfbar, bevor der Worker umgestellt wird.
+
+| Feld | v2 (heute gespeichert) | v3 (Ziel) |
+| --- | --- | --- |
+| Struktur | `view.vault.blocks[]` **und** `elements[]` (1:1-Kopie) | nur `blocks[]` |
+| Element-ID | `elementId` + `elementType` | `elementId` + `type` (Render-Vokabular) |
+| Texte | `content` **plus** `title`/`paragraphs`/`text`/`description` | nur `content` (Renderer leitet den Titel aus `heading` ab) |
+| Optionen | `options` + `urgency`/`channel`/`method` doppelt | nur `payload` |
+| Sichtbarkeit/Items/Span/Order | immer geschrieben | nur bei Abweichung (Defaults: `public`, `none`, volle Breite, Array-Position) |
+| Theme | `theme` inkl. wirkungslosem `theme.layout` | `theme` ohne `layout` |
+| Tag | `tagId` + `view.tag` + `enabledFeatures` | `tag: { id, displayName, presentation, features }` |
+| Editor-Metadaten | `editability`, `template.*`, `schemaVersion` möglich | nicht enthalten |
+
+Der Umschalter **Template | Ausgabe** (Strg+Shift+V) wechselt zwischen Editor-Ansicht (`TagContentPreview`, Inline-RTF) und Laufzeit-Ausgabe (`TagContentView`). In der Ausgabe gilt dieselbe Sichtbarkeits- und Spaltenlogik wie später in der TAG-App; die Items kommen aus den Beispieldaten (`src/ui/viewAdapter.ts`), weil `render/**` nichts aus `preview/` importieren darf.
+
+`v3.test.ts` sichert drei Eigenschaften: Defaults werden weggelassen, verbotene Felder fehlen, und die Abbildung ist **verlustfrei** (Elemente, Sichtbarkeit, Inhalt, Optionen, Items, Slots, Style, Actions) für alle Template-Dateien – zusätzlich ist v3 für jedes Template kleiner als v2 und kleiner als die Quelle. `view.test.tsx` prüft Renderer-Regeln (Reihenfolge, Spans, Rollenfilter, Items, Sicherheit), `view/parity.test.ts` die Treue der kopierten RichText-Helfer.
+
+Solange der Worker noch v2 schreibt, zeigt das Panel beide Größen („Ausgabe (v3)" und „Heute gespeichert (v2)"); nach dem Umschalten entfällt die v2-Zeile.
+
 ---
 
 ## 5. Vorlagen und Default-Bibliothek (Golden Files)
@@ -435,7 +456,7 @@ Markdown ist **Eingabe- und Ausgabeformat**, nie Speicherformat (`D-40`). Das Mo
 
 | Bereich           | Inhalt                                                                                                                                                                                                                                                                                                                            |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kopfzeile         | TAG-Typ + „Neu", Vorlagenauswahl, Load/Save/Save as/Download, Undo/Redo, Vorschau-Breiten (Handy/Tablet/Web + Fit) und der Schalter **Compact** (mehrspaltig ↔ untereinander)                                                                                                                                             |
+| Kopfzeile         | TAG-Typ + „Neu", Vorlagenauswahl, Load/Save/Save as/Download, Undo/Redo, Umschalter **Template | Ausgabe** (Editor-Ansicht ↔ Laufzeit-Renderer, Strg+Shift+V), Vorschau-Breiten (Handy/Tablet/Web + Fit) und der Schalter **Compact** (mehrspaltig ↔ untereinander)                                                                                                                                             |
 | Bibliotheksleiste | Name, `libraryVersion`, Anzahl Bausteine, Load/Save/Save as/Default                                                                                                                                                                                                                                                             |
 | Links             | Elementliste (sortieren, löschen, hinzufügen), JSON-Ansicht mit Größe und Hash, **Projektion** (Publish-Bytes, Faktor zur Quelle, Element-/Item-Zähler, Limit-Ampel, Revision); **Breite per Ziehgriff verstellbar** (220–680 px, in `localStorage` gemerkt) |
 | Mitte             | Live-Vorschau in der gewählten Breite (Handy/Tablet/Web oder `Fit`) und im gewählten Spaltenmodus (`Compact`/`Untereinander`), Kopfzeile mit Breite · Gerät · Modus · Spalten, klickbare Elemente, **RTF-Textfelder mit Leiste** (Zeichen, Absatz, Listen, Schrift, Farben, Link); darunter die Layout-Hinweise |
@@ -478,8 +499,11 @@ Tastenkürzel: `Strg+O` Load, `Strg+S` Save, `Strg+Shift+S` Save as, `Strg+Z`/`S
 | `project.test.ts` | Projektion: Klartextfelder aus RichText (Überschrift, Absätze, Tabellen), `hidden`, Sortierung nach `displayOrder`, Element-Identität + Items im Block, nur `dynamic`-Elemente, Theme/Layout in der Sicht, Publish-Hülle (vollständig/unvollständig), kanonische Determinanz |
 | `projection-parity.test.ts` | **Byte-Parität gegen den Worker**: alle Template-Dateien aus Designer, Testdaten und Postman (Designer-Dokument vs. validiertes Worker-Dokument), gemischte Elemente mit `hidden`/Items/Actions, identische Publish-Hülle, gleiche Schema-Konstanten |
 | `ProjectionPanel.test.tsx` | Anzeige mit/ohne TAG-Bezug (Kennzahlen, Bytes, Statuszeile), Revisionseingabe inklusive `localStorage` |
+| `v3.test.ts` | Ziel-Dokument: Defaults weggelassen, verbotene Felder fehlen, `theme.layout` entfernt, `label`/`url` in `payload`, verlustfreie Abbildung aller 12 Templates, v3 kleiner als v2 und als Quelle |
+| `view/view.test.tsx` | Renderer: Reihenfolge, Spans als Rasteranteil, Rollenfilter, Galerie-/Dokument-Items inkl. Leerzustand und `mediaResolver`, nur `https`-Links, Theme-Variablen ohne ungültige Werte |
+| `view/parity.test.ts` | Kopierte RichText-Helfer (`runPresentation`, `paragraphPresentation`, `groupBlocks`, `normalizeHref`, `clampHeadingLevel`, `isTableBlock`) liefern identische Ergebnisse wie `domain/richtext` |
 
-Nachweisstand: **297 Tests grün** (26 Dateien), `tsc --noEmit` fehlerfrei, `vite build` erfolgreich (877 kB JS / 23 kB CSS; gzip 289 kB / 5,5 kB).
+Nachweisstand: **331 Tests grün** (29 Dateien), `tsc --noEmit` fehlerfrei, `vite build` erfolgreich (897 kB JS / 27 kB CSS; gzip 296 kB / 6,2 kB).
 
 ---
 
@@ -501,7 +525,8 @@ Nachweisstand: **297 Tests grün** (26 Dateien), `tsc --noEmit` fehlerfrei, `vit
 - keine Theme-Voreinstellungen/Theme-Bibliothek;
 - kein Drag-and-drop-Sortieren (Pfeiltasten; Tastatur-/DnD-Sortierung nach `TCD-US-004` folgt);
 - **Beispieldaten sind Anzeige, keine Verwaltung:** In der Vorschau werden Upload, Löschen und Freigeben **nicht** simuliert; Galeriebeiträge und Wartungseinträge kommen fertig aus `sample.json`. Die Bedienung dieser Aktionen bleibt der TAG-App-Simulation vorbehalten.
-- **Ein Renderer, zwei Modi:** Die Vorschau rendert weiterhin elementbasiert (nötig für Inspector und Formatierung). Die Content-Projektion (`PublicTagView`, `myqr24-tag-content-v2`) entsteht im paketförmigen Modul `src/render/projection` und ist byte-gleich zum Worker (`D-62`/`D-63`, `projection-parity.test.ts`). Der Laufzeit-Renderer (`src/render/view`) folgt als Stufe 2 und wird später von der TAG-App übernommen; das Projektion-Panel zeigt bereits jetzt die Publish-Bytes.
+- **Ein Renderer, zwei Modi:** Die Vorschau rendert im Modus „Template" weiterhin elementbasiert (nötig für Inspector und Formatierung). Die Content-Projektion (`myqr24-tag-content-v2`, künftig `v3`) entsteht im paketförmigen Modul `src/render/projection` und ist byte-gleich zum Worker (`D-62`/`D-63`, `projection-parity.test.ts`). Im Modus „Ausgabe" rendert `src/render/view` ausschließlich das v3-Dokument – dieser Renderer ist der Kandidat, den die TAG-App später übernimmt.
+- **v3 ist noch nicht produktiv:** Der Worker schreibt weiter `v2`, damit die PWA die publizierten TAGs lesen kann. Der Umschaltpunkt (Gate) ist dokumentiert; danach entfallen die v2-Zeile im Panel und der Ableitungs-Fallback in der PWA.
 - **`maintenance` als TAG-Typ** ist jetzt mit Beispiel (`maintenance-heat-pump`) belegt, aber weiterhin ohne ausgelieferte Wartungserfassung.
 - Keine PDF-Seitendarstellung, kein Upload, keine Wartungserfassung (Refinement `OP-01`, `OP-02`, `OP-04`);
 - keine Template-Verwaltung (`OP-13`);

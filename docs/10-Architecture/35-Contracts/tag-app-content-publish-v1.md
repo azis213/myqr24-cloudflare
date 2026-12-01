@@ -188,6 +188,25 @@ Die Laufzeit liest **ausschließlich** `view.vault.blocks`; `elements[]` dient d
 
 Damit ist auch die Rollenverteilung festgelegt: Die Projektion ist die einzige Render-Eingabe; der Editor-Modus des Designers (Rendern aus `element.payload`) ist eine reine Autorenansicht und keine zweite Laufzeit.
 
+### 3.6 Ziel-Format v3 (noch nicht aktiv)
+
+Der Designer rechnet bereits `myqr24-tag-content-v3` und rendert es im Modus „Ausgabe" (`D-64` im Designer-Refinement). **Aktiv wird das Format erst am Gate:** Bis dahin schreibt der Worker weiter v2 (§3.4/§3.5), damit die TAG-App die veröffentlichten TAGs lesen kann.
+
+| Feld | Bedeutung |
+| --- | --- |
+| `schema` | `myqr24-tag-content-v3` |
+| `revision` | Revision dieses Snapshots |
+| `tag` | `{ id, displayName, presentation, features }` – ersetzt `tagId` + `view.tag` + `enabledFeatures` |
+| `theme` | Farb-/Typografie-Token (ohne `layout`; die Breite steht in `layout.container`) |
+| `layout` | Raster (`columns`, `gap`, `container`, `responsive`) |
+| `blocks[]` | `elementId`, `type`, `payload?`, `content?`, `items?`, `slots?`, `style?`, `actions?`, `visibility?`, `span?`, `order?` |
+
+**Defaults** (fehlt das Feld, gilt der Default): `visibility` → `public`; `items` → `{ "mode": "none" }`; `span` → volle Breite; `order` → Position im Array; `payload`/`content`/`slots` → leer.
+
+**Bewusst nicht enthalten:** `elements[]` (war eine 1:1-Kopie der Blöcke), `title`/`paragraphs`/`text`/`description` (Ableitungen aus `content`), `elementType` (zweites Vokabular neben `type`), `displayOrder` (Array-Reihenfolge), `editability`/`template.*`/`status`/`compatibility` (Editor- und Katalog-Metadaten), `theme.layout` (wurde nie gerendert).
+
+**Größenwirkung** (gemessen an `tct_lost_found_standard`, Revision 2, mit dem echten Projektionscode): Quelle 6.761 B → v2 **10.255 B** → v3 **4.095 B** (−60 %, v3/v2 = 0,40, v3/Quelle = 0,61); gzip 1.684 B → 1.137 B. Die Projektion ist damit kleiner als die Quelle; die 128-KiB-Grenze greift wieder für das Template selbst, die effektive Grenze aus `D-29` entfällt. Der Designer rechnet das gespeicherte v2-Dokument byte-identisch nach (10.255 B) – deshalb ist der Vergleich im Panel belastbar.
+
 ## 4. Veröffentlichten Stand lesen und ändern
 
 ### 4.1 Publisher-GET

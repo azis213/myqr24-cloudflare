@@ -15,27 +15,33 @@ describe("Projektion – Anzeige der Publish-Ausgabe", () => {
     const { container } = render(<ProjectionPanel doc={clone()} tagId="abc123" tagNumericId="1" />);
     const text = container.textContent ?? "";
 
+    expect(text).toContain("Ausgabe (v3)");
     expect(text).toContain("Blöcke");
     expect(text).toContain("dynamisch");
     expect(text).toContain("von 128 KiB");
-    expect(text).toContain("diese Bytes schreibt der Publish");
+    expect(text).toContain("Defaults weggelassen");
+    expect(text).toContain("Heute gespeichert (v2)");
+    expect(text).toContain("so wird das Dokument gespeichert");
 
     const json = container.querySelector("textarea") as HTMLTextAreaElement;
-    expect(json.value).toContain('"schema": "myqr24-tag-content-v2"');
-    expect(json.value).toContain('"tagId": "abc123"');
-    expect(json.value).toContain('"tagNumericId": "1"');
+    expect(json.value).toContain('"schema": "myqr24-tag-content-v3"');
+    expect(json.value).toContain('"id": "abc123"');
     expect(json.value).toContain('"revision": 1');
-    expect(json.value).toContain('"vault"');
+    expect(json.value).toContain('"blocks"');
+    // v2-Relikte dürfen im Ziel-Dokument nicht auftauchen.
+    expect(json.value).not.toContain('"tagNumericId"');
+    expect(json.value).not.toContain('"elements"');
+    expect(json.value).not.toContain('"title"');
   });
 
   it("kennzeichnet die Ausgabe ohne TAG-Bezug als unvollständig", () => {
     const { container } = render(<ProjectionPanel doc={clone()} />);
     expect(container.textContent).toContain("TAG-ID im Publish-Dialog auflösen");
-    expect(container.textContent).not.toContain("diese Bytes schreibt der Publish");
+    expect(container.textContent).not.toContain("so wird das Dokument gespeichert");
 
     const json = container.querySelector("textarea") as HTMLTextAreaElement;
-    expect(json.value).toContain('"view"');
-    expect(json.value).not.toContain('"tagId"');
+    expect(json.value).toContain('"blocks"');
+    expect(json.value).not.toContain('"id": "abc123"');
     expect(json.value).not.toContain('"revision"');
   });
 

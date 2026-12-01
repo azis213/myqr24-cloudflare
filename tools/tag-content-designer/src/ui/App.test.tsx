@@ -238,6 +238,27 @@ describe("App", () => {
     expect(container.querySelector(".tcp-meta")?.textContent).toContain("Untereinander · 1 Spalte");
   });
 
+  it("schaltet zwischen Editor- und Ausgabe-Ansicht um", () => {
+    const { container } = setup();
+    const group = container.querySelector('[role="group"][aria-label="Vorschau-Modus"]') as HTMLElement;
+    expect(within(group).getByRole("button", { name: "Template" }).getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector(".tcp")).not.toBeNull();
+
+    fireEvent.click(within(group).getByRole("button", { name: "Ausgabe" }));
+    expect(within(group).getByRole("button", { name: "Ausgabe" }).getAttribute("aria-pressed")).toBe("true");
+    // Die Ausgabe rendert das v3-Dokument über den Laufzeit-Renderer …
+    expect(container.querySelector(".tcp")).toBeNull();
+    expect(container.querySelector(".tcv")?.getAttribute("data-schema")).toBe("myqr24-tag-content-v3");
+    // … und keine Editor-Badges mehr.
+    expect(container.querySelector(".el-badge")).toBeNull();
+    expect(window.localStorage.getItem("myqr24.tcd.previewMode")).toBe("output");
+
+    // Tastenkürzel Strg+Shift+V schaltet zurück.
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true, shiftKey: true });
+    expect(container.querySelector(".tcp")).not.toBeNull();
+    expect(window.localStorage.getItem("myqr24.tcd.previewMode")).toBe("template");
+  });
+
   it("lässt den Compact-Schalter auf dem Handy ohne Wirkung", () => {
     const { container } = setup();
     const group = container.querySelector('[role="group"][aria-label="Vorschau-Breite"]') as HTMLElement;

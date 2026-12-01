@@ -35,6 +35,7 @@ import { addCustomColor, removeCustomColor, type PaletteContext } from "../rich/
 import { Inspector } from "./Inspector";
 import { JsonPanel, Outline, ValidationPanel } from "./Panels";
 import { ProjectionPanel } from "./ProjectionPanel";
+import { OutputView } from "./OutputView";
 import { useMeasuredWidth } from "./useMeasuredWidth";
 
 const templateTypes = () => jsonFileTypes("TAG-Content-Template", ".tagcontent.json");
@@ -225,6 +226,27 @@ export function App({
       /* Komfort, kein Muss */
     }
   }, [view]);
+
+  /**
+   * Vorschau-Modus: `template` = Editor-Ansicht (Elemente, Inline-RTF),
+   * `output` = Laufzeit-Ausgabe (v3-Projektion über `render/view`).
+   * Reine Ansichtssache – landet nie im Dokument.
+   */
+  const [previewMode, setPreviewMode] = useState<"template" | "output">(() => {
+    try {
+      return window.localStorage.getItem("myqr24.tcd.previewMode") === "output" ? "output" : "template";
+    } catch {
+      return "template";
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("myqr24.tcd.previewMode", previewMode);
+    } catch {
+      /* Komfort, kein Muss */
+    }
+  }, [previewMode]);
 
   /**
    * Beispieldaten sind Editor-Kontext: Sie füllen Slots mit Bildern, Dokumenten und
@@ -786,6 +808,11 @@ export function App({
         setView((current) => (current === "compact" ? "stacked" : "compact"));
         return;
       }
+      if (key === "v" && event.shiftKey) {
+        event.preventDefault();
+        setPreviewMode((current) => (current === "template" ? "output" : "template"));
+        return;
+      }
       if (key === "z") {
         event.preventDefault();
         dispatch({ type: event.shiftKey ? "redo" : "undo" });
@@ -967,6 +994,27 @@ export function App({
           </button>
           <button type="button" disabled={state.future.length === 0} onClick={() => dispatch({ type: "redo" })}>
             ↷
+          </button>
+        </div>
+
+        <div className="group" role="group" aria-label="Vorschau-Modus">
+          <button
+            type="button"
+            className={previewMode === "template" ? "active" : ""}
+            aria-pressed={previewMode === "template"}
+            title="Editor-Ansicht: Elemente, Texte direkt bearbeitbar"
+            onClick={() => setPreviewMode("template")}
+          >
+            Template
+          </button>
+          <button
+            type="button"
+            className={previewMode === "output" ? "active" : ""}
+            aria-pressed={previewMode === "output"}
+            title="Laufzeit-Ausgabe: das gespeicherte v3-Dokument (Strg+Shift+V)"
+            onClick={() => setPreviewMode("output")}
+          >
+            Ausgabe
           </button>
         </div>
 
@@ -1261,17 +1309,27 @@ export function App({
 
         <section className="center" ref={centerRef}>
           <div className="preview-frame" style={{ width: fit ? "100%" : `${shownWidth}px` }}>
-            <TagContentPreview
-              doc={doc}
-              widthPx={shownWidth}
-              fit={fit}
-              view={view}
-              sample={sampleData ? sample : null}
-              principal={role}
-              selectedId={state.selectedId}
-              onSelect={(elementId) => dispatch({ type: "select", elementId })}
-              editing={{ onContentChange: handleContentChange, onStyleChange: handleElementStyleChange, palette }}
-            />
+            {previewMode === "output" ? (
+              <OutputView
+                doc={doc}
+                widthPx={shownWidth}
+                sample={sampleData ? sample : null}
+                principal={role}
+                tagId={publishTagId.trim().toLowerCase() || undefined}
+              />
+            ) : (
+              <TagContentPreview
+                doc={doc}
+                widthPx={shownWidth}
+                fit={fit}
+                view={view}
+                sample={sampleData ? sample : null}
+                principal={role}
+                selectedId={state.selectedId}
+                onSelect={(elementId) => dispatch({ type: "select", elementId })}
+                editing={{ onContentChange: handleContentChange, onStyleChange: handleElementStyleChange, palette }}
+              />
+            )}
           </div>
           {hints.length > 0 ? (
             <div className="preview-hints-wrap">
