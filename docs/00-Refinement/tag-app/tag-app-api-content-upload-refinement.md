@@ -1015,7 +1015,7 @@ Quelle der Wahrheit ist der Designer-Validator (`tools/tag-content-designer/src/
 | Policy | HTML, Event-Handler, `javascript:`, `url(...)`, `data:` in Medien, Storage-Keys | `POLICY_HTML_MARKUP`, `POLICY_EVENT_HANDLER`, `POLICY_SCRIPT_URL`, `POLICY_CSS_URL`, `POLICY_DATA_URL`, `POLICY_STORAGE_KEY` |
 | Größen | 128 kB Dokument, 24 Elemente | `LIMIT_ELEMENTS` + Worker-Limit |
 
-**Empfehlung zur Wiederverwendung:** Der Validator ist framework-frei (nur TS-Typen, keine React-/DOM-Abhängigkeit) und kann als gemeinsames Modul in den Worker wandern, sobald ein Workspace-Paket existiert (`packages/*`; heute umfasst `workspaces` nur `apps/*`). Bis dahin ist eine bewusste Kopie mit Verweis auf die Quelle ehrlicher als eine ungeprüfte Neuimplementierung. Die Frage gehört zu `D-62` im Designer-Refinement und ist hier **nicht** entschieden.
+**Empfehlung zur Wiederverwendung:** Der Validator ist framework-frei (nur TS-Typen, keine React-/DOM-Abhängigkeit) und kann als gemeinsames Modul in den Worker wandern, sobald ein Workspace-Paket existiert (`packages/*`; heute umfasst `workspaces` nur `apps/*`). Bis dahin ist eine bewusste Kopie mit Verweis auf die Quelle ehrlicher als eine ungeprüfte Neuimplementierung. Die Frage gehört zu `D-62` im Designer-Refinement: Dort ist seit Revision 16 entschieden, dass Projektion und Renderer zuerst als **paketförmiges Modul im Designer** liegen (`D-63`, `tools/tag-content-designer/src/render/**`) und erst nach `packages/*` wandern, wenn die TAG-App sie konsumiert. Der Rendering-Vertrag selbst steht in `docs/10-Architecture/35-Contracts/tag-app-content-publish-v1.md` §3.5.
 
 ---
 

@@ -393,7 +393,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 800,
   },
   test: {
-    include: ["src/**/*.test.{ts,tsx}", "dev-proxy.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "dev-proxy.test.ts", "projection-parity.test.ts"],
     environment: "node",
     setupFiles: ["./src/test/setup.ts"],
   },

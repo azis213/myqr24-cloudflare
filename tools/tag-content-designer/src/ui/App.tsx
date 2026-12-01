@@ -34,6 +34,7 @@ import { saveSession } from "../state/session";
 import { addCustomColor, removeCustomColor, type PaletteContext } from "../rich/palette";
 import { Inspector } from "./Inspector";
 import { JsonPanel, Outline, ValidationPanel } from "./Panels";
+import { ProjectionPanel } from "./ProjectionPanel";
 import { useMeasuredWidth } from "./useMeasuredWidth";
 
 const templateTypes = () => jsonFileTypes("TAG-Content-Template", ".tagcontent.json");
@@ -1240,6 +1241,11 @@ export function App({
             onMove={(elementId, delta) => applyDoc(moveElementInDoc(doc, elementId, delta))}
           />
           <JsonPanel doc={doc} />
+          <ProjectionPanel
+            doc={doc}
+            tagId={publishTagId.trim().toLowerCase() || undefined}
+            tagNumericId={publishNumericId || undefined}
+          />
         </aside>
 
         <div

@@ -170,6 +170,24 @@ Eine Konsolidierung auf ein einziges Dokument wurde geprüft und verworfen (`D-2
 
 Die Quelle bleibt damit die Autoren-Wahrheit, die Projektion der Laufzeit-Cache. Ein Rebuild der Projektion aus der Quelle ist bewusst **nicht** Teil von v1 (Betriebs-/Admin-Aufgabe).
 
+### 3.5 Rendering-Vertrag
+
+Die Laufzeit liest **ausschließlich** `view.vault.blocks`; `elements[]` dient der Item-API und der Sichtbarkeitsprüfung. Jeder Block trägt dafür:
+
+| Feld | Verwendung im Renderer |
+| --- | --- |
+| `type` | Blockart (`hero`, `text`, `callout`, `gallery`, `documents`, `external-link`, `image`, `document`, `divider`, `notice`, `finder-form`, `contact`, `maintenance`) |
+| `elementId`, `visibility`, `items` | Adressierung der Items und Sichtbarkeit (`public`/`shared`/`private`/`ownerOnly`) |
+| `options` | unveränderte Element-Nutzlast (`payload`: `name`, `view`, `fit`, `zoom`, `tone`, `groupBy`, …) |
+| `content` | RichText (Absätze, Runs, Tabellen) – die maßgebliche Struktur |
+| `style`, `placement` | Darstellungs-Overrides und Rasterplatzierung |
+| `slots` | Slot-Vertrag (`slotId`, `accepts`, `min`, `max`, `required`) |
+| `actions` | erlaubte Operationen (Upload/Download/Delete je Prinzipal) |
+
+`images`/`documents` sind bewusst **leer**: Medien liegen in `tag_content_element_items` und werden über `GET /api/v1/tags/{tagId}/elements/{elementId}/items` nachgeladen. Ein Renderer, der `images`/`documents` erwartet, zeigt Platzhalter – das ist der heutige Stand der TAG-App und der Grund für den Renderer-Umbau (`D-62` im Designer-Refinement).
+
+Damit ist auch die Rollenverteilung festgelegt: Die Projektion ist die einzige Render-Eingabe; der Editor-Modus des Designers (Rendern aus `element.payload`) ist eine reine Autorenansicht und keine zweite Laufzeit.
+
 ## 4. Veröffentlichten Stand lesen und ändern
 
 ### 4.1 Publisher-GET

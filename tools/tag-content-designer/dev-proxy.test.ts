@@ -180,7 +180,7 @@ describe("TAG-Content Dev-Proxy", () => {
       MYQR_STAGING_PUBLISH_KEY: "publisher-test-key",
       MYQR_STAGING_TAG_TEST_ADMIN_KEY: "test-admin-key",
     });
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input).includes("/api/v1/codec/decode")) {
         return Response.json({ tag: { id: "ab12cd", value: "623187229" }, codecVersion: "S01" });
       }
@@ -357,7 +357,7 @@ describe("TAG-Content Dev-Proxy – Original-Quelle", () => {
     };
     process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = "https://tag-api.example.test";
     process.env.MYQR_STAGING_PUBLISH_KEY = "publisher-test-key";
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify(sourceTemplate), {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify(sourceTemplate), {
       status: 200,
       headers: { "content-type": "application/json", "x-content-revision": "3" },
     }));
@@ -373,9 +373,9 @@ describe("TAG-Content Dev-Proxy – Original-Quelle", () => {
 
       expect(response.statusCode).toBe(200);
       expect(JSON.parse(response.body)).toEqual({ tagId: "ab12cd", revision: 3, template: sourceTemplate });
-      const [url, init] = fetchMock.mock.calls[0] as [RequestInfo | URL, RequestInit];
+      const [url, init] = fetchMock.mock.calls[0];
       expect(String(url)).toBe("https://tag-api.example.test/api/v1/tags/ab12cd/content/template?revision=3");
-      expect(new Headers(init.headers).get("authorization")).toBe("Bearer publisher-test-key");
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer publisher-test-key");
       expect(response.body).not.toContain("publisher-test-key");
     } finally {
       vi.unstubAllGlobals();

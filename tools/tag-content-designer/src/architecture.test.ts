@@ -57,3 +57,29 @@ describe("Sicherheitsarchitektur", () => {
     expect(mapping).not.toMatch(/innerHTML|outerHTML|getHTML/);
   });
 });
+
+/**
+ * Das Render-Modul (`src/render`) ist paketförmig: Es darf kein Editor-Wissen
+ * enthalten, damit es später unverändert nach `packages/*` wandern kann
+ * (`D-62`/`D-63`).
+ */
+describe("Render-Modul ist paketfähig", () => {
+  const files = sourceFiles(join(ROOT, "render"));
+  const IMPORT_SPECIFIER = /(?:from\s+|import\s*\(\s*)["']([^"']+)["']/g;
+
+  it("findet das Modul", () => {
+    expect(files.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("importiert nichts aus dem Editor und nichts aus apps/", () => {
+    const violations: string[] = [];
+    for (const file of files) {
+      for (const match of readFileSync(file, "utf8").matchAll(IMPORT_SPECIFIER)) {
+        const target = match[1];
+        if (/(?:^|\/)(?:domain|ui|rich|preview|state)\//.test(target)) violations.push(`${file}: ${target}`);
+        if (/(?:^|\/)apps\//.test(target)) violations.push(`${file}: ${target}`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+});
