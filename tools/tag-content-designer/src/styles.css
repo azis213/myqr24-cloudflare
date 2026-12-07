@@ -224,6 +224,7 @@ input[type="color"] { width: 2.2rem; padding: 0; height: 1.9rem; border: 1px sol
 .live-stage { padding: 0.75rem; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; overflow: auto; max-height: 62vh; }
 .live-device { margin-inline: auto; max-width: 100%; border-radius: 10px; overflow: hidden; background: #000; }
 .live-file-input { display: none; }
+.live-pin input { width: 9rem; }
 .publish-actions { justify-content: flex-end; flex-wrap: wrap; }
 .publish-admin-fields { display: flex; flex-direction: column; gap: 0.7rem; min-width: 0; margin: 0; padding: 0.8rem; border: 1px solid var(--border); border-radius: 8px; }
 .publish-admin-fields legend { padding: 0 0.35rem; font-weight: 700; }

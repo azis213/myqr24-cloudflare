@@ -12,6 +12,16 @@ import type { ViewDocument, ViewItemsByElement } from "../render/view";
 export type LiveRole = "scanner" | "guest" | "owner";
 export type LiveEnvironment = "local" | "staging";
 
+/** Medien-Lage der Session – unabhängig von der Testrolle. */
+export interface LiveMedia {
+  /** Bytes sind mit der aktuellen Session abrufbar. */
+  available: boolean;
+  /** Der TAG verlangt einen PIN; ohne Sitzung bleibt `shared` (Dokumente) 404. */
+  requiresPin: boolean;
+  mode: "public" | "pin" | "pin_required" | "login_required" | "closed" | "unknown";
+  reason?: string;
+}
+
 export interface LiveMeta {
   environment: LiveEnvironment;
   tagId: string;
@@ -25,6 +35,8 @@ export interface LiveMeta {
   itemCount: number;
   durationMs: number;
   warnings: string[];
+  /** Medien-Lage der Session (unabhängig von `role`). */
+  media: LiveMedia;
 }
 
 export interface LiveViewResult {
@@ -55,6 +67,23 @@ function errorMessage(status: number, payload: unknown): string {
   return message ?? `Lese-API antwortete mit HTTP ${status}.`;
 }
 
+const MEDIA_MODES: LiveMedia["mode"][] = ["public", "pin", "pin_required", "login_required", "closed", "unknown"];
+
+/** Antwortfeld `media` des Proxys – unbekannte Werte fallen auf `unknown` zurück. */
+export function toLiveMedia(value: unknown): LiveMedia {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { available: false, requiresPin: false, mode: "unknown" };
+  }
+  const raw = value as Record<string, unknown>;
+  const mode = MEDIA_MODES.find((entry) => entry === raw.mode) ?? "unknown";
+  return {
+    available: raw.available === true,
+    requiresPin: raw.requiresPin === true,
+    mode,
+    ...(typeof raw.reason === "string" ? { reason: raw.reason } : {}),
+  };
+}
+
 export async function loadLiveView(input: {
   environment: LiveEnvironment;
   tagId: string;
@@ -75,9 +104,18 @@ export async function loadLiveView(input: {
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) throw new Error(errorMessage(response.status, payload));
 
-  const wrapper = (payload ?? {}) as { document?: unknown; etag?: unknown };
+  const wrapper = (payload ?? {}) as { document?: unknown; etag?: unknown; media?: unknown };
   const view = toViewDocument(wrapper.document);
   const items = itemsFromElements(view.elements, (url) => mediaProxyUrl(environment, tagId, url) ?? "");
+  // Fehlt die gespeicherte `mediaUrl`, bleibt ein Eintrag trotzdem abrufbar:
+  // die Medien-Route ist aus TAG- und Content-ID eindeutig.
+  for (const entries of Object.values(items)) {
+    for (const item of entries ?? []) {
+      if (item.url) continue;
+      const fallback = mediaProxyUrl(environment, tagId, `/api/v1/tags/${tagId}/items/${item.id}/media`);
+      if (fallback) item.url = fallback;
+    }
+  }
   const itemCount = Object.values(items).reduce((total, entries) => total + (entries?.length ?? 0), 0);
 
   return {
@@ -95,6 +133,7 @@ export async function loadLiveView(input: {
       itemCount,
       durationMs: Math.max(0, now() - started),
       warnings: view.warnings,
+      media: toLiveMedia(wrapper.media),
     },
   };
 }
@@ -159,4 +198,53 @@ export async function deleteItem(input: {
         : `Löschen fehlgeschlagen (HTTP ${response.status}).`;
     throw new Error(message);
   }
+}
+
+function sessionError(status: number, payload: unknown): string {
+  const message =
+    payload && typeof payload === "object" && typeof (payload as { error?: unknown }).error === "string"
+      ? (payload as { error: string }).error
+      : undefined;
+  if (status === 401) return "PIN wurde abgelehnt.";
+  if (status === 409) return message ?? "Dieser TAG hat keinen PIN-Schutz.";
+  if (status === 413) return "PIN-Anfrage ist zu groß.";
+  if (status === 429) return "Zu viele Fehlversuche – bitte kurz warten.";
+  if (status === 503) return message ?? "Serverseitig fehlt das Bootstrap-Secret.";
+  return message ?? `PIN-Prüfung fehlgeschlagen (HTTP ${status}).`;
+}
+
+/**
+ * PIN-Sitzung des Dev-Proxys. Der PIN steht ausschließlich im Body – nie im
+ * Query, damit er nicht in Logs oder der History landet.
+ */
+export async function connectSession(input: {
+  environment: LiveEnvironment;
+  tagId: string;
+  pin: string;
+  fetchImpl?: typeof fetch;
+}): Promise<LiveMedia> {
+  const doFetch = input.fetchImpl ?? fetch;
+  const params = new URLSearchParams({ environment: input.environment, tagId: input.tagId });
+  const response = await doFetch(`/__tag-content/session?${params.toString()}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ pin: input.pin }),
+  });
+  const payload: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(sessionError(response.status, payload));
+  const mode = payload && typeof payload === "object" ? (payload as { mode?: unknown }).mode : undefined;
+  return { available: true, requiresPin: false, mode: mode === "pin" ? "pin" : "public" };
+}
+
+/** Sitzung vergessen – der nächste Medienabruf baut sie neu auf. */
+export async function disconnectSession(input: {
+  environment: LiveEnvironment;
+  tagId: string;
+  fetchImpl?: typeof fetch;
+}): Promise<void> {
+  const doFetch = input.fetchImpl ?? fetch;
+  const params = new URLSearchParams({ environment: input.environment, tagId: input.tagId });
+  const response = await doFetch(`/__tag-content/session?${params.toString()}`, { method: "DELETE" });
+  const payload: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(sessionError(response.status, payload));
 }

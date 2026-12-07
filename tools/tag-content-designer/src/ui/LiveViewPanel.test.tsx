@@ -45,7 +45,14 @@ const storedV2 = {
 };
 
 const ok = (document: unknown = storedV2) =>
-  new Response(JSON.stringify({ environment: "local", etag: '"v1"', document }), {
+  new Response(
+    JSON.stringify({
+      environment: "local",
+      etag: '"v1"',
+      media: { available: true, requiresPin: false, mode: "public" },
+      document,
+    }),
+    {
     status: 200,
     headers: { "content-type": "application/json" },
   });
@@ -102,7 +109,8 @@ describe("LiveViewPanel", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const lastBody = JSON.parse(String((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body));
     expect(lastBody.viewAs).toBe("guest");
-    expect(container.textContent).toContain("Bilder sind serverseitig an eine öffentliche Sitzung gebunden");
+    // Medien hängen an der Session, nicht an der Rolle – der alte Rollen-Hinweis ist weg.
+    expect(container.textContent).not.toContain("Bilder sind serverseitig an eine öffentliche Sitzung gebunden");
   });
 
   it("fordert ohne TAG-ID nicht an", () => {
@@ -159,5 +167,71 @@ describe("LiveViewPanel", () => {
 
     await waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent ?? "").toContain("Dateityp passt nicht"));
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/__tag-content/upload"))).toBe(false);
+  });
+});
+
+describe("LiveViewPanel – PIN-Session", () => {
+  const pinRequired = (document: unknown = storedV2) =>
+    new Response(
+      JSON.stringify({
+        environment: "local",
+        media: { available: false, requiresPin: true, mode: "pin_required" },
+        document,
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+
+  it("bietet bei PIN-Schutz ein PIN-Feld und verbindet die Sitzung", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/__tag-content/session")) {
+        return new Response(JSON.stringify({ ok: true, mode: "pin" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return pinRequired();
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { container, getByLabelText, getByRole } = render(<LiveViewPanel tagId="abc123" environment="local" active />);
+    await waitFor(() => expect(container.querySelector(".tcv")).not.toBeNull());
+    expect(container.textContent).toContain("nur mit PIN lesbar");
+
+    fireEvent.change(getByLabelText("TAG-PIN"), { target: { value: "1234" } });
+    fireEvent.click(getByRole("button", { name: "Verbinden" }));
+
+    await waitFor(() => expect(container.textContent).toContain("PIN akzeptiert"));
+    const sessionCall = fetchMock.mock.calls.find(([url]) => String(url).includes("/__tag-content/session"));
+    const init = (sessionCall?.[1] ?? {}) as RequestInit;
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ pin: "1234" });
+    // Nach dem Verbinden wird die Ansicht neu geladen (Dokumente jetzt lesbar).
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.filter(([url]) => String(url).includes("/__tag-content/view"))).toHaveLength(2),
+    );
+  });
+
+  it("meldet einen abgelehnten PIN im Panel", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/__tag-content/session")) {
+        return new Response(JSON.stringify({ error: "invalid_pin" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return pinRequired();
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { container, getByLabelText, getByRole } = render(<LiveViewPanel tagId="abc123" environment="local" active />);
+    await waitFor(() => expect(container.querySelector(".tcv")).not.toBeNull());
+    fireEvent.change(getByLabelText("TAG-PIN"), { target: { value: "0000" } });
+    fireEvent.click(getByRole("button", { name: "Verbinden" }));
+
+    await waitFor(() =>
+      expect(container.querySelector('[role="alert"]')?.textContent ?? "").toContain("PIN wurde abgelehnt"),
+    );
   });
 });

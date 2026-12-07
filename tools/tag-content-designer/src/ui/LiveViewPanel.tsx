@@ -3,7 +3,9 @@ import { TagContentView } from "../render/view";
 import { acceptFor, isUploadCandidate } from "../render/view/items";
 import type { ViewActionEvent } from "../render/view/types";
 import {
+  connectSession,
   deleteItem,
+  disconnectSession,
   loadLiveView,
   uploadItem,
   type LiveEnvironment,
@@ -39,6 +41,13 @@ export function LiveViewPanel({
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [result, setResult] = useState<LiveViewResult | null>(null);
   const [error, setError] = useState("");
+  // PIN-Sitzung: `shared` (Dokumente) ist serverseitig nur mit `pin`-Scope lesbar.
+  const [pin, setPin] = useState("");
+  const [session, setSession] = useState<{ busy: boolean; message: string; error: string }>({
+    busy: false,
+    message: "",
+    error: "",
+  });
   const [pending, setPending] = useState<{ elementId: string; acceptedTypes?: string[]; maxFileSizeMb?: number } | null>(
     null,
   );
@@ -145,6 +154,42 @@ export function LiveViewPanel({
     );
   };
 
+  const connectPin = () => {
+    const value = pin.trim();
+    if (!value) {
+      setSession({ busy: false, message: "", error: "PIN eingeben." });
+      return;
+    }
+    setSession({ busy: true, message: "", error: "" });
+    void (async () => {
+      try {
+        const connected = await connectSession({ environment, tagId: tagId.trim().toLowerCase(), pin: value });
+        setPin("");
+        setSession({
+          busy: false,
+          message: connected.mode === "pin" ? "PIN akzeptiert – Dokumente sind lesbar." : "Öffentliche Sitzung aktiv.",
+          error: "",
+        });
+        await load(role);
+      } catch (caught) {
+        setSession({ busy: false, message: "", error: caught instanceof Error ? caught.message : "PIN-Prüfung fehlgeschlagen." });
+      }
+    })();
+  };
+
+  const forgetPin = () => {
+    setSession({ busy: true, message: "", error: "" });
+    void (async () => {
+      try {
+        await disconnectSession({ environment, tagId: tagId.trim().toLowerCase() });
+        setSession({ busy: false, message: "Sitzung beendet – Medien brauchen wieder einen PIN.", error: "" });
+        await load(role);
+      } catch (caught) {
+        setSession({ busy: false, message: "", error: caught instanceof Error ? caught.message : "Sitzung konnte nicht beendet werden." });
+      }
+    })();
+  };
+
   const busy = status === "loading";
   const meta = result?.meta;
   const warnings: string[] = [];
@@ -154,9 +199,27 @@ export function LiveViewPanel({
   if (meta?.warnings.includes("no-elements")) {
     warnings.push("Antwort ohne elements[] – Bilder und Dokumente bleiben leer.");
   }
-  if (meta && meta.role !== "scanner") {
-    warnings.push("Bilder sind serverseitig an eine öffentliche Sitzung gebunden; andere Rollen zeigen Platzhalter.");
+  const media = meta?.media;
+  if (media && !media.available) {
+    if (media.reason === "bootstrap_secret_missing") {
+      warnings.push(
+        "Medien sind hier nicht verfügbar: Das Bootstrap-Secret fehlt (lokal APP_BOOTSTRAP_SECRET_S01, Staging MYQR_STAGING_BOOTSTRAP_SECRET_S01) – Dev-Server danach neu starten.",
+      );
+    } else if (media.reason === "admin_key_missing") {
+      warnings.push("Medien brauchen den Verwaltungs-Key (TAG_TEST_ADMIN_KEY_S01) – ohne ihn lässt sich keine Lese-Session signieren.");
+    } else if (media.requiresPin) {
+      warnings.push("Dokumente und geteilte Bilder sind serverseitig nur mit PIN lesbar – PIN eingeben und verbinden.");
+    } else if (media.mode === "login_required") {
+      warnings.push("Medien sind an ein Login gebunden; der Designer kann das nicht nachstellen.");
+    } else if (media.mode === "closed") {
+      warnings.push("Der TAG ist geschlossen – Medien bleiben gesperrt.");
+    } else if (media.reason === "routing_unreadable") {
+      warnings.push("Der Routing-Eintrag des TAGs ist nicht lesbar – Medien bleiben Platzhalter.");
+    }
+  } else if (media?.mode === "pin") {
+    warnings.push("Mitglieder-Session aktiv: geteilte Dokumente sind lesbar, solange der PIN stimmt.");
   }
+  const showPin = !!media && (media.requiresPin || media.mode === "pin");
 
   return (
     <div className="live-panel">
@@ -196,10 +259,49 @@ export function LiveViewPanel({
         </button>
       </div>
 
+      {showPin ? (
+        <div className="live-controls live-pin">
+          <label>
+            PIN
+            <input
+              type="password"
+              aria-label="TAG-PIN"
+              value={pin}
+              maxLength={20}
+              autoComplete="off"
+              disabled={session.busy}
+              onChange={(event) => setPin(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") connectPin();
+              }}
+            />
+          </label>
+          <button type="button" className="secondary" disabled={session.busy || pin.trim() === ""} onClick={connectPin}>
+            {session.busy ? "Prüfe…" : "Verbinden"}
+          </button>
+          {media?.mode === "pin" ? (
+            <button type="button" className="secondary" disabled={session.busy} onClick={forgetPin}>
+              PIN-Sitzung beenden
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {session.message ? (
+        <p className="publish-success" role="status">
+          {session.message}
+        </p>
+      ) : null}
+      {session.error ? (
+        <p className="errorbar publish-error" role="alert">
+          {session.error}
+        </p>
+      ) : null}
+
       <p className="publish-admin-note">
         Testrolle: <strong>Owner</strong> zeigt alle Knöpfe der veröffentlichten Ansicht. Gäste laden in Galerien hoch
         und löschen nur Eigenes; Scanner sehen keine Aktionen. Fehlen Knöpfe ganz, hat das Dokument keine Aktionen –
-        dann im Designer speichern und erneut veröffentlichen.
+        dann im Designer speichern und erneut veröffentlichen. Bilder und Dokumente hängen an der Medien-Session: In
+        TAGs mit PIN-Schutz erscheint deshalb das PIN-Feld.
       </p>
 
       {!tagId.trim() ? (

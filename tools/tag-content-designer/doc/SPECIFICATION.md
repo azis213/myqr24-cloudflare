@@ -239,14 +239,17 @@ Der Tab **Live-TAG** im Publish-Dialog zeigt das **veröffentlichte** TAG – ni
 | Schritt | Route | Zugang |
 | --- | --- | --- |
 | Inhalte + Items | `POST /__tag-content/view` → `GET /api/v1/tags/{tagId}/content?elements=true&items=true&viewAs=…` | `Authorization: Bearer TAG_CONTENT_API_KEY_S01` (Server-zu-Server, darf jede Sicht) |
-| Medien | `GET /__tag-content/media?environment&tagId&contentId` → `GET /api/v1/tags/{tagId}/items/{contentId}/media` | öffentliche TAG-Session (`myqr24_tag_access`), die der Dev-Server selbst signiert |
+| Medien | `GET /__tag-content/media?environment&tagId&contentId` → `GET /api/v1/tags/{tagId}/items/{contentId}/media` | TAG-Session (`myqr24_tag_access`), die der Dev-Server selbst signiert – `public` oder (mit PIN) `pin` |
+| PIN-Sitzung | `POST /__tag-content/session?environment&tagId` (`{ pin }`), `DELETE` = Sitzung vergessen | derselbe Server-Prozess; der PIN steht nur im Body |
 | Rendern | `toViewDocument()` + `itemsFromElements()` (`src/render/projection/fromStored.ts`) → `TagContentView` | wie Modus „Ausgabe" |
 
 **Session ohne QR-Code:** Die Medien-Route ist sessiongeschützt. Der Dev-Server liest `access_version`/`content_revision` aus `/api/test-admin/tags/{tagId}` (ohne Numeric-Cross-Check), signiert den PWA-Bootstrap (`myqr24/pwa-bootstrap/v1`, HMAC-SHA256, base64url) mit `APP_BOOTSTRAP_SECRET_S01` und merkt sich das Cookie 5 Minuten – **ausschließlich im Server-Prozess**. Der Browser sieht nur `/__tag-content/media?…`.
 
-**Anzeige:** Metazeile (Schema der Quelle, Revision, Bytes, Blöcke, Items, Dauer, ETag), Rollenwahl (Scanner/Gast/Owner), Breiten 360/768/1024 px, Hinweise bei fehlenden `elements[]`. Ein Ladefehler ersetzt die Ansicht durch eine Meldung; fehlende Bilder bleiben beim Platzhalter des Renderers.
+**Zwei Session-Scopes (`D-68`):** `public` liest nur `public`-Elemente – `shared` (Dokumente) bleibt dort 404, und zwar für jede Rolle. Für `shared` braucht es den `pin`-Scope: `POST /__tag-content/session` nimmt `{ pin }` entgegen, signiert den Bootstrap mit `mode=pin_required` und ruft `/api/verify-pin`; das Cookie wird pro `environment|tagId` gehalten und nach einem Publish (neue `access_version`/`content_revision`) neu aufgebaut. Die Session trägt ihre `revision`, damit eine veraltete Sitzung nicht fünf Minuten weiterläuft.
 
-**Grenzen (bewusst):** Medien gibt es nur für `public`-TAGs mit verfügbarem Bootstrap-Secret (lokal aus `.dev.vars`, Staging nur über `MYQR_STAGING_BOOTSTRAP_SECRET_S01`); PIN-/Login-TAGs liefern Inhalte ohne Bilder. Die Lese-Route erwartet `elements[]` – solange der Worker v2 schreibt, ist das gegeben; nach dem Gate muss sie aus `blocks` abgeleitet werden (Phase D).
+**Anzeige:** Metazeile (Schema der Quelle, Revision, Bytes, Blöcke, Items, Dauer, ETag), Rollenwahl (Scanner/Gast/Owner), Breiten 360/768/1024 px, Hinweise bei fehlenden `elements[]`. Bei `pin_required` erscheint über der Bühne ein **PIN-Feld** („Verbinden"/„PIN-Sitzung beenden"); nach Erfolg lädt das Panel neu, und `shared`-Dokumente sind abrufbar. Ein Ladefehler ersetzt die Ansicht durch eine Meldung; fehlende Bilder bleiben beim Platzhalter des Renderers.
+
+**Grenzen (bewusst):** Medien brauchen **Bootstrap-Secret** (lokal aus `.dev.vars`, Staging nur über `MYQR_STAGING_BOOTSTRAP_SECRET_S01`) **und** Verwaltungs-Key (`TAG_TEST_ADMIN_KEY_S01`). Fehlt eines, nennt die Leseantwort den Grund in `media.reason` (`bootstrap_secret_missing`, `admin_key_missing`, `routing_unreadable`, `pin_rejected`) und das Panel schreibt ihn hin; `login_required`/`closed` kann der Designer nicht nachstellen. Die Lese-Route erwartet `elements[]` – solange der Worker v2 schreibt, ist das gegeben; nach dem Gate muss sie aus `blocks` abgeleitet werden (Phase D).
 
 ### 4.5 Item-Aktionen und Ansichten (Galerie, Dokumentenliste, Einzelbild, Einzeldokument)
 
@@ -294,7 +297,7 @@ Der Tab **Live-TAG** lädt Dateien echt hoch:
 | Upload | `POST /__tag-content/upload?environment&tagId&elementId` → `POST /api/v1/tags/{id}/elements/{elementId}/items` | Rohkörper (`content-type` + `x-file-name`), `Authorization: Bearer TAG_CONTENT_API_KEY_S01`, max. 26 MiB |
 | Löschen | `DELETE /__tag-content/item?environment&tagId&contentId` → `DELETE /api/v1/tags/{id}/items/{contentId}` | derselbe Server-Schlüssel |
 
-Der Renderer meldet nur den Wunsch (`onAction`); das Panel prüft Dateityp/Größe, lädt hoch und lädt die Ansicht neu. Der Tab startet mit der Rolle **Owner**, damit alle vorhandenen Knöpfe zu sehen sind; Umschalten auf Gast/Scanner zeigt die rollenabhängige Sicht. **Grenzen:** Löschen geht heute nur mit Owner-Rechten (die Route ist API-Key-only, es gibt keine Eigentumsbindung). „Meine" und „Nach Person" arbeiten in der Vorschau mit Beispieldaten; live fehlen Beitragenden-Angaben, deshalb zeigt die Ansicht dort keine Personengruppen.
+Der Renderer meldet nur den Wunsch (`onAction`); das Panel prüft Dateityp/Größe, lädt hoch und lädt die Ansicht neu. Die Medien-Route liefert Dokumente als `content-disposition: attachment` – der Dev-Proxy macht daraus `inline` und reicht `Range`/`content-range` (206) durch, damit PDFs im Tab aufgehen. Der Tab startet mit der Rolle **Owner**, damit alle vorhandenen Knöpfe zu sehen sind; Umschalten auf Gast/Scanner zeigt die rollenabhängige Sicht. **Grenzen:** Löschen geht heute nur mit Owner-Rechten (die Route ist API-Key-only, es gibt keine Eigentumsbindung). „Meine" und „Nach Person" arbeiten in der Vorschau mit Beispieldaten; live fehlen Beitragenden-Angaben, deshalb zeigt die Ansicht dort keine Personengruppen.
 
 ## 5. Vorlagen und Default-Bibliothek (Golden Files)
 
@@ -573,13 +576,13 @@ Tastenkürzel: `Strg+O` Load, `Strg+S` Save, `Strg+Shift+S` Save as, `Strg+Z`/`S
 | `fromStored.test.ts` | Gespeichertes v2 → Render-Dokument (Blöcke normalisiert, `theme.layout` entfernt, `tag` aus `tagId`+`view.tag`), v3-Durchreichung per Whitelist, unbekanntes Schema wirft, `itemsFromElements` (Medien-URL-Umschreibung, `displayMode: single` → neuestes, Wartungseinträge mit Datum) |
 | `view/items.test.ts` | Item-Logik: Defaults und Grenzen der Optionen, Rollenprüfung der Aktionen (inkl. `ownOnly`), Filter/Sortierung, Gruppierung nach Stunde/Tag/Person (zeitzonenunabhängig), Zähler, Datei-Allowlist, Spalten |
 | `ui/LiveViewPanel.test.tsx` | Zusätzlich: Upload über den Proxy (Rohkörper + `x-file-name`, danach Neuladen), Abweisung falscher Dateitypen vor dem Upload, Start mit Testrolle **Owner** |
-| `liveView.test.ts` | Live-Client: Request-Body (`viewAs`), Meta-Kennzahlen, Medien-URLs über `/__tag-content/media`, 404/503/unknown-schema als verständliche Fehler |
-| `LiveViewPanel.test.tsx` | Tab-Verhalten: lädt beim Aktivieren (nicht vorher), zeigt Metazeile und echtes Bild, Fehlermeldung bei 404, Nachladen bei Rollenwechsel, Hinweis ohne TAG-ID |
-| `dev-proxy.test.ts` | Zusätzlich: `/view` nur POST + `viewAs`-Validierung, `/media` nur GET + ID-Prüfung, 404-Passthrough mit `elements=true&items=true&viewAs=scanner` und **ohne** Secret im Body, Medien ohne öffentliche Session → 404 mit Begründung |
+| `liveView.test.ts` | Live-Client: Request-Body (`viewAs`), Meta-Kennzahlen, Medien-URLs über `/__tag-content/media`, 404/503/unknown-schema als verständliche Fehler, Medien-Lage (`media`), PIN nur im Body, Session-Ende per `DELETE`, abgeleiteter Medienpfad ohne `mediaUrl` |
+| `LiveViewPanel.test.tsx` | Tab-Verhalten: lädt beim Aktivieren (nicht vorher), zeigt Metazeile und echtes Bild, Fehlermeldung bei 404, Nachladen bei Rollenwechsel, Hinweis ohne TAG-ID, PIN-Feld bei `pin_required` samt Verbinden und Ablehnung |
+| `dev-proxy.test.ts` | Zusätzlich: `/view` nur POST + `viewAs`-Validierung, `/media` nur GET + ID-Prüfung, 404-Passthrough mit `elements=true&items=true&viewAs=scanner` und **ohne** Secret im Body, Medien ohne passende Session → 404 mit Begründung, PIN-Session (`mode=pin_required` signiert, `pin` nur im Body, Session gecacht, `401`/`503` mit `reason`), `media` in der Leseantwort, Dokument-Header `inline` + `206` bei `Range` |
 
 **Live geprüft** (lokale Testumgebung, Port 8787/8788, Designer-Dev-Server): `POST /__tag-content/view` → 200 mit `schema=myqr24-tag-content-v2`, `revision=8`, 1 Block, 1 Element, ETag; `GET /__tag-content/media` → 200 mit `image/svg+xml` und dem echten Testbild (Session-Bootstrap per HMAC akzeptiert); `GET /__tag-content/upload` → 405, `POST` ohne `x-file-name` → 400, `DELETE /__tag-content/item` mit ungültiger Content-ID → 400.
 
-Nachweisstand: **389 Tests grün** (33 Dateien), `tsc --noEmit` fehlerfrei, `vite build` erfolgreich.
+Nachweisstand: **413 Tests grün** (34 Dateien), `tsc --noEmit` fehlerfrei, `vite build` erfolgreich.
 
 ---
 
@@ -603,7 +606,7 @@ Nachweisstand: **389 Tests grün** (33 Dateien), `tsc --noEmit` fehlerfrei, `vit
 - **Beispieldaten sind Anzeige, keine Verwaltung:** In der Vorschau werden Upload, Löschen und Freigeben **nicht** simuliert; Galeriebeiträge und Wartungseinträge kommen fertig aus `sample.json`. Die Bedienung dieser Aktionen bleibt der TAG-App-Simulation vorbehalten.
 - **Ein Renderer, zwei Modi:** Die Vorschau rendert im Modus „Template" weiterhin elementbasiert (nötig für Inspector und Formatierung). Die Content-Projektion (`myqr24-tag-content-v2`, künftig `v3`) entsteht im paketförmigen Modul `src/render/projection` und ist byte-gleich zum Worker (`D-62`/`D-63`, `projection-parity.test.ts`). Im Modus „Ausgabe" rendert `src/render/view` ausschließlich das v3-Dokument – dieser Renderer ist der Kandidat, den die TAG-App später übernimmt.
 - **v3 ist noch nicht produktiv:** Der Worker schreibt weiter `v2`, damit die PWA die publizierten TAGs lesen kann. Der Umschaltpunkt (Gate) ist dokumentiert; danach entfallen die v2-Zeile im Panel und der Ableitungs-Fallback in der PWA.
-- **Live-TAG braucht die laufende Testumgebung:** Der Tab liest über den Dev-Proxy (Port 8787/8788) und nur im Dev-Build. Bilder gibt es für `public`-TAGs (Bootstrap-Secret vorhanden); PIN-/Login-TAGs zeigen Inhalte ohne Medien. Kein Owner-Login, keine PIN-Eingabe (Backlog), kein Revisions-Export (Backlog).
+- **Live-TAG braucht die laufende Testumgebung:** Der Tab liest über den Dev-Proxy (Port 8787/8788) und nur im Dev-Build. Medien gibt es mit Bootstrap-Secret und Verwaltungs-Key (öffentlich oder per PIN-Feld im Tab); `login_required`/`closed` bleiben ohne Medien. Kein Owner-Login, kein Revisions-Export (Backlog).
 - **Live-TAG ist an `elements[]` gebunden:** Die Read-Route verlangt sie heute; nach dem Gate (v3) muss sie aus `blocks` abgeleitet werden. Bis dahin zeigt der Tab bei v3 einen Hinweis statt Items.
 - **Item-Ansichten und Aktionen:** „Meine" und „Nach Person" arbeiten in der Vorschau mit Beispieldaten (`ownerName`/`isOwn`); live fehlt der Beitragenden-Bezug, deshalb erscheinen dort keine Personengruppen und kein „Meine"-Chip. Löschen ist heute nur mit Owner-Rechten möglich (die Item-Route ist API-Key-only); Gast-Löschung braucht das Contributor-Backend (`ACTIONS_OWNERSHIP_UNPROVEN`). Thumbnails erzeugt der Browser nicht – hochgeladen wird das Original (max. 25 MiB, jpg/png/gif/webp/pdf/txt).
 - **`maintenance` als TAG-Typ** ist jetzt mit Beispiel (`maintenance-heat-pump`) belegt, aber weiterhin ohne ausgelieferte Wartungserfassung.

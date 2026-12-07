@@ -20,7 +20,11 @@ const READ_MEDIA_PATH = "/__tag-content/media";
 const UPLOAD_PATH = "/__tag-content/upload";
 /** Löschen eines Items aus der Live-Ansicht. */
 const DELETE_ITEM_PATH = "/__tag-content/item";
+/** Mitglieder-Session (PIN) für geschützte Medien. */
+const SESSION_PATH = "/__tag-content/session";
 const MAX_UPLOAD_BYTES = 26 * 1024 * 1024;
+/** PIN-Anfrage der Live-Ansicht (nur `{ pin }`, deshalb sehr klein). */
+const MAX_SESSION_BODY_BYTES = 2 * 1024;
 /** Wie lange ein serverseitig erzeugtes Lese-Cookie wiederverwendet wird. */
 const READ_SESSION_TTL_MS = 5 * 60 * 1000;
 const BASE36_ID = /^(?:[0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})$/u;
@@ -37,11 +41,44 @@ const PROXY_PATHS = new Set([
   READ_MEDIA_PATH,
   UPLOAD_PATH,
   DELETE_ITEM_PATH,
+  SESSION_PATH,
 ]);
 
+type SessionMode = "public" | "pin";
+
+/** Session-Scope der Medien-Route (`public` = Scanner, `pin` = Mitglied). */
 interface ReadSession {
   cookie: string;
   expiresAt: number;
+  mode: SessionMode;
+  /** `content_revision`, für die die Session signiert wurde (Publish entwertet sie). */
+  revision: number;
+}
+
+/**
+ * Warum es (noch) keine Medien gibt. Der Grund wandert in die `/view`-Antwort,
+ * damit der Live-TAB den passenden Hinweis zeigen kann – ohne Secrets zu nennen.
+ */
+export type MediaProblem =
+  | "bootstrap_secret_missing"
+  | "admin_key_missing"
+  | "routing_unreadable"
+  | "pin_required"
+  | "pin_rejected"
+  | "pin_not_supported"
+  | "login_required"
+  | "closed";
+
+export class MediaSessionError extends Error {
+  readonly reason: MediaProblem;
+  readonly status: number;
+
+  constructor(message: string, reason: MediaProblem, status = 404) {
+    super(message);
+    this.name = "MediaSessionError";
+    this.reason = reason;
+    this.status = status;
+  }
 }
 
 /** TAG-Sessions der Lese-Route; sie verlassen den Dev-Server nie. */
@@ -167,66 +204,141 @@ export function isLoopbackHost(host: string): boolean {
 }
 
 /**
- * Holt eine öffentliche Lese-Session für die Medien-Route.
+ * Liest den Routing-Eintrag (`access_version`, `content_revision`, `protection_mode`).
  *
- * Die Route ist sessiongeschützt (`myqr24_tag_access`); der Designer hat keinen
- * QR-Bootstrap. Deshalb signiert der Dev-Server den Bootstrap selbst – mit den
- * Werten aus dem Routing-Eintrag. Das Cookie bleibt im Server-Prozess.
- *
- * Der Routing-Eintrag wird **ohne** `numericId` gelesen: Für den Bootstrap
- * zählen nur `access_version`/`content_revision`, und der Cross-Check würde bei
- * historisch gewachsenen Testdaten (Base36 ↔ Numeric) grundlos scheitern.
+ * Bewusst **ohne** `numericId`: Für den Bootstrap zählen nur die Zähler, und der
+ * Cross-Check würde bei historisch gewachsenen Testdaten (Base36 ↔ Numeric)
+ * grundlos scheitern.
  */
-async function ensureReadSession(environment: string, config: ProxyConfig, tagId: string): Promise<ReadSession> {
-  const key = `${environment}|${tagId}`;
-  const cached = readSessions.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached;
-  if (!config.bootstrapSecret) throw new Error("Ohne Bootstrap-Secret sind keine Medien verfügbar.");
-  if (!config.testAdminKey) throw new Error("Ohne Verwaltungs-Key ist keine Lese-Session möglich.");
-
+async function readRoutingEntry(config: ProxyConfig, tagId: string): Promise<Record<string, unknown>> {
+  if (!config.testAdminKey) throw new MediaSessionError("Ohne Verwaltungs-Key ist keine Lese-Session möglich.", "admin_key_missing", 503);
   const adminResponse = await fetch(new URL(`/api/test-admin/tags/${tagId}`, config.apiBaseUrl), {
     headers: { authorization: `Bearer ${config.testAdminKey}` },
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
   const record = (await adminResponse.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!adminResponse.ok || !record) {
-    throw new Error(`Routing-Eintrag ist nicht lesbar (HTTP ${adminResponse.status}).`);
+  if (!adminResponse.ok || !record || typeof record !== "object") {
+    throw new MediaSessionError(`Routing-Eintrag ist nicht lesbar (HTTP ${adminResponse.status}).`, "routing_unreadable", 404);
   }
-  if (record.protection_mode !== "public") {
-    throw new Error(`Medien gibt es nur für öffentliche TAGs (${String(record.protection_mode)}).`);
+  return record;
+}
+
+function protectionModeOf(record: Record<string, unknown>): string {
+  return typeof record.protection_mode === "string" ? record.protection_mode : "";
+}
+
+/**
+ * Holt eine Lese-Session für die Medien-Route – öffentlich (`/access/public`)
+ * oder als Mitglied über den PIN (`/api/verify-pin`).
+ *
+ * Die Route ist sessiongeschützt (`myqr24_tag_access`); der Designer hat keinen
+ * QR-Bootstrap. Deshalb signiert der Dev-Server den Bootstrap selbst – mit den
+ * Werten aus dem Routing-Eintrag und dem Modus, den die Session haben soll.
+ * Das Cookie bleibt im Server-Prozess.
+ *
+ * `shared`-Elemente (Dokumente) sieht die Medien-Route nur mit `pin`-Scope; in
+ * einem `public`-TAG ist `shared` für niemanden abrufbar. Darum der PIN-Weg.
+ */
+async function ensureReadSession(
+  environment: string,
+  config: ProxyConfig,
+  tagId: string,
+  options: { pin?: string } = {},
+): Promise<ReadSession> {
+  const key = `${environment}|${tagId}`;
+  const cached = readSessions.get(key);
+  if (cached && cached.expiresAt > Date.now() && (!options.pin || cached.mode === "pin")) return cached;
+  if (!config.bootstrapSecret) throw new MediaSessionError("Ohne Bootstrap-Secret sind keine Medien verfügbar.", "bootstrap_secret_missing", 503);
+
+  const record = await readRoutingEntry(config, tagId);
+  const protection = protectionModeOf(record);
+  const mode: SessionMode | null = options.pin ? "pin" : protection === "public" ? "public" : null;
+  if (mode === "pin" && protection !== "pin_required") {
+    throw new MediaSessionError(
+      protection === "public"
+        ? "Dieser TAG ist öffentlich – ein PIN ist nicht nötig."
+        : `Für diesen TAG gibt es keinen PIN-Schutz (${protection || "unbekannt"}).`,
+      "pin_not_supported",
+      409,
+    );
   }
+  if (!mode) {
+    throw new MediaSessionError(
+      `Medien gibt es nur für öffentliche TAGs oder mit PIN (${protection || "unbekannt"}).`,
+      protection === "login_required" ? "login_required" : protection === "closed" ? "closed" : "pin_required",
+    );
+  }
+
   const accessVersion = Number(record.access_version);
   const revision = Number(record.content_revision);
   if (!Number.isSafeInteger(accessVersion) || accessVersion < 1 || !Number.isSafeInteger(revision) || revision < 1) {
-    throw new Error("Routing-Eintrag ist unvollständig.");
+    throw new MediaSessionError("Routing-Eintrag ist unvollständig.", "routing_unreadable", 404);
   }
 
   const exp = Math.floor(Date.now() / 1000) + 45;
   const nonce = randomUUID();
-  const sig = bootstrapSignature(config.bootstrapSecret, {
-    tagId,
-    mode: "public",
-    accessVersion,
-    revision,
-    nonce,
-    exp,
-  });
-  const authResponse = await fetch(new URL(`/api/v1/tags/${tagId}/access/public`, config.apiBaseUrl), {
+  // `verify-pin` prüft die Signatur mit `mode=pin_required` – so signiert auch der Edge-Router.
+  const bootstrapMode = mode === "pin" ? "pin_required" : "public";
+  const sig = bootstrapSignature(config.bootstrapSecret, { tagId, mode: bootstrapMode, accessVersion, revision, nonce, exp });
+  const target = mode === "pin"
+    ? new URL("/api/verify-pin", config.apiBaseUrl)
+    : new URL(`/api/v1/tags/${tagId}/access/public`, config.apiBaseUrl);
+  const authBody = mode === "pin"
+    ? { tagId, pin: options.pin, mode: bootstrapMode, accessVersion, revision, nonce, exp, sig }
+    : { mode: bootstrapMode, accessVersion, revision, nonce, exp, sig };
+  const authResponse = await fetch(target, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ mode: "public", accessVersion, revision, nonce, exp, sig }),
+    body: JSON.stringify(authBody),
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
-  if (!authResponse.ok) throw new Error(`Öffentliche Sitzung wurde abgelehnt (HTTP ${authResponse.status}).`);
+  if (!authResponse.ok) {
+    if (mode === "pin") throw new MediaSessionError("PIN wurde abgelehnt.", "pin_rejected", authResponse.status === 429 ? 429 : 401);
+    throw new MediaSessionError(`Öffentliche Sitzung wurde abgelehnt (HTTP ${authResponse.status}).`, "routing_unreadable", 404);
+  }
   const cookies = authResponse.headers.getSetCookie?.() ?? [authResponse.headers.get("set-cookie") ?? ""];
   const cookie = (cookies.find((entry) => entry.startsWith("myqr24_tag_access=")) ?? "").split(";")[0];
-  if (!cookie.startsWith("myqr24_tag_access=")) throw new Error("Antwort enthielt keine TAG-Session.");
+  if (!cookie.startsWith("myqr24_tag_access=")) throw new MediaSessionError("Antwort enthielt keine TAG-Session.", "routing_unreadable", 404);
 
-  const session: ReadSession = { cookie, expiresAt: Date.now() + READ_SESSION_TTL_MS };
+  const session: ReadSession = { cookie, expiresAt: Date.now() + READ_SESSION_TTL_MS, mode, revision };
   readSessions.set(key, session);
   return session;
+}
+
+export interface MediaAvailability {
+  /** Die Medien-Route liefert mit der aktuellen Sitzung Bytes. */
+  available: boolean;
+  /** Der TAG verlangt einen PIN und es gibt noch keine Mitglieder-Session. */
+  requiresPin: boolean;
+  mode: SessionMode | "pin_required" | "login_required" | "closed" | "unknown";
+  reason?: MediaProblem;
+}
+
+/**
+ * Medien-Lage für die Live-Ansicht – ohne Session zu erzeugen und ohne Fehler
+ * zu werfen. `handleReadMedia` entscheidet danach selbst.
+ */
+async function mediaAvailability(environment: string, config: ProxyConfig, tagId: string): Promise<MediaAvailability> {
+  const cached = readSessions.get(`${environment}|${tagId}`);
+  if (cached && cached.expiresAt > Date.now()) return { available: true, requiresPin: false, mode: cached.mode };
+  if (!config.bootstrapSecret) return { available: false, requiresPin: false, mode: "unknown", reason: "bootstrap_secret_missing" };
+  try {
+    const protection = protectionModeOf(await readRoutingEntry(config, tagId));
+    if (protection === "public") return { available: true, requiresPin: false, mode: "public" };
+    if (protection === "pin_required") return { available: false, requiresPin: true, mode: "pin_required" };
+    if (protection === "login_required") return { available: false, requiresPin: false, mode: "login_required", reason: "login_required" };
+    if (protection === "closed") return { available: false, requiresPin: false, mode: "closed", reason: "closed" };
+    return { available: false, requiresPin: false, mode: "unknown", reason: "routing_unreadable" };
+  } catch (caught) {
+    return {
+      available: false,
+      requiresPin: false,
+      mode: "unknown",
+      reason: caught instanceof MediaSessionError ? caught.reason : "routing_unreadable",
+    };
+  }
 }
 
 /** Inhalte der Live-Ansicht: ein Aufruf liefert Blöcke **und** Items. */
@@ -256,7 +368,9 @@ async function handleReadView(
     return;
   }
   const etag = upstream.headers.get("etag");
-  jsonResponse(response, 200, { environment, ...(etag ? { etag } : {}), document: body });
+  // Medien hängen am Session-Scope, nicht an `viewAs` – der Hinweis gehört zur Antwort.
+  const media = await mediaAvailability(environment, config, tagId);
+  jsonResponse(response, 200, { environment, ...(etag ? { etag } : {}), media, document: body });
 }
 
 /** Medien-Bytes durch den Dev-Server – die Session bleibt serverseitig. */
@@ -265,38 +379,85 @@ async function handleReadMedia(
   config: ProxyConfig,
   tagId: string,
   contentId: string,
+  request: IncomingMessage,
   response: ServerResponse<IncomingMessage>,
 ): Promise<void> {
   const session = await ensureReadSession(environment, config, tagId);
+  const range = typeof request.headers.range === "string" ? request.headers.range : "";
   const upstream = await fetch(new URL(`/api/v1/tags/${tagId}/items/${contentId}/media`, config.apiBaseUrl), {
-    headers: { cookie: session.cookie },
+    headers: { cookie: session.cookie, ...(range ? { range } : {}) },
     redirect: "manual",
     signal: AbortSignal.timeout(20_000),
   });
-  if (!upstream.ok) {
+  if (!upstream.ok && upstream.status !== 206) {
     jsonResponse(response, upstream.status === 404 ? 404 : 502, {
       error: `Medien nicht verfügbar (HTTP ${upstream.status}).`,
     });
     return;
   }
   const bytes = Buffer.from(await upstream.arrayBuffer());
-  const upstreamType = upstream.headers.get("content-type") ?? "application/octet-stream";
-  response.statusCode = 200;
-  response.setHeader("content-type", upstreamType === "application/octet-stream" && looksLikeSvg(bytes) ? "image/svg+xml" : upstreamType);
+  const disposition = upstream.headers.get("content-disposition");
+  const fileName = fileNameFromDisposition(disposition);
+  response.statusCode = upstream.status === 206 ? 206 : 200;
+  response.setHeader("content-type", resolvedContentType(upstream.headers.get("content-type") ?? "", bytes, fileName));
   response.setHeader("cache-control", "no-store");
   response.setHeader("x-content-type-options", "nosniff");
   response.setHeader("content-length", String(bytes.byteLength));
+  // Der Worker liefert Dokumente als `attachment`; im Designer sollen PDFs im
+  // Tab aufgehen – sonst startet jeder Klick einen Download.
+  response.setHeader("content-disposition", inlineDisposition(disposition));
+  const acceptRanges = upstream.headers.get("accept-ranges");
+  if (acceptRanges) response.setHeader("accept-ranges", acceptRanges);
+  const contentRange = upstream.headers.get("content-range");
+  if (contentRange) response.setHeader("content-range", contentRange);
   response.end(bytes);
 }
 
+/** Dateiname aus `content-disposition` – auch `filename*=UTF-8''…`. */
+function fileNameFromDisposition(disposition: string | null): string | undefined {
+  if (!disposition) return undefined;
+  const plain = /filename="([^"]*)"/iu.exec(disposition)?.[1];
+  if (plain) return plain;
+  const encoded = /filename\*=UTF-8''([^;]+)/iu.exec(disposition)?.[1];
+  if (!encoded) return undefined;
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Dokumente sollen sich öffnen lassen – deshalb nie `attachment`. */
+function inlineDisposition(disposition: string | null): string {
+  const name = (fileNameFromDisposition(disposition) ?? "").replace(/[^\x20-\x7e]|[\\";]/gu, "_");
+  const encoded = /filename\*=UTF-8''([^;]+)/iu.exec(disposition ?? "")?.[1];
+  const suffix = encoded ? `; filename*=UTF-8''${encoded}` : "";
+  return name ? `inline; filename="${name}"${suffix}` : `inline${suffix}`;
+}
+
+const CONTENT_TYPE_BY_EXTENSION: Record<string, string> = {
+  pdf: "application/pdf",
+  txt: "text/plain; charset=utf-8",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+};
+
 /**
  * Der Worker liefert SVG bewusst als `application/octet-stream` (Allowlist für
- * Rasterformate). Für die lokale Vorschau braucht der Browser den echten Typ –
- * sonst bliebe das Testbild leer. Nur der Dev-Proxy macht das.
+ * Rasterformate). Für die Vorschau braucht der Browser den echten Typ – sonst
+ * bliebe das Bild leer oder das PDF lädt herunter. Nur der Dev-Proxy macht das.
  */
-function looksLikeSvg(bytes: Buffer): boolean {
+function resolvedContentType(upstreamType: string, bytes: Buffer, fileName: string | undefined): string {
+  if (upstreamType && upstreamType !== "application/octet-stream") return upstreamType;
+  const extension = fileName?.includes(".") ? fileName.slice(fileName.lastIndexOf(".") + 1).toLowerCase() : "";
+  const byExtension = CONTENT_TYPE_BY_EXTENSION[extension];
+  if (byExtension) return byExtension;
   const head = bytes.subarray(0, 512).toString("utf8").trimStart();
-  return head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg"));
+  return head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg")) ? "image/svg+xml" : "application/octet-stream";
 }
 
 /** Datei-Upload der Live-Ansicht: Rohkörper + `x-file-name` an die Item-Route. */
@@ -418,13 +579,76 @@ function publishDevApi() {
               jsonResponse(response, 400, { error: "Medien-API muss HTTPS verwenden (lokal ausschließlich 127.0.0.1)." });
               return;
             }
-            await handleReadMedia(environment, config, tagId, contentId, response);
+            await handleReadMedia(environment, config, tagId, contentId, request, response);
           } catch (caught) {
             // Medien sind optional: 404 lässt den Renderer seinen Platzhalter zeigen.
             jsonResponse(response, 404, { error: caught instanceof Error ? caught.message : "Medien nicht verfügbar." });
           }
           return;
         }
+        if (pathname === SESSION_PATH) {
+          const environment = requestUrl.searchParams.get("environment") ?? "local";
+          const tagId = (requestUrl.searchParams.get("tagId") ?? "").toLowerCase();
+          if (environment !== "local" && environment !== "staging") {
+            jsonResponse(response, 400, { error: "Environment muss local oder staging sein." });
+            return;
+          }
+          if (!BASE36_ID.test(tagId)) {
+            jsonResponse(response, 400, { error: "Base36-TAG-ID ist ungültig." });
+            return;
+          }
+          try {
+            const config = await resolveProxyConfig(environment);
+            const sessionApi = new URL(config.apiBaseUrl);
+            if (sessionApi.protocol !== "https:" && !(environment === "local" && sessionApi.hostname === "127.0.0.1")) {
+              jsonResponse(response, 400, { error: "Medien-API muss HTTPS verwenden (lokal ausschließlich 127.0.0.1)." });
+              return;
+            }
+            if (request.method === "DELETE") {
+              // Nur die Sitzung vergessen – der nächste Medienabruf baut sie neu auf.
+              readSessions.delete(`${environment}|${tagId}`);
+              jsonResponse(response, 200, { ok: true, mode: "none" });
+              return;
+            }
+            if (request.method !== "POST") {
+              jsonResponse(response, 405, { error: "PIN-Sitzung nur per POST oder DELETE." });
+              return;
+            }
+            const chunks: Buffer[] = [];
+            let total = 0;
+            for await (const chunk of request) {
+              const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+              total += buffer.byteLength;
+              if (total > MAX_SESSION_BODY_BYTES) {
+                jsonResponse(response, 413, { error: "PIN-Anfrage überschreitet 2 KiB." });
+                return;
+              }
+              chunks.push(buffer);
+            }
+            let parsed: unknown = null;
+            try {
+              parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+            } catch {
+              parsed = null;
+            }
+            const pin = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as { pin?: unknown }).pin : undefined;
+            // Der PIN steht nur im Body (nie im Query) und wird nie protokolliert.
+            if (typeof pin !== "string" || pin.length < 1 || pin.length > 20) {
+              jsonResponse(response, 400, { error: "PIN muss 1 bis 20 Zeichen haben." });
+              return;
+            }
+            const session = await ensureReadSession(environment, config, tagId, { pin });
+            jsonResponse(response, 200, { ok: true, mode: session.mode, revision: session.revision });
+          } catch (caught) {
+            const sessionError = caught instanceof MediaSessionError ? caught : null;
+            jsonResponse(response, sessionError?.status ?? 502, {
+              error: caught instanceof Error ? caught.message : "PIN-Prüfung fehlgeschlagen.",
+              ...(sessionError ? { reason: sessionError.reason } : {}),
+            });
+          }
+          return;
+        }
+
         if (pathname === UPLOAD_PATH || pathname === DELETE_ITEM_PATH) {
           const environment = requestUrl.searchParams.get("environment") ?? "local";
           const tagId = (requestUrl.searchParams.get("tagId") ?? "").toLowerCase();

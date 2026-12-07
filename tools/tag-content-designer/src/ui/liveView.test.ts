@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { deleteItem, loadLiveView, mediaProxyUrl, uploadItem } from "./liveView";
+import {
+  connectSession,
+  deleteItem,
+  disconnectSession,
+  loadLiveView,
+  mediaProxyUrl,
+  uploadItem,
+} from "./liveView";
 
 const storedV2 = {
   schema: "myqr24-tag-content-v2",
@@ -169,5 +176,96 @@ describe("loadLiveView", () => {
     await expect(
       loadLiveView({ environment: "local", tagId: "abc123", role: "scanner", fetchImpl: fetchImpl as unknown as typeof fetch }),
     ).rejects.toThrow(/Unbekanntes Content-Schema/u);
+  });
+});
+
+describe("PIN-Session und Medien-Lage", () => {
+  it("übernimmt die Medien-Lage aus der Lese-Antwort", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        environment: "local",
+        media: { available: false, requiresPin: true, mode: "pin_required" },
+        document: storedV2,
+      }),
+    );
+    const result = await loadLiveView({
+      environment: "local",
+      tagId: "abc123",
+      role: "owner",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(result.meta.media).toEqual({ available: false, requiresPin: true, mode: "pin_required" });
+  });
+
+  it("fällt ohne Medien-Feld auf unbekannt zurück", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ document: storedV2 }));
+    const result = await loadLiveView({
+      environment: "local",
+      tagId: "abc123",
+      role: "scanner",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(result.meta.media).toEqual({ available: false, requiresPin: false, mode: "unknown" });
+  });
+
+  it("leitet fehlende Medien-URLs aus der Content-ID ab", async () => {
+    const withoutUrl = {
+      ...storedV2,
+      elements: [
+        {
+          id: "cel_docs",
+          type: "documents",
+          displayMode: "all",
+          items: [{ contentId: "11", type: "document", filename: "bericht.pdf" }],
+        },
+      ],
+    };
+    const fetchImpl = vi.fn(async () => jsonResponse({ document: withoutUrl }));
+    const result = await loadLiveView({
+      environment: "local",
+      tagId: "abc123",
+      role: "owner",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(result.items.cel_docs?.[0]).toMatchObject({
+      id: "11",
+      kind: "document",
+      title: "bericht.pdf",
+      url: "/__tag-content/media?environment=local&tagId=abc123&contentId=11",
+    });
+  });
+
+  it("schickt den PIN nur im Body an die Session-Route", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ ok: true, mode: "pin", revision: 5 }));
+    const media = await connectSession({
+      environment: "local",
+      tagId: "abc123",
+      pin: "1234",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(media).toEqual({ available: true, requiresPin: false, mode: "pin" });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/__tag-content/session?environment=local&tagId=abc123");
+    expect(String(url)).not.toContain("1234");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ pin: "1234" });
+  });
+
+  it("übersetzt abgelehnten PIN und beendet die Sitzung per DELETE", async () => {
+    const denied = vi.fn(async () => jsonResponse({ error: "invalid_pin" }, { status: 401 }));
+    await expect(
+      connectSession({
+        environment: "local",
+        tagId: "abc123",
+        pin: "0000",
+        fetchImpl: denied as unknown as typeof fetch,
+      }),
+    ).rejects.toThrow(/PIN wurde abgelehnt/u);
+
+    const okFetch = vi.fn(async () => jsonResponse({ ok: true, mode: "none" }));
+    await disconnectSession({ environment: "local", tagId: "abc123", fetchImpl: okFetch as unknown as typeof fetch });
+    const [url, init] = okFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain("/__tag-content/session?");
+    expect(init.method).toBe("DELETE");
   });
 });

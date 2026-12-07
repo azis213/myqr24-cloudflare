@@ -565,3 +565,184 @@ describe("TAG-Content Dev-Proxy – Original-Quelle", () => {
     expect(badResponse.body).toContain("Content-ID ist ungültig");
   });
 });
+
+describe("TAG-Content Dev-Proxy – PIN-Session", () => {
+  const ROUTING_PIN = { exists: true, protection_mode: "pin_required", access_version: 2, content_revision: 5 };
+
+  async function withPinEnvironment(
+    handler: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+    run: (fetchMock: ReturnType<typeof vi.fn>) => Promise<void>,
+  ) {
+    const previous = {
+      api: process.env.MYQR_STAGING_TAG_APP_API_BASE_URL,
+      secret: process.env.MYQR_STAGING_BOOTSTRAP_SECRET_S01,
+      readKey: process.env.MYQR_STAGING_TAG_CONTENT_API_KEY,
+    };
+    process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = "https://tag-api.example.test";
+    process.env.MYQR_STAGING_BOOTSTRAP_SECRET_S01 = "bootstrap-test-secret";
+    process.env.MYQR_STAGING_TAG_CONTENT_API_KEY = "read-test-key";
+    const fetchMock = vi.fn(handler);
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await run(fetchMock);
+    } finally {
+      vi.unstubAllGlobals();
+      for (const [key, value] of Object.entries({
+        MYQR_STAGING_TAG_APP_API_BASE_URL: previous.api,
+        MYQR_STAGING_BOOTSTRAP_SECRET_S01: previous.secret,
+        MYQR_STAGING_TAG_CONTENT_API_KEY: previous.readKey,
+      })) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  }
+
+  it("verlangt für die PIN-Session POST oder DELETE und einen PIN im Body", async () => {
+    const middleware = await getMiddleware();
+    const getRequest = createRequest("/__tag-content/session?environment=local&tagId=ab12cd", {});
+    getRequest.method = "GET";
+    const getResponse = createResponse();
+    await middleware(getRequest, getResponse, vi.fn());
+    expect(getResponse.statusCode).toBe(405);
+    expect(getResponse.body).toContain("PIN-Sitzung nur per POST oder DELETE");
+
+    const emptyPin = createResponse();
+    await middleware(createRequest("/__tag-content/session?environment=local&tagId=ab12cd", { pin: "" }), emptyPin, vi.fn());
+    expect(emptyPin.statusCode).toBe(400);
+    expect(emptyPin.body).toContain("PIN muss 1 bis 20 Zeichen haben");
+  });
+
+  it("signiert den PIN-Bootstrap, cached die Session und reicht Dokument-Header inline durch", async () => {
+    await withPinEnvironment(
+      async (input, init) => {
+        const url = String(input);
+        const ranged = new Headers(init?.headers).get("range") === "bytes=0-3";
+        if (url.endsWith("/api/test-admin/tags/ab12cd")) return Response.json(ROUTING_PIN);
+        if (url.endsWith("/api/verify-pin")) {
+          return new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              "set-cookie": "myqr24_tag_access=session-cookie; Path=/; HttpOnly; Secure",
+            },
+          });
+        }
+        if (url.endsWith("/api/v1/tags/ab12cd/items/7/media")) {
+          return new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
+            status: ranged ? 206 : 200,
+            headers: {
+              "content-type": "application/octet-stream",
+              "content-disposition": "attachment; filename=\"bericht.pdf\"",
+              "accept-ranges": "bytes",
+              ...(ranged ? { "content-range": "bytes 0-3/4" } : {}),
+            },
+          });
+        }
+        throw new Error(`Unerwartete URL: ${url}`);
+      },
+      async (fetchMock) => {
+        const middleware = await getMiddleware();
+        const sessionResponse = createResponse();
+        await middleware(
+          createRequest("/__tag-content/session?environment=staging&tagId=ab12cd", { pin: "1234" }),
+          sessionResponse,
+          vi.fn(),
+        );
+        expect(sessionResponse.statusCode).toBe(200);
+        expect(JSON.parse(sessionResponse.body)).toMatchObject({ ok: true, mode: "pin" });
+        // Der PIN verlässt den Dev-Server nicht.
+        expect(sessionResponse.body).not.toContain("1234");
+
+        const verifyCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/api/verify-pin"));
+        const payload = JSON.parse(String((verifyCall?.[1] as RequestInit).body));
+        expect(payload).toMatchObject({
+          tagId: "ab12cd",
+          pin: "1234",
+          mode: "pin_required",
+          accessVersion: 2,
+          revision: 5,
+        });
+        expect(payload.sig).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+
+        const mediaRequest = createRequest("/__tag-content/media?environment=staging&tagId=ab12cd&contentId=7", {});
+        mediaRequest.method = "GET";
+        mediaRequest.headers = { host: "127.0.0.1:5180", range: "bytes=0-3" } as IncomingMessage["headers"];
+        const mediaResponse = createResponse();
+        await middleware(mediaRequest, mediaResponse, vi.fn());
+
+        expect(mediaResponse.statusCode).toBe(206);
+        expect(mediaResponse.headers["content-type"]).toBe("application/pdf");
+        expect(mediaResponse.headers["content-disposition"]).toBe("inline; filename=\"bericht.pdf\"");
+        expect(mediaResponse.headers["content-range"]).toBe("bytes 0-3/4");
+        // Zweiter Zugriff nutzt die gecachte Session – kein zweites verify-pin.
+        expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/api/verify-pin"))).toHaveLength(1);
+      },
+    );
+  });
+  it("meldet einen abgelehnten PIN als 401 ohne PIN-Echo", async () => {
+    await withPinEnvironment(
+      async (input) => {
+        const url = String(input);
+        if (url.endsWith("/api/test-admin/tags/ab12cd")) return Response.json(ROUTING_PIN);
+        if (url.endsWith("/api/verify-pin")) return Response.json({ error: "invalid_pin" }, { status: 401 });
+        throw new Error(`Unerwartete URL: ${url}`);
+      },
+      async () => {
+        const middleware = await getMiddleware();
+        const response = createResponse();
+        await middleware(
+          createRequest("/__tag-content/session?environment=staging&tagId=ab12cd", { pin: "9999" }),
+          response,
+          vi.fn(),
+        );
+        expect(response.statusCode).toBe(401);
+        expect(JSON.parse(response.body)).toMatchObject({ reason: "pin_rejected" });
+        expect(response.body).not.toContain("9999");
+      },
+    );
+  });
+
+  it("nennt in der Lese-Antwort die Medien-Lage, damit das Panel den PIN anbietet", async () => {
+    await withPinEnvironment(
+      async (input) => {
+        const url = String(input);
+        if (url.includes("/api/v1/tags/ab12cd/content?")) {
+          return Response.json({ schema: "myqr24-tag-content-v2", tagId: "ab12cd", view: { vault: { blocks: [] } }, elements: [] });
+        }
+        if (url.endsWith("/api/test-admin/tags/ab12cd")) return Response.json(ROUTING_PIN);
+        throw new Error(`Unerwartete URL: ${url}`);
+      },
+      async () => {
+        const middleware = await getMiddleware();
+        const response = createResponse();
+        await middleware(createRequest("/__tag-content/view", { environment: "staging", tagId: "ab12cd" }), response, vi.fn());
+        expect(response.statusCode).toBe(200);
+        expect(JSON.parse(response.body).media).toEqual({ available: false, requiresPin: true, mode: "pin_required" });
+      },
+    );
+  });
+
+  it("erklärt das fehlende Bootstrap-Secret, statt still zu scheitern", async () => {
+    const previousSecret = process.env.MYQR_STAGING_BOOTSTRAP_SECRET_S01;
+    const previousApi = process.env.MYQR_STAGING_TAG_APP_API_BASE_URL;
+    process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = "https://tag-api.example.test";
+    delete process.env.MYQR_STAGING_BOOTSTRAP_SECRET_S01;
+    try {
+      const middleware = await getMiddleware();
+      const response = createResponse();
+      await middleware(
+        createRequest("/__tag-content/session?environment=staging&tagId=ab12cd", { pin: "1234" }),
+        response,
+        vi.fn(),
+      );
+      expect(response.statusCode).toBe(503);
+      expect(JSON.parse(response.body).reason).toBe("bootstrap_secret_missing");
+    } finally {
+      if (previousApi === undefined) delete process.env.MYQR_STAGING_TAG_APP_API_BASE_URL;
+      else process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = previousApi;
+      if (previousSecret === undefined) delete process.env.MYQR_STAGING_BOOTSTRAP_SECRET_S01;
+      else process.env.MYQR_STAGING_BOOTSTRAP_SECRET_S01 = previousSecret;
+    }
+  });
+});
