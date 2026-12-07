@@ -8,8 +8,8 @@ describe("migrateDocument", () => {
     const result = migrateDocument(vaultTemplate);
     expect(result.migrated).toBe(false);
     expect(result.changes).toHaveLength(0);
-    expect(result.from).toBe(4);
-    expect(result.to).toBe(4);
+    expect(result.from).toBe(5);
+    expect(result.to).toBe(5);
   });
 
   it("stellt Tabellenzellen von schemaVersion 2 auf Runs um", () => {
@@ -32,7 +32,7 @@ describe("migrateDocument", () => {
     const result = migrateDocument(legacy);
     expect(result.migrated).toBe(true);
     expect(result.from).toBe(2);
-    expect(result.to).toBe(4);
+    expect(result.to).toBe(5);
     expect(result.changes.join(" ")).toContain("cells[0].text → runs");
 
     const content = (result.document.elements as Array<Record<string, unknown>>)[0].content as {
@@ -55,7 +55,7 @@ describe("migrateDocument", () => {
     const result = migrateDocument(legacy);
     expect(result.migrated).toBe(true);
     expect(result.from).toBe(1);
-    expect(result.to).toBe(4);
+    expect(result.to).toBe(5);
     expect(result.changes.length).toBeGreaterThan(0);
 
     const content = (result.document.elements as Array<Record<string, unknown>>)[0].content as {
@@ -77,7 +77,7 @@ describe("migrateDocument", () => {
     const result = migrateDocument(legacy);
     expect(result.migrated).toBe(true);
     expect(result.from).toBe(3);
-    expect(result.to).toBe(4);
+    expect(result.to).toBe(5);
     expect(result.changes.some((change) => change.includes("items → dynamic"))).toBe(true);
 
     const migrated = result.document.elements as Array<Record<string, unknown>>;
@@ -87,8 +87,55 @@ describe("migrateDocument", () => {
     expect(text?.items).toEqual({ mode: "none" });
   });
 
+  it("ergänzt fehlende Aktionen aus dem Katalog (schemaVersion 4 → 5)", () => {
+    const legacy = structuredClone(vaultTemplate) as unknown as Record<string, unknown>;
+    legacy.schemaVersion = 4;
+    const elements = legacy.elements as Array<Record<string, unknown>>;
+    elements.forEach((element) => delete element.actions);
+
+    const result = migrateDocument(legacy);
+    expect(result.migrated).toBe(true);
+    expect(result.from).toBe(4);
+    expect(result.to).toBe(5);
+    expect(result.changes.filter((change) => change.includes("actions →"))).toHaveLength(2);
+
+    const migrated = result.document.elements as Array<Record<string, unknown>>;
+    const gallery = migrated.find((element) => element.elementType === "gallery") as
+      | { actions?: { upload?: unknown; delete?: unknown } }
+      | undefined;
+    expect(gallery?.actions?.upload).toMatchObject({
+      enabled: true,
+      principals: ["guest", "owner"],
+      afterUpload: "quarantine",
+    });
+    expect(gallery?.actions?.delete).toMatchObject({ enabled: true, principals: ["owner"] });
+
+    const documents = migrated.find((element) => element.elementType === "documents") as
+      | { actions?: { upload?: unknown } }
+      | undefined;
+    expect(documents?.actions?.upload).toMatchObject({ enabled: true, principals: ["owner"] });
+
+    // Elemente ohne Items (Text) bekommen keine Aktionen.
+    const text = migrated.find((element) => element.elementType === "text");
+    expect(text?.actions).toBeUndefined();
+  });
+
+  it("lässt selbst gesetzte Aktionen unangetastet (schemaVersion 4 → 5)", () => {
+    const legacy = structuredClone(vaultTemplate) as unknown as Record<string, unknown>;
+    legacy.schemaVersion = 4;
+    const elements = legacy.elements as Array<Record<string, unknown>>;
+    const gallery = elements.find((element) => element.elementType === "gallery")!;
+    gallery.actions = { upload: { enabled: false, principals: ["owner"] } };
+
+    const result = migrateDocument(legacy);
+    const migrated = (result.document.elements as Array<Record<string, unknown>>).find(
+      (element) => element.elementType === "gallery",
+    );
+    expect(migrated?.actions).toEqual({ upload: { enabled: false, principals: ["owner"] } });
+  });
+
   it("lehnt neuere Versionen erklärend ab", () => {
-    const doc = { ...structuredClone(vaultTemplate), schemaVersion: 5 };
+    const doc = { ...structuredClone(vaultTemplate), schemaVersion: 6 };
     expect(() => migrateDocument(doc)).toThrowError(DocumentError);
     try {
       migrateDocument(doc);
@@ -110,8 +157,8 @@ describe("migrateDocument", () => {
   it("führt kumulative Stufen aus und protokolliert Änderungen", () => {
     const steps: MigrationStep[] = [
       {
-        from: 4,
-        to: 5,
+        from: 5,
+        to: 6,
         description: "Beispielstufe",
         apply: (document) => ({
           document: { ...document, migratedFlag: true },
@@ -119,9 +166,9 @@ describe("migrateDocument", () => {
         }),
       },
     ];
-    const result = migrateDocument(vaultTemplate, steps, 5);
+    const result = migrateDocument(vaultTemplate, steps, 6);
     expect(result.migrated).toBe(true);
-    expect(result.to).toBe(5);
+    expect(result.to).toBe(6);
     expect(result.changes).toEqual(["migratedFlag ergänzt"]);
     expect((result.document as { migratedFlag?: boolean }).migratedFlag).toBe(true);
   });

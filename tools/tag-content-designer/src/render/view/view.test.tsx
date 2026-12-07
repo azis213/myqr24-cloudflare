@@ -138,6 +138,165 @@ describe("TagContentView – Items", () => {
   });
 });
 
+describe("TagContentView – Galerie-Leiste, Gruppen und Aktionen", () => {
+  const galleryBlock = (actions?: ViewBlock["actions"]): ViewBlock => ({
+    elementId: "cel_gallery",
+    type: "gallery",
+    payload: {
+      name: "Bilder",
+      toolbar: { filters: ["all", "mine"], orders: ["latest", "person"] },
+      layout: "timeline",
+      groupBy: "day",
+      columns: { desktop: 2 },
+    },
+    content: { paragraphs: [] },
+    ...(actions ? { actions } : {}),
+  });
+
+  const item = (id: string, createdAt: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    kind: "image" as const,
+    url: `/media/${id}.jpg`,
+    createdAt,
+    ...extra,
+  });
+
+  it("zeigt Filter-Chips, Sortierung und Gruppen mit Zählern", () => {
+    const markup = render(
+      document([galleryBlock()]),
+      {
+        items: {
+          cel_gallery: [
+            item("1", "2026-06-13T18:00:00Z", { caption: "Abend", contributor: { label: "Du", isOwn: true } }),
+            item("2", "2026-06-13T19:30:00Z", { caption: "Lichter" }),
+            item("3", "2026-06-12T10:00:00Z"),
+          ],
+        },
+      },
+    );
+
+    expect(markup).toContain("tcv-toolbar");
+    expect(markup).toContain("Alle");
+    expect(markup).toContain("Neueste");
+    expect(markup).toContain("Nach Person");
+    expect(markup).toContain("tcv-item-group-label");
+    expect(markup).toContain("2 Fotos");
+    expect(markup).toContain("grid-template-columns:repeat(2, minmax(0, 1fr))");
+  });
+
+  it("blendet „Meine\" aus, wenn kein Item eigenes ist", () => {
+    const markup = render(document([galleryBlock()]), {
+      items: { cel_gallery: [item("1", "2026-06-13T18:00:00Z")] },
+    });
+    expect(markup).not.toContain(">Meine<");
+  });
+
+  it("zeigt „Meine\" und den Freigabe-Hinweis bei eigenen Beiträgen", () => {
+    const markup = render(document([galleryBlock()]), {
+      items: {
+        cel_gallery: [item("1", "2026-06-13T18:00:00Z", { contributor: { label: "Du", isOwn: true, state: "pending" } })],
+      },
+    });
+    expect(markup).toContain(">Meine<");
+    expect(markup).toContain("wartet auf Freigabe");
+  });
+
+  it("zeigt Upload nur den Rollen aus der Regel", () => {
+    const actions: ViewBlock["actions"] = {
+      upload: { enabled: true, principals: ["guest", "owner"] },
+      delete: { enabled: true, principals: ["owner"] },
+    };
+
+    expect(render(document([galleryBlock(actions)]), { principal: "scanner" })).not.toContain('data-action="upload"');
+    expect(render(document([galleryBlock(actions)]), { principal: "guest" })).toContain('data-action="upload"');
+    // Löschen eines fremden Items bleibt dem Owner vorbehalten.
+    const owner = render(document([galleryBlock(actions)]), {
+      principal: "owner",
+      items: { cel_gallery: [item("1", "2026-06-13T18:00:00Z")] },
+    });
+    expect(owner).toContain('data-action="delete"');
+  });
+
+  it("zeigt Löschen für Gäste nur am eigenen Item", () => {
+    const actions: ViewBlock["actions"] = {
+      upload: { enabled: true, principals: ["guest"] },
+      delete: { enabled: true, principals: ["guest"], guestScope: "ownOnly" },
+    };
+    const markup = render(document([galleryBlock(actions)]), {
+      principal: "guest",
+      items: {
+        cel_gallery: [
+          item("1", "2026-06-13T18:00:00Z", { contributor: { label: "Clara" } }),
+          item("2", "2026-06-13T19:00:00Z", { contributor: { label: "Du", isOwn: true } }),
+        ],
+      },
+    });
+    expect(markup.match(/data-action="delete"/gu) ?? []).toHaveLength(1);
+  });
+
+  it("rendert Dokumente als Zeilen mit Öffnen-Link", () => {
+    const markup = render(
+      document([
+        {
+          elementId: "cel_docs",
+          type: "documents",
+          payload: { layout: "list" },
+          content: { paragraphs: [] },
+          items: { mode: "dynamic" },
+          actions: { upload: { enabled: true, principals: ["owner"] } },
+        },
+      ]),
+      {
+        principal: "owner",
+        items: {
+          cel_docs: [
+            { id: "d1", kind: "document", title: "Einladung", url: "https://example.com/a.pdf", createdAt: "2026-05-01T09:00:00Z" },
+          ],
+        },
+      },
+    );
+    expect(markup).toContain("tcv-doc-row");
+    expect(markup).toContain('href="https://example.com/a.pdf"');
+    expect(markup).toContain('data-action="upload"');
+    expect(markup).toContain("Dokument hinzufügen");
+  });
+  it("zeigt Upload und Löschen an Einzelbild und Einzeldokument", () => {
+    const actions: ViewBlock["actions"] = {
+      upload: { enabled: true, principals: ["owner"], acceptedTypes: ["image", "document"] },
+      delete: { enabled: true, principals: ["owner"] },
+    };
+    const single = (elementId: string, type: "image" | "document"): ViewBlock => ({
+      elementId,
+      type,
+      items: { mode: "dynamic" },
+      actions,
+    });
+
+    const markup = render(document([single("cel_image", "image"), single("cel_document", "document")]), {
+      principal: "owner",
+      items: {
+        cel_image: [{ id: "i1", kind: "image", url: "https://example.com/bild.jpg", alt: "Bild" }],
+        cel_document: [{ id: "d1", kind: "document", title: "Anleitung", url: "https://example.com/a.pdf" }],
+      },
+    });
+
+    expect(markup.match(/data-action="upload"/gu) ?? []).toHaveLength(2);
+    expect(markup.match(/data-action="delete"/gu) ?? []).toHaveLength(2);
+    expect(markup).toContain("Bild ersetzen");
+    expect(markup).toContain("Dokument ersetzen");
+
+    // Ohne Item bleibt der Upload-Knopf (Leerzustand), Löschen entfällt.
+    const empty = render(document([single("cel_document", "document")]), { principal: "owner" });
+    expect(empty).toContain("Dokument hochladen");
+    expect(empty).not.toContain('data-action="delete"');
+
+    // Scanner sieht bei Owner-Regeln nichts.
+    expect(render(document([single("cel_image", "image")]), { principal: "scanner" })).not.toContain(
+      'data-action="upload"',
+    );
+  });
+});
+
 describe("TagContentView – Sicherheit und Theme", () => {
   it("rendert nur https-Links als externen Link", () => {
     const safe = render(

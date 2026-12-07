@@ -343,7 +343,7 @@ describe("TAG-Content Dev-Proxy – Original-Quelle", () => {
       const [url, init] = fetchMock.mock.calls[0] as [RequestInfo | URL, RequestInit];
       expect(String(url)).toBe("https://tag-api.example.test/api/v1/tags/ab12cd/content");
       const body = JSON.parse(String(init.body)) as { template: { schemaVersion: number; elements: Array<{ items?: unknown }> } };
-      expect(body.template.schemaVersion).toBe(4);
+      expect(body.template.schemaVersion).toBe(5);
       expect(body.template.elements[0].items).toEqual({ mode: "none" });
       expect(new Headers(init.headers).get("authorization")).toBe("Bearer publisher-test-key");
     });
@@ -384,5 +384,184 @@ describe("TAG-Content Dev-Proxy – Original-Quelle", () => {
       if (previous.publishKey === undefined) delete process.env.MYQR_STAGING_PUBLISH_KEY;
       else process.env.MYQR_STAGING_PUBLISH_KEY = previous.publishKey;
     }
+  });
+
+  it("beantwortet die Lese-Route nur per POST und validiert die Sicht", async () => {
+    const middleware = await getMiddleware();
+    const getRequest = createRequest("/__tag-content/view", {});
+    getRequest.method = "GET";
+    const getResponse = createResponse();
+    await middleware(getRequest, getResponse, vi.fn());
+    expect(getResponse.statusCode).toBe(405);
+
+    const badRole = createResponse();
+    await middleware(
+      createRequest("/__tag-content/view", { environment: "local", tagId: "ab12cd", viewAs: "admin" }),
+      badRole,
+      vi.fn(),
+    );
+    expect(badRole.statusCode).toBe(400);
+    expect(badRole.body).toContain("viewAs muss scanner, guest oder owner sein");
+  });
+
+  it("verlangt für Medien GET und gültige IDs", async () => {
+    const middleware = await getMiddleware();
+    const postResponse = createResponse();
+    await middleware(
+      createRequest("/__tag-content/media?environment=local&tagId=ab12cd&contentId=7", {}),
+      postResponse,
+      vi.fn(),
+    );
+    expect(postResponse.statusCode).toBe(405);
+
+    const badId = createRequest("/__tag-content/media?environment=local&tagId=ab12cd&contentId=0", {});
+    badId.method = "GET";
+    const badResponse = createResponse();
+    await middleware(badId, badResponse, vi.fn());
+    expect(badResponse.statusCode).toBe(400);
+    expect(badResponse.body).toContain("TAG- oder Content-ID ist ungültig");
+  });
+
+  it("reicht 404 der Lese-Route durch, ohne Secrets zu nennen", async () => {
+    const previousKey = process.env.MYQR_STAGING_TAG_CONTENT_API_KEY;
+    const previousApi = process.env.MYQR_STAGING_TAG_APP_API_BASE_URL;
+    process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = "https://tag-api.example.test";
+    process.env.MYQR_STAGING_TAG_CONTENT_API_KEY = "read-test-key";
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({ error: { code: "not_found" } }, { status: 404 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const middleware = await getMiddleware();
+      const response = createResponse();
+      await middleware(createRequest("/__tag-content/view", { environment: "staging", tagId: "ab12cd" }), response, vi.fn());
+
+      expect(response.statusCode).toBe(404);
+      expect(response.body).not.toContain("read-test-key");
+      expect(response.body).not.toContain("Bearer");
+      const [url, init] = fetchMock.mock.calls[0];
+      const target = new URL(String(url));
+      expect(target.origin).toBe("https://tag-api.example.test");
+      expect(target.pathname).toBe("/api/v1/tags/ab12cd/content");
+      expect(target.searchParams.get("elements")).toBe("true");
+      expect(target.searchParams.get("items")).toBe("true");
+      // Ohne `viewAs` fragt der Designer die Scanner-Sicht an.
+      expect(target.searchParams.get("viewAs")).toBe("scanner");
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer read-test-key");
+    } finally {
+      vi.unstubAllGlobals();
+      if (previousApi === undefined) delete process.env.MYQR_STAGING_TAG_APP_API_BASE_URL;
+      else process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = previousApi;
+      if (previousKey === undefined) delete process.env.MYQR_STAGING_TAG_CONTENT_API_KEY;
+      else process.env.MYQR_STAGING_TAG_CONTENT_API_KEY = previousKey;
+    }
+  });
+
+  it("verweigert Medien ohne öffentliche Lese-Session (Platzhalter statt Fehler)", async () => {
+    const previousSecret = process.env.MYQR_STAGING_BOOTSTRAP_SECRET_S01;
+    const previousApi = process.env.MYQR_STAGING_TAG_APP_API_BASE_URL;
+    process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = "https://tag-api.example.test";
+    process.env.MYQR_STAGING_BOOTSTRAP_SECRET_S01 = "bootstrap-test-secret";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/codec/decode")) return Response.json({ tag: { value: "623187229" } });
+      if (url.includes("/api/test-admin/tags/")) {
+        return Response.json({ exists: true, protection_mode: "pin_required", access_version: 1, content_revision: 2 });
+      }
+      throw new Error(`Unerwartete URL: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const middleware = await getMiddleware();
+      const request = createRequest("/__tag-content/media?environment=staging&tagId=ab12cd&contentId=7", {});
+      request.method = "GET";
+      request.headers = { host: "127.0.0.1:5180" } as IncomingMessage["headers"];
+      const response = createResponse();
+      await middleware(request, response, vi.fn());
+
+      expect(response.statusCode).toBe(404);
+      expect(JSON.parse(response.body).error).toMatch(/nur für öffentliche TAGs/u);
+    } finally {
+      vi.unstubAllGlobals();
+      if (previousApi === undefined) delete process.env.MYQR_STAGING_TAG_APP_API_BASE_URL;
+      else process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = previousApi;
+      if (previousSecret === undefined) delete process.env.MYQR_STAGING_BOOTSTRAP_SECRET_S01;
+      else process.env.MYQR_STAGING_BOOTSTRAP_SECRET_S01 = previousSecret;
+    }
+  });
+
+  it("verlangt für Upload POST mit Dateiname und gültiger Element-ID", async () => {
+    const middleware = await getMiddleware();
+    const getRequest = createRequest("/__tag-content/upload?environment=local&tagId=ab12cd&elementId=cel_gallery", {});
+    getRequest.method = "GET";
+    const getResponse = createResponse();
+    await middleware(getRequest, getResponse, vi.fn());
+    expect(getResponse.statusCode).toBe(405);
+
+    const badElement = createRequest("/__tag-content/upload?environment=local&tagId=ab12cd&elementId=boese", {});
+    const badElementResponse = createResponse();
+    await middleware(badElement, badElementResponse, vi.fn());
+    expect(badElementResponse.statusCode).toBe(400);
+    expect(badElementResponse.body).toContain("Element-ID ist ungültig");
+  });
+
+  it("reicht den Upload mit Dateiname und Server-Schlüssel an die Item-Route", async () => {
+    const previousKey = process.env.MYQR_STAGING_TAG_CONTENT_API_KEY;
+    const previousApi = process.env.MYQR_STAGING_TAG_APP_API_BASE_URL;
+    process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = "https://tag-api.example.test";
+    process.env.MYQR_STAGING_TAG_CONTENT_API_KEY = "upload-test-key";
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({ contentId: "42", status: "uploaded" }, { status: 201 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const middleware = await getMiddleware();
+      const request = new EventEmitter() as EventEmitter & IncomingMessage;
+      Object.assign(request, {
+        url: "/__tag-content/upload?environment=staging&tagId=ab12cd&elementId=cel_gallery",
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:5180",
+          "content-type": "image/jpeg",
+          "x-file-name": "foto.jpg",
+        },
+        [Symbol.asyncIterator]: async function* () {
+          yield Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+        },
+      });
+      const response = createResponse();
+      await middleware(request as IncomingMessage, response, vi.fn());
+
+      expect(response.statusCode).toBe(201);
+      expect(response.body).toContain("uploaded");
+      expect(response.body).not.toContain("upload-test-key");
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(String(url)).toBe("https://tag-api.example.test/api/v1/tags/ab12cd/elements/cel_gallery/items");
+      expect(init?.method).toBe("POST");
+      const headers = new Headers(init?.headers);
+      expect(headers.get("authorization")).toBe("Bearer upload-test-key");
+      expect(headers.get("x-file-name")).toBe("foto.jpg");
+      expect(headers.get("content-type")).toBe("image/jpeg");
+    } finally {
+      vi.unstubAllGlobals();
+      if (previousApi === undefined) delete process.env.MYQR_STAGING_TAG_APP_API_BASE_URL;
+      else process.env.MYQR_STAGING_TAG_APP_API_BASE_URL = previousApi;
+      if (previousKey === undefined) delete process.env.MYQR_STAGING_TAG_CONTENT_API_KEY;
+      else process.env.MYQR_STAGING_TAG_CONTENT_API_KEY = previousKey;
+    }
+  });
+
+  it("löscht nur per DELETE und mit numerischer Content-ID", async () => {
+    const middleware = await getMiddleware();
+    const postResponse = createResponse();
+    await middleware(createRequest("/__tag-content/item?environment=local&tagId=ab12cd&contentId=7", {}), postResponse, vi.fn());
+    expect(postResponse.statusCode).toBe(405);
+
+    const badId = createRequest("/__tag-content/item?environment=local&tagId=ab12cd&contentId=abc", {});
+    badId.method = "DELETE";
+    const badResponse = createResponse();
+    await middleware(badId, badResponse, vi.fn());
+    expect(badResponse.statusCode).toBe(400);
+    expect(badResponse.body).toContain("Content-ID ist ungültig");
   });
 });

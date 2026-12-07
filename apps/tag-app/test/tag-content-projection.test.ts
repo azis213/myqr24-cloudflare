@@ -54,7 +54,7 @@ function template(
 ): Record<string, unknown> {
   return {
     schema: "myqr24-tag-content-template-v1",
-    schemaVersion: 4,
+    schemaVersion: 5,
     template: {
       templateId: "tct_projection_test",
       templateVersion: 1,

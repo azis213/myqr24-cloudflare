@@ -131,7 +131,7 @@ describe("Beispiel-Templates", () => {
 
   it.each(CASES)("$name bleibt innerhalb der Grenzen", ({ doc }) => {
     expect(doc.schema).toBe("myqr24-tag-content-template-v1");
-    expect(doc.schemaVersion).toBe(4);
+    expect(doc.schemaVersion).toBe(5);
     expect(doc.elements.length).toBeLessThanOrEqual(MAX_ELEMENTS);
     expect(canonicalByteLength(doc)).toBeLessThanOrEqual(MAX_DOCUMENT_BYTES);
   });

@@ -232,6 +232,70 @@ Solange der Worker noch v2 schreibt, zeigt das Panel beide Größen („Ausgabe 
 
 ---
 
+### 4.4 Live-TAG: veröffentlichten Content in der Benutzeransicht
+
+Der Tab **Live-TAG** im Publish-Dialog zeigt das **veröffentlichte** TAG – nicht das bearbeitete Template. Damit lässt sich nach einem Publish prüfen, was Scanner, Gast und Owner tatsächlich sehen.
+
+| Schritt | Route | Zugang |
+| --- | --- | --- |
+| Inhalte + Items | `POST /__tag-content/view` → `GET /api/v1/tags/{tagId}/content?elements=true&items=true&viewAs=…` | `Authorization: Bearer TAG_CONTENT_API_KEY_S01` (Server-zu-Server, darf jede Sicht) |
+| Medien | `GET /__tag-content/media?environment&tagId&contentId` → `GET /api/v1/tags/{tagId}/items/{contentId}/media` | öffentliche TAG-Session (`myqr24_tag_access`), die der Dev-Server selbst signiert |
+| Rendern | `toViewDocument()` + `itemsFromElements()` (`src/render/projection/fromStored.ts`) → `TagContentView` | wie Modus „Ausgabe" |
+
+**Session ohne QR-Code:** Die Medien-Route ist sessiongeschützt. Der Dev-Server liest `access_version`/`content_revision` aus `/api/test-admin/tags/{tagId}` (ohne Numeric-Cross-Check), signiert den PWA-Bootstrap (`myqr24/pwa-bootstrap/v1`, HMAC-SHA256, base64url) mit `APP_BOOTSTRAP_SECRET_S01` und merkt sich das Cookie 5 Minuten – **ausschließlich im Server-Prozess**. Der Browser sieht nur `/__tag-content/media?…`.
+
+**Anzeige:** Metazeile (Schema der Quelle, Revision, Bytes, Blöcke, Items, Dauer, ETag), Rollenwahl (Scanner/Gast/Owner), Breiten 360/768/1024 px, Hinweise bei fehlenden `elements[]`. Ein Ladefehler ersetzt die Ansicht durch eine Meldung; fehlende Bilder bleiben beim Platzhalter des Renderers.
+
+**Grenzen (bewusst):** Medien gibt es nur für `public`-TAGs mit verfügbarem Bootstrap-Secret (lokal aus `.dev.vars`, Staging nur über `MYQR_STAGING_BOOTSTRAP_SECRET_S01`); PIN-/Login-TAGs liefern Inhalte ohne Bilder. Die Lese-Route erwartet `elements[]` – solange der Worker v2 schreibt, ist das gegeben; nach dem Gate muss sie aus `blocks` abgeleitet werden (Phase D).
+
+### 4.5 Item-Aktionen und Ansichten (Galerie, Dokumentenliste, Einzelbild, Einzeldokument)
+
+**Aktionen** stehen in `element.actions` (`upload`/`download`/`delete`). Jede Regel hat `enabled`, `principals` (`scanner` = „Öffentlich", `guest` = „Gast", `owner`), optional `acceptedTypes`, `maxItemsPerPrincipal`, `maxFileSizeMb`, `afterUpload` (`quarantine|ready`) und bei `delete` `guestScope: "ownOnly"`. Der Inspector schreibt sie, der Renderer wertet sie rollenabhängig aus, die tag-api setzt sie beim Upload durch.
+
+**Ansichten** stehen in `payload` (nur Galerie und Dokumentenliste):
+
+```json
+"toolbar": { "filters": ["all","mine"], "orders": ["latest","person"],
+             "defaultFilter": "all", "defaultOrder": "latest" },
+"layout": "grid",        // grid | timeline   (documents: list | icons | timeline)
+"groupBy": "hour",       // hour | day | none
+"columns": { "mobile": 2, "tablet": 3, "desktop": 4 },
+"showCounts": true
+```
+
+| Ansicht | Wirkung |
+| --- | --- |
+| `filters` | Chips links; „Meine" erscheint nur, wenn mindestens ein Item als eigenes markiert ist |
+| `orders` | Umschalter rechts; „Nach Person" gruppiert nach Beitragenden |
+| `layout: timeline` | Gruppen nach `groupBy` (Stunde → „13. Juni · 18:00", Tag → „13. Juni") mit Zähler |
+| `columns` | Spalten des Grids je Breakpoint (1–6) |
+
+Fehlende Felder fallen auf Defaults zurück (alte Dokumente rendern unverändert). Die Vorschau nutzt **dieselbe Logik** (`src/render/view/items.ts`) wie die Ausgabe – nur die Optik ist Tool-eigen.
+
+**Defaults aus dem Katalog** (für neue Elemente und über die Migration `4 → 5` für bestehende):
+
+| Element | `upload` | `delete` | Wirkung |
+| --- | --- | --- | --- |
+| Galerie | `["guest","owner"]`, `afterUpload: "quarantine"` | `["owner"]` | Gäste tragen bei (nach Freigabe), Löschen bleibt beim Owner |
+| Dokumentenliste | `["owner"]` | `["owner"]` | Hochladen und Löschen beim Owner |
+| Einzelbild | `["owner"]`, `afterUpload: "ready"` | `["owner"]` | ersetzt das angezeigte Bild |
+| Einzeldokument | `["owner"]`, `afterUpload: "ready"` | `["owner"]` | ersetzt das angezeigte Dokument |
+
+Diese Defaults sind **Autoren-Daten**, keine Serverrechte: sie bestimmen, welcher Knopf erscheint; Grenzen (`maxItemsPerPrincipal`, `maxFileSizeMb`) und Freigabe setzt die tag-api durch.
+
+**Editor-Vorschau:** Die Knöpfe erscheinen unabhängig von der simulierten Rolle, sobald die Regel aktiv ist – der Tooltip nennt die Rollen („Gast + Owner") und die Grenze. Ein Klick öffnet die Dateiauswahl; die gewählte Datei wird **nur in dieser Vorschau** als Item angehängt (Badge „simuliert", bei `afterUpload: "quarantine"` zusätzlich „wartet auf Freigabe"), „Löschen" entfernt den Eintrag. Gespeichert wird nichts, Objekt-URLs werden beim Entfernen freigegeben. Rollenabhängig bleibt allein die **Live-Ansicht** (§4.6).
+
+### 4.6 Upload und Löschen in der Live-Ansicht
+
+Der Tab **Live-TAG** lädt Dateien echt hoch:
+
+| Schritt | Route | Zugang |
+| --- | --- | --- |
+| Upload | `POST /__tag-content/upload?environment&tagId&elementId` → `POST /api/v1/tags/{id}/elements/{elementId}/items` | Rohkörper (`content-type` + `x-file-name`), `Authorization: Bearer TAG_CONTENT_API_KEY_S01`, max. 26 MiB |
+| Löschen | `DELETE /__tag-content/item?environment&tagId&contentId` → `DELETE /api/v1/tags/{id}/items/{contentId}` | derselbe Server-Schlüssel |
+
+Der Renderer meldet nur den Wunsch (`onAction`); das Panel prüft Dateityp/Größe, lädt hoch und lädt die Ansicht neu. Der Tab startet mit der Rolle **Owner**, damit alle vorhandenen Knöpfe zu sehen sind; Umschalten auf Gast/Scanner zeigt die rollenabhängige Sicht. **Grenzen:** Löschen geht heute nur mit Owner-Rechten (die Route ist API-Key-only, es gibt keine Eigentumsbindung). „Meine" und „Nach Person" arbeiten in der Vorschau mit Beispieldaten; live fehlen Beitragenden-Angaben, deshalb zeigt die Ansicht dort keine Personengruppen.
+
 ## 5. Vorlagen und Default-Bibliothek (Golden Files)
 
 Beim Start lädt das Tool Dateien aus `public/`:
@@ -310,6 +374,7 @@ Migrationsstufen liegen in `src/domain/migrate.ts`:
 | `1 → 2` | `content.heading` (eine Überschrift am Feldanfang) wird zum ersten Absatz mit `heading: 3`; Feld wird entfernt. Danach sind Überschriften Absatz-Attribute und damit beliebig positionierbar (H1–H5).                                             |
 | `2 → 3` | Tabellenzellen werden von `cell.text` auf `cell.runs` umgestellt (`{ text }` → `runs: [{ text }]`, leerer Text → `runs: []`). Damit sind Textfarbe/Text-Hintergrund/Marks/Links in Zellen möglich; `cell.background` bleibt unverändert. |
 | `3 → 4` | Jedes Element erhält `items` mit dem Katalog-Standard (`dynamic` für Galerie/Dokumentenliste/Wartungshistorie/Fund-Formular/Einzelbild/Einzel-Dokument, sonst `none`). Rein additiv, keine Inhalte werden verändert.                            |
+| `4 → 5` | Elemente mit Items (`items.mode !== "none"`) erhalten fehlende `actions` aus dem Katalog – Galerie `upload [guest, owner]` / `delete [owner]`, Dokumentenliste, Einzelbild und Einzeldokument `upload`/`delete [owner]`. Vorhandene Regeln bleiben unangetastet, Elemente ohne Items bekommen keine Aktionen. |
 
 ---
 
@@ -460,8 +525,10 @@ Markdown ist **Eingabe- und Ausgabeformat**, nie Speicherformat (`D-40`). Das Mo
 | Bibliotheksleiste | Name, `libraryVersion`, Anzahl Bausteine, Load/Save/Save as/Default                                                                                                                                                                                                                                                             |
 | Links             | Elementliste (sortieren, löschen, hinzufügen), JSON-Ansicht mit Größe und Hash, **Projektion** (Publish-Bytes, Faktor zur Quelle, Element-/Item-Zähler, Limit-Ampel, Revision); **Breite per Ziehgriff verstellbar** (220–680 px, in `localStorage` gemerkt) |
 | Mitte             | Live-Vorschau in der gewählten Breite (Handy/Tablet/Web oder `Fit`) und im gewählten Spaltenmodus (`Compact`/`Untereinander`), Kopfzeile mit Breite · Gerät · Modus · Spalten, klickbare Elemente, **RTF-Textfelder mit Leiste** (Zeichen, Absatz, Listen, Schrift, Farben, Link); darunter die Layout-Hinweise |
-| Rechts            | Inspektor: Template-Rahmen, Farben, Layout, Element-Eigenschaften, Verhalten, Slots; **Breite per Ziehgriff verstellbar** (280–760 px, in `localStorage` gemerkt); Textkontrolle als **bearbeitbares JSON** (scrollbar, prüft beim Verlassen/„Übernehmen")                                                      |
+| Rechts            | Inspektor: Template-Rahmen, Farben, Layout, Element-Eigenschaften, Verhalten, Slots, **Aktionen** (Upload/Download/Löschen je Rolle, Freigabe, Grenzen), **Galerie-/Listen-Optionen** (Filter, Sortierung, Darstellung, Gruppierung, Spalten, Zähler); **Breite per Ziehgriff verstellbar** (280–760 px, in `localStorage` gemerkt); Textkontrolle als **bearbeitbares JSON** (scrollbar, prüft beim Verlassen/„Übernehmen")                                                      |
 | Unten             | Validierungsliste mit Sprung zum betroffenen Element                                                                                                                                                                                                                                                                              |
+
+**Publish-Dialog** (nur im Dev-Build, `Strg+Shift+P`/Kopfzeile): drei Tabs – **Publish Tag** (Ziel, Template, Bestätigung), **Manage Tag** (Original-Quelle laden, Test-TAG-Verwaltung) und **Live-TAG** (veröffentlichten Content in der Benutzeransicht; Rolle, Breite, Metazeile). Der Live-Tab verbreitert den Dialog auf 1120 px; ←/→/Pos1/Ende wechseln zwischen den Tabs.
 
 Tastenkürzel: `Strg+O` Load, `Strg+S` Save, `Strg+Shift+S` Save as, `Strg+Z`/`Strg+Shift+Z` Undo/Redo (im Textfeld bleibt das native Text-Undo aktiv), `Shift+Enter` weicher Umbruch, `Strg+B/I/U`, `Strg+K` Link.
 
@@ -475,7 +542,7 @@ Tastenkürzel: `Strg+O` Load, `Strg+S` Save, `Strg+Shift+S` Save as, `Strg+Z`/`S
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `validate.test.ts`       | Golden Files fehlerfrei; doppelte IDs/Orders, Slot-Range, HTML, `javascript:`, Farben, Typ-Kompatibilität, unbekanntes Schema, Binding-Quellen, Ownership-Warnung                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `serialize.test.ts`      | kanonische Sortierung, Idempotenz, stabiler Hash, Dateinamen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `migrate.test.ts`        | gleiche/neuere/fehlende Version, kumulative Stufe, fehlende `schemaVersion`, Zell-Migration `text` → `runs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `migrate.test.ts`        | gleiche/neuere/fehlende Version, kumulative Stufe, fehlende `schemaVersion`, Zell-Migration `text` → `runs`, Aktionen `4 → 5` (nur fehlende Regeln ergänzt, eigene bleiben)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `library.test.ts`        | Default-Bibliothek gültig, doppelte IDs, unbekannter Typ, Merge-Regeln, `libraryVersion`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `layout.test.ts`         | Spalten bei 360/768/1280, Span als Rasteranteil (8/4 → 2/1 bei drei, 4/2 bei sechs Spalten), Spaltenmodus (`view: stacked` → eine Spalte, alle Spans 1, Reihenfolge unverändert), fehlende Platzierung, Sortierung, ausgeblendete Elemente                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `layoutChecks.test.ts`   | Layout-Hinweise: zu schmale Spalten, zu kleine Basisschrift, breite Tabellen auf dem Handy (mit Elementbezug), Obergrenze von vier Hinweisen, keine Fehlalarme auf breiten Ansichten                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -500,10 +567,19 @@ Tastenkürzel: `Strg+O` Load, `Strg+S` Save, `Strg+Shift+S` Save as, `Strg+Z`/`S
 | `projection-parity.test.ts` | **Byte-Parität gegen den Worker**: alle Template-Dateien aus Designer, Testdaten und Postman (Designer-Dokument vs. validiertes Worker-Dokument), gemischte Elemente mit `hidden`/Items/Actions, identische Publish-Hülle, gleiche Schema-Konstanten |
 | `ProjectionPanel.test.tsx` | Anzeige mit/ohne TAG-Bezug (Kennzahlen, Bytes, Statuszeile), Revisionseingabe inklusive `localStorage` |
 | `v3.test.ts` | Ziel-Dokument: Defaults weggelassen, verbotene Felder fehlen, `theme.layout` entfernt, `label`/`url` in `payload`, verlustfreie Abbildung aller 12 Templates, v3 kleiner als v2 und als Quelle |
-| `view/view.test.tsx` | Renderer: Reihenfolge, Spans als Rasteranteil, Rollenfilter, Galerie-/Dokument-Items inkl. Leerzustand und `mediaResolver`, nur `https`-Links, Theme-Variablen ohne ungültige Werte |
+| `view/view.test.tsx` | Renderer: Reihenfolge, Spans als Rasteranteil, Rollenfilter, Galerie-/Dokument-Items inkl. Leerzustand und `mediaResolver`, **Einzelbild/Einzeldokument mit Upload + Löschen (Leerzustand: „ersetzen" vs. „hochladen")**, nur `https`-Links, Theme-Variablen ohne ungültige Werte |
+| `preview/ItemPreview.test.tsx` | Editor-Vorschau: Knöpfe unabhängig von der Rolle (Tooltip nennt „Gast + Owner"), keine Knöpfe ohne Regeln, Upload-Knopf bei leerer Liste, Datei wird sitzungslokal als Item angehängt (`quarantine` → „wartet auf Freigabe") und per „Löschen" wieder entfernt, falscher Dateityp abgewiesen, Dokumentliste mit PDF, `PreviewActionBar` für Einzelbild/-dokument |
 | `view/parity.test.ts` | Kopierte RichText-Helfer (`runPresentation`, `paragraphPresentation`, `groupBlocks`, `normalizeHref`, `clampHeadingLevel`, `isTableBlock`) liefern identische Ergebnisse wie `domain/richtext` |
+| `fromStored.test.ts` | Gespeichertes v2 → Render-Dokument (Blöcke normalisiert, `theme.layout` entfernt, `tag` aus `tagId`+`view.tag`), v3-Durchreichung per Whitelist, unbekanntes Schema wirft, `itemsFromElements` (Medien-URL-Umschreibung, `displayMode: single` → neuestes, Wartungseinträge mit Datum) |
+| `view/items.test.ts` | Item-Logik: Defaults und Grenzen der Optionen, Rollenprüfung der Aktionen (inkl. `ownOnly`), Filter/Sortierung, Gruppierung nach Stunde/Tag/Person (zeitzonenunabhängig), Zähler, Datei-Allowlist, Spalten |
+| `ui/LiveViewPanel.test.tsx` | Zusätzlich: Upload über den Proxy (Rohkörper + `x-file-name`, danach Neuladen), Abweisung falscher Dateitypen vor dem Upload, Start mit Testrolle **Owner** |
+| `liveView.test.ts` | Live-Client: Request-Body (`viewAs`), Meta-Kennzahlen, Medien-URLs über `/__tag-content/media`, 404/503/unknown-schema als verständliche Fehler |
+| `LiveViewPanel.test.tsx` | Tab-Verhalten: lädt beim Aktivieren (nicht vorher), zeigt Metazeile und echtes Bild, Fehlermeldung bei 404, Nachladen bei Rollenwechsel, Hinweis ohne TAG-ID |
+| `dev-proxy.test.ts` | Zusätzlich: `/view` nur POST + `viewAs`-Validierung, `/media` nur GET + ID-Prüfung, 404-Passthrough mit `elements=true&items=true&viewAs=scanner` und **ohne** Secret im Body, Medien ohne öffentliche Session → 404 mit Begründung |
 
-Nachweisstand: **331 Tests grün** (29 Dateien), `tsc --noEmit` fehlerfrei, `vite build` erfolgreich (897 kB JS / 27 kB CSS; gzip 296 kB / 6,2 kB).
+**Live geprüft** (lokale Testumgebung, Port 8787/8788, Designer-Dev-Server): `POST /__tag-content/view` → 200 mit `schema=myqr24-tag-content-v2`, `revision=8`, 1 Block, 1 Element, ETag; `GET /__tag-content/media` → 200 mit `image/svg+xml` und dem echten Testbild (Session-Bootstrap per HMAC akzeptiert); `GET /__tag-content/upload` → 405, `POST` ohne `x-file-name` → 400, `DELETE /__tag-content/item` mit ungültiger Content-ID → 400.
+
+Nachweisstand: **389 Tests grün** (33 Dateien), `tsc --noEmit` fehlerfrei, `vite build` erfolgreich.
 
 ---
 
@@ -527,6 +603,9 @@ Nachweisstand: **331 Tests grün** (29 Dateien), `tsc --noEmit` fehlerfrei, `vit
 - **Beispieldaten sind Anzeige, keine Verwaltung:** In der Vorschau werden Upload, Löschen und Freigeben **nicht** simuliert; Galeriebeiträge und Wartungseinträge kommen fertig aus `sample.json`. Die Bedienung dieser Aktionen bleibt der TAG-App-Simulation vorbehalten.
 - **Ein Renderer, zwei Modi:** Die Vorschau rendert im Modus „Template" weiterhin elementbasiert (nötig für Inspector und Formatierung). Die Content-Projektion (`myqr24-tag-content-v2`, künftig `v3`) entsteht im paketförmigen Modul `src/render/projection` und ist byte-gleich zum Worker (`D-62`/`D-63`, `projection-parity.test.ts`). Im Modus „Ausgabe" rendert `src/render/view` ausschließlich das v3-Dokument – dieser Renderer ist der Kandidat, den die TAG-App später übernimmt.
 - **v3 ist noch nicht produktiv:** Der Worker schreibt weiter `v2`, damit die PWA die publizierten TAGs lesen kann. Der Umschaltpunkt (Gate) ist dokumentiert; danach entfallen die v2-Zeile im Panel und der Ableitungs-Fallback in der PWA.
+- **Live-TAG braucht die laufende Testumgebung:** Der Tab liest über den Dev-Proxy (Port 8787/8788) und nur im Dev-Build. Bilder gibt es für `public`-TAGs (Bootstrap-Secret vorhanden); PIN-/Login-TAGs zeigen Inhalte ohne Medien. Kein Owner-Login, keine PIN-Eingabe (Backlog), kein Revisions-Export (Backlog).
+- **Live-TAG ist an `elements[]` gebunden:** Die Read-Route verlangt sie heute; nach dem Gate (v3) muss sie aus `blocks` abgeleitet werden. Bis dahin zeigt der Tab bei v3 einen Hinweis statt Items.
+- **Item-Ansichten und Aktionen:** „Meine" und „Nach Person" arbeiten in der Vorschau mit Beispieldaten (`ownerName`/`isOwn`); live fehlt der Beitragenden-Bezug, deshalb erscheinen dort keine Personengruppen und kein „Meine"-Chip. Löschen ist heute nur mit Owner-Rechten möglich (die Item-Route ist API-Key-only); Gast-Löschung braucht das Contributor-Backend (`ACTIONS_OWNERSHIP_UNPROVEN`). Thumbnails erzeugt der Browser nicht – hochgeladen wird das Original (max. 25 MiB, jpg/png/gif/webp/pdf/txt).
 - **`maintenance` als TAG-Typ** ist jetzt mit Beispiel (`maintenance-heat-pump`) belegt, aber weiterhin ohne ausgelieferte Wartungserfassung.
 - Keine PDF-Seitendarstellung, kein Upload, keine Wartungserfassung (Refinement `OP-01`, `OP-02`, `OP-04`);
 - keine Template-Verwaltung (`OP-13`);

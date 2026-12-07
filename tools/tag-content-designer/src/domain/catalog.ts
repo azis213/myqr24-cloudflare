@@ -106,6 +106,38 @@ const singleDocumentActions: ElementActions = {
   delete: { enabled: true, principals: ["owner"] },
 };
 
+/**
+ * Galerie: Gäste dürfen beitragen (nach Freigabe), löschen darf nur der Owner.
+ * Ein Gast-Löschrecht ist heute nicht durchsetzbar – die tag-api hat keine
+ * Eigentumsbindung (`ACTIONS_OWNERSHIP_UNPROVEN`).
+ */
+const galleryActions: ElementActions = {
+  upload: {
+    enabled: true,
+    principals: ["guest", "owner"],
+    acceptedTypes: ["image"],
+    maxItemsPerPrincipal: 12,
+    maxFileSizeMb: 10,
+    afterUpload: "quarantine",
+  },
+  download: { enabled: true, principals: ["scanner", "guest", "owner"] },
+  delete: { enabled: true, principals: ["owner"] },
+};
+
+/** Dokumentenliste: Upload und Löschen bleiben beim Owner. */
+const documentListActions: ElementActions = {
+  upload: {
+    enabled: true,
+    principals: ["owner"],
+    acceptedTypes: ["document"],
+    maxItemsPerPrincipal: 16,
+    maxFileSizeMb: 25,
+    afterUpload: "ready",
+  },
+  download: { enabled: true, principals: ["scanner", "guest", "owner"] },
+  delete: { enabled: true, principals: ["owner"] },
+};
+
 export const ELEMENT_CATALOG: Record<ElementType, CatalogEntry> = {
   text: {
     type: "text",
@@ -146,8 +178,14 @@ export const ELEMENT_CATALOG: Record<ElementType, CatalogEntry> = {
       viewer: { sizeMode: "medium", swipe: true, loop: false, showCaptions: true },
       lightbox: true,
       maxImages: 48,
+      toolbar: { filters: ["all", "mine"], orders: ["latest", "person"], defaultFilter: "all", defaultOrder: "latest" },
+      layout: "grid",
+      groupBy: "hour",
+      columns: { mobile: 2, tablet: 3, desktop: 4 },
+      showCounts: true,
     },
     items: dynamicItems("images"),
+    actions: galleryActions,
     slots: [imageSlot()],
   },
   documents: {
@@ -155,8 +193,19 @@ export const ELEMENT_CATALOG: Record<ElementType, CatalogEntry> = {
     label: "Dokumentenliste",
     requiredV1: true,
     tagTypes: ["vault", "event", "exhibit", "maintenance"],
-    payload: { view: "list", showMeta: true, sort: "date-desc", maxItems: 32 },
+    payload: {
+      view: "list",
+      showMeta: true,
+      sort: "date-desc",
+      maxItems: 32,
+      toolbar: { filters: ["all"], orders: ["latest", "person"], defaultFilter: "all", defaultOrder: "latest" },
+      layout: "list",
+      groupBy: "day",
+      columns: { mobile: 1, tablet: 2, desktop: 2 },
+      showCounts: true,
+    },
     items: dynamicItems("documents"),
+    actions: documentListActions,
     slots: [documentSlot()],
   },
   hero: {
@@ -271,6 +320,19 @@ export function displayModeFor(type: ElementType): DisplayMode {
 export function defaultItemsFor(type: ElementType): ElementItems {
   const entry = ELEMENT_CATALOG[type];
   return entry ? structuredClone(entry.items) : { mode: "none" };
+}
+
+/**
+ * Katalog-Definition der Aktionen eines Elementtyps (Kopie).
+ *
+ * Wird von der Migration 4→5 genutzt, damit Galerie, Dokumentenliste, Einzelbild
+ * und Einzeldokument **immer** einen Upload-/Löschknopf anbieten: Gäste laden in
+ * Galerien hoch, löschen darf der Owner. Es sind Autoren-Defaults, kein
+ * Serverrecht – die Durchsetzung bleibt bei der tag-api.
+ */
+export function defaultActionsFor(type: ElementType): ElementActions | undefined {
+  const entry = ELEMENT_CATALOG[type];
+  return entry?.actions ? structuredClone(entry.actions) : undefined;
 }
 
 export function newElementId(type: ElementType): string {

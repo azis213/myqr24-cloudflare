@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { ELEMENT_CATALOG } from "../domain/catalog";
 import { resolveContent } from "../domain/bindings";
 import type { ElementStyle, Principal, RichTextContent, TemplateElement, TemplateSlot, Visibility } from "../domain/types";
 import type { PaletteContext } from "../rich/palette";
 import { RichTextField } from "../rich/RichTextField";
+import type { ViewItem } from "../render/view/types";
+import { ItemPreview, PreviewActionBar } from "./ItemPreview";
 import { RichText } from "./RichText";
 import {
   documentKindLabel,
@@ -13,6 +16,7 @@ import {
   resolveSlotDocuments,
   resolveSlotMedia,
   visibleFor,
+  type SampleDocument,
   type SampleMedia,
   type TagSample,
 } from "./sample";
@@ -20,6 +24,40 @@ import {
 const INLINE_TEXT_TYPES = ["text", "callout", "hero", "finder-notice", "finder-form", "contact-channel"];
 
 const PRINCIPAL_LABELS: Record<Principal, string> = { scanner: "Scanner", guest: "Gast", owner: "Owner" };
+
+/** Bild-Beispiel → Renderer-Item (gleiche Form wie in der Ausgabe). */
+function imageItems(items: Array<{ media: SampleMedia; contribution?: { ownerName?: string; isOwn?: boolean; state?: "ready" | "pending" } }>): ViewItem[] {
+  return items.map((entry) => ({
+    id: entry.media.contentId,
+    kind: "image",
+    url: entry.media.variants.thumb,
+    alt: entry.media.alt,
+    ...(entry.media.caption ? { caption: entry.media.caption } : {}),
+    ...(entry.media.createdAt ? { createdAt: entry.media.createdAt } : {}),
+    ...(entry.contribution
+      ? {
+          contributor: {
+            ...(entry.contribution.ownerName ? { label: entry.contribution.ownerName } : {}),
+            ...(entry.contribution.isOwn ? { isOwn: true } : {}),
+            ...(entry.contribution.state ? { state: entry.contribution.state } : {}),
+          },
+        }
+      : {}),
+  }));
+}
+
+/** Dokument-Beispiel → Renderer-Item. */
+function documentItems(documents: SampleDocument[]): ViewItem[] {
+  return documents.map((entry) => ({
+    id: entry.contentId,
+    kind: "document",
+    ...(entry.variant ? { url: entry.variant } : {}),
+    title: entry.title,
+    description: documentKindLabel(entry),
+    ...(entry.availableLabel ? { availableLabel: entry.availableLabel } : {}),
+    ...(entry.createdAt ? { createdAt: entry.createdAt } : {}),
+  }));
+}
 
 const VISIBILITY_LABELS: Record<Visibility, string> = {
   public: "öffentlich",
@@ -103,6 +141,40 @@ export function ElementView({
 }) {
   const content = resolveContent(element, { tagName });
   const canEditInline = editing !== undefined && INLINE_TEXT_TYPES.includes(element.elementType);
+  /**
+   * Upload-Simulation der Vorschau: gewählte Datei ersetzt die Anzeige, „Löschen"
+   * blendet sie aus. Gilt nur für Einzelbild/Einzeldokument und nur bis zum
+   * nächsten Wechsel – gespeichert wird nichts.
+   */
+  const [previewImage, setPreviewImage] = useState<SampleMedia | null>(null);
+  const [previewDocument, setPreviewDocument] = useState<SampleDocument | null>(null);
+  const [mediaRemoved, setMediaRemoved] = useState(false);
+  const [documentRemoved, setDocumentRemoved] = useState(false);
+
+  const simulateImage = (files: File[]) => {
+    const file = files[0];
+    if (!file) return;
+    if (previewImage) URL.revokeObjectURL(previewImage.variants.thumb);
+    const url = URL.createObjectURL(file);
+    setPreviewImage({ contentId: `sim-${url}`, alt: file.name, variants: { thumb: url, large: url } });
+    setMediaRemoved(false);
+  };
+
+  const simulateDocument = (files: File[]) => {
+    const file = files[0];
+    if (!file) return;
+    if (previewDocument?.variant) URL.revokeObjectURL(previewDocument.variant);
+    const url = URL.createObjectURL(file);
+    setPreviewDocument({
+      contentId: `sim-${url}`,
+      title: file.name,
+      kind: "other",
+      description: "Simuliert (Vorschau)",
+      variant: url,
+      availableLabel: "Öffnen",
+    });
+    setDocumentRemoved(false);
+  };
   /** Ohne Beispieldaten bleibt die Vorschau neutral (reine Struktur). */
   const isVisible = !sample || visibleFor(element.visibility, principal);
 
@@ -142,7 +214,21 @@ export function ElementView({
     case "image": {
       const fit = payloadString(element, "fit", "contain");
       const zoom = payloadString(element, "zoom", "tap");
-      const media = resolveSlotMedia(element, "image", sample)[0];
+      const sampleMedia = resolveSlotMedia(element, "image", sample)[0];
+      const media = previewImage ?? (mediaRemoved ? undefined : sampleMedia);
+      const actions = (
+        <PreviewActionBar
+          element={element}
+          kind="image"
+          hasItem={media !== undefined}
+          onFiles={simulateImage}
+          onDelete={() => {
+            if (previewImage) URL.revokeObjectURL(previewImage.variants.thumb);
+            setPreviewImage(null);
+            setMediaRemoved(true);
+          }}
+        />
+      );
       if (media) {
         return (
           <div>
@@ -150,7 +236,9 @@ export function ElementView({
             <SampleFigure media={media} />
             <p className="tcp-media-line">
               {fit} · Zoom: {zoom}
+              {previewImage ? " · simuliert" : ""}
             </p>
+            {actions}
           </div>
         );
       }
@@ -162,21 +250,39 @@ export function ElementView({
               Einzelbild · {fit} · Zoom: {zoom}
             </span>
           </div>
+          {actions}
           <Placeholder slots={element.slots?.filter((entry) => entry.slotId === "image")} label="Bild" />
         </div>
       );
     }
     case "document": {
       const display = payloadString(element, "display", "link");
-      const documents = resolveSlotDocuments(element, "document", sample);
-      if (documents[0]) {
+      const sampleDocument = resolveSlotDocuments(element, "document", sample)[0];
+      const document = previewDocument ?? (documentRemoved ? undefined : sampleDocument);
+      const actions = (
+        <PreviewActionBar
+          element={element}
+          kind="document"
+          hasItem={document !== undefined}
+          onFiles={simulateDocument}
+          onDelete={() => {
+            if (previewDocument?.variant) URL.revokeObjectURL(previewDocument.variant);
+            setPreviewDocument(null);
+            setDocumentRemoved(true);
+          }}
+        />
+      );
+      if (document) {
         return (
-          <div className={`doc-card doc-${display}`}>
-            <span className="doc-icon">📄</span>
-            <div>
-              <strong>{documents[0].title}</strong>
-              <div className="muted">{documentKindLabel(documents[0])}</div>
+          <div>
+            <div className={`doc-card doc-${display}`}>
+              <span className="doc-icon">📄</span>
+              <div>
+                <strong>{document.title}</strong>
+                <div className="muted">{documentKindLabel(document)}</div>
+              </div>
             </div>
+            {actions}
           </div>
         );
       }
@@ -189,6 +295,7 @@ export function ElementView({
               <div className="muted">Darstellung: {display}</div>
             </div>
           </div>
+          {actions}
           <Placeholder slots={element.slots?.filter((entry) => entry.slotId === "document")} label="PDF" />
         </div>
       );
@@ -198,10 +305,7 @@ export function ElementView({
       const axis =
         picker && typeof picker === "object" && "axis" in picker ? String((picker as { axis: unknown }).axis) : "horizontal";
       const images = element.slots?.find((entry) => entry.slotId === "images");
-      const items = galleryItems(element, sample, principal);
-      const pending = items.filter((item) => item.contribution?.state === "pending").length;
-      const upload = element.actions?.upload;
-      const canUpload = !!upload?.enabled && (upload.principals ?? []).includes(principal);
+      const items = imageItems(galleryItems(element, sample, principal));
       if (!isVisible) {
         return (
           <div>
@@ -216,30 +320,13 @@ export function ElementView({
             <RichText content={content} />
             <div className="tcp-gallery-head">
               <span className="gallery-name">{payloadString(element, "name", "Galerie")}</span>
-              <span className="tcp-gallery-count">
-                {items.length} {items.length === 1 ? "Bild" : "Bilder"}
-                {pending > 0 ? ` · ${pending} wartet auf Freigabe` : ""}
-              </span>
             </div>
-            <div className="tcp-gallery-grid">
-              {items.map((item) => (
-                <figure
-                  key={item.media.contentId}
-                  className={`tcp-gallery-item${item.contribution?.state === "pending" ? " is-pending" : ""}`}
-                >
-                  <img src={item.media.variants.thumb} alt={item.media.alt} loading="lazy" />
-                  <figcaption>
-                    {item.media.caption ?? item.media.alt}
-                    {item.contribution?.ownerName ? <span className="tcp-credit">{item.contribution.ownerName}</span> : null}
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-            {canUpload ? (
-              <p className="tcp-note">
-                Beitrag möglich: {upload?.maxItemsPerPrincipal ?? 1} Bilder je Person, nach Freigabe sichtbar.
-              </p>
-            ) : null}
+            <ItemPreview
+              element={element}
+              items={items}
+              kind="image"
+              emptyLabel="Noch keine Bilder"
+            />
           </div>
         );
       }
@@ -248,6 +335,12 @@ export function ElementView({
         <div>
           <RichText content={content} />
           <div className="gallery-name">{payloadString(element, "name", "Galerie")}</div>
+          <ItemPreview
+            element={element}
+            items={[]}
+            kind="image"
+            emptyLabel="Noch keine Bilder – sobald jemand hochlädt, erscheinen sie hier."
+          />
           <div className={`picker picker-${axis}`}>
             {Array.from({ length: Math.max(thumbs, 3) }).map((_, index) => (
               <span className="thumb" key={index}>
@@ -260,7 +353,6 @@ export function ElementView({
       );
     }
     case "documents": {
-      const view = payloadString(element, "view", "list");
       if (!isVisible) {
         return (
           <div>
@@ -269,36 +361,29 @@ export function ElementView({
           </div>
         );
       }
-      const documents = resolveSlotDocuments(element, "documents", sample);
+      const documents = documentItems(resolveSlotDocuments(element, "documents", sample));
       if (documents.length > 0) {
         return (
           <div>
             <RichText content={content} />
-            <ul className={`doc-list doc-list-${view}`}>
-              {documents.map((document) => (
-                <li className="doc-row" key={document.contentId}>
-                  <span className="doc-icon">📄</span>
-                  <span>{document.title}</span>
-                  <span className="muted">{documentKindLabel(document)}</span>
-                  <span className="doc-available">{document.availableLabel ?? "Öffnen"}</span>
-                </li>
-              ))}
-            </ul>
+            <ItemPreview
+              element={element}
+              items={documents}
+              kind="document"
+              emptyLabel="Noch keine Dokumente"
+            />
           </div>
         );
       }
       return (
         <div>
           <RichText content={content} />
-          <div className={`doc-list doc-list-${view}`}>
-            {Array.from({ length: 3 }).map((_, index) => (
-              <div className="doc-row" key={index}>
-                <span className="doc-icon">📄</span>
-                <span>Dokument {index + 1}</span>
-                <span className="muted">{view === "icons" ? "Symbol" : "Liste"}</span>
-              </div>
-            ))}
-          </div>
+          <ItemPreview
+            element={element}
+            items={[]}
+            kind="document"
+            emptyLabel="Noch keine Dokumente – sie erscheinen nach dem Upload."
+          />
           <Placeholder slots={element.slots?.filter((entry) => entry.slotId === "documents")} label="Dokumente" />
         </div>
       );

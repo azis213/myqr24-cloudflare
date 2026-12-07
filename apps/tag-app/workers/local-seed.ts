@@ -20,6 +20,29 @@ const tagDocument = JSON.stringify({
           title: "Lokale Testdaten",
           paragraphs: ["Diese Ansicht kommt aus der lokalen D1-/R2-Projektion der TAG Application API."],
         },
+        // Wie beim Publish (`buildBlock`): Aktionen stehen im Block, sonst zeigt
+        // die Live-Ansicht keine Upload-/Löschknöpfe.
+        {
+          type: "gallery",
+          elementId: "cel_gallery",
+          visibility: "public",
+          items: { mode: "dynamic", slotIds: ["images"] },
+          title: "Lokale Galerie",
+          images: [],
+          options: { name: "Lokale Galerie", layout: "grid" },
+          slots: [{ slotId: "images", accepts: ["image"], min: 0, max: 48, required: false }],
+          actions: {
+            upload: {
+              enabled: true,
+              principals: ["guest", "owner"],
+              acceptedTypes: ["image"],
+              maxItemsPerPrincipal: 12,
+              maxFileSizeMb: 10,
+              afterUpload: "quarantine",
+            },
+            delete: { enabled: true, principals: ["owner"] },
+          },
+        },
       ],
     },
     enabledFeatures: ["vault"],
@@ -33,6 +56,17 @@ const tagDocument = JSON.stringify({
       payload: {
         options: { name: "Lokale Galerie", layout: "grid" },
         slots: [{ slotId: "images", accepts: ["image"], min: 0, max: 48 }],
+      },
+      actions: {
+        upload: {
+          enabled: true,
+          principals: ["guest", "owner"],
+          acceptedTypes: ["image"],
+          maxItemsPerPrincipal: 12,
+          maxFileSizeMb: 10,
+          afterUpload: "quarantine",
+        },
+        delete: { enabled: true, principals: ["owner"] },
       },
     },
   ],

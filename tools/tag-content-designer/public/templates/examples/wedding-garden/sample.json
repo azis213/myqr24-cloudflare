@@ -7,6 +7,7 @@
       "contentId": "m_hero",
       "alt": "Garten mit Lichterkette",
       "caption": "Gartenfeier",
+      "createdAt": "2026-06-13T16:00:00Z",
       "variants": {
         "thumb": "/templates/examples/assets/garden-hero.svg",
         "large": "/templates/examples/assets/garden-hero.svg"
@@ -16,6 +17,7 @@
       "contentId": "m_couple",
       "alt": "Paar im Garten",
       "caption": "Anna & Ben",
+      "createdAt": "2026-06-13T16:05:00Z",
       "variants": {
         "thumb": "/templates/examples/assets/couple.svg",
         "large": "/templates/examples/assets/couple.svg"
@@ -25,6 +27,7 @@
       "contentId": "m_g1",
       "alt": "Tischdekoration mit Blumen",
       "caption": "Tischdeko",
+      "createdAt": "2026-06-13T18:00:00Z",
       "variants": {
         "thumb": "/templates/examples/assets/garden-1.svg",
         "large": "/templates/examples/assets/garden-1.svg"
@@ -34,6 +37,7 @@
       "contentId": "m_g2",
       "alt": "Lichterkette über dem Garten",
       "caption": "Abendlicht",
+      "createdAt": "2026-06-13T18:30:00Z",
       "variants": {
         "thumb": "/templates/examples/assets/garden-2.svg",
         "large": "/templates/examples/assets/garden-2.svg"
@@ -43,6 +47,7 @@
       "contentId": "m_g3",
       "alt": "Blumenstrauß auf dem Tisch",
       "caption": "Blumen",
+      "createdAt": "2026-06-13T19:00:00Z",
       "variants": {
         "thumb": "/templates/examples/assets/garden-3.svg",
         "large": "/templates/examples/assets/garden-3.svg"
@@ -54,6 +59,7 @@
       "contentId": "d_invitation",
       "title": "Einladung zur Hochzeit",
       "kind": "invitation",
+      "createdAt": "2026-05-01T09:00:00Z",
       "variant": "/templates/examples/assets/garden-menu.svg",
       "availableLabel": "Jetzt verfügbar"
     },
@@ -61,6 +67,7 @@
       "contentId": "d_menu",
       "title": "Speisekarte (PDF)",
       "kind": "menu",
+      "createdAt": "2026-06-01T10:00:00Z",
       "variant": "/templates/examples/assets/garden-menu.svg",
       "availableLabel": "Jetzt verfügbar"
     }

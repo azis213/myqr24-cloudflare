@@ -7,6 +7,7 @@
       "contentId": "m_luggage",
       "alt": "Dunkelblauer Handgepäckkoffer",
       "caption": "Koffer am Fundort",
+      "createdAt": "2026-03-02T08:15:00Z",
       "variants": {
         "thumb": "/templates/examples/assets/luggage.svg",
         "large": "/templates/examples/assets/luggage.svg"
@@ -16,6 +17,7 @@
       "contentId": "m_label",
       "alt": "Nahaufnahme des Kofferanhängers",
       "caption": "Anhänger am Griff",
+      "createdAt": "2026-03-02T08:20:00Z",
       "variants": {
         "thumb": "/templates/examples/assets/luggage-tag.svg",
         "large": "/templates/examples/assets/luggage-tag.svg"

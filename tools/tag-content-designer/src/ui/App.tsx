@@ -36,6 +36,7 @@ import { Inspector } from "./Inspector";
 import { JsonPanel, Outline, ValidationPanel } from "./Panels";
 import { ProjectionPanel } from "./ProjectionPanel";
 import { OutputView } from "./OutputView";
+import { LiveViewPanel } from "./LiveViewPanel";
 import { useMeasuredWidth } from "./useMeasuredWidth";
 
 const templateTypes = () => jsonFileTypes("TAG-Content-Template", ".tagcontent.json");
@@ -79,7 +80,7 @@ export function App({
   const [error, setError] = useState<string | null>(null);
   const [newTagType, setNewTagType] = useState<TagType>("vault");
   const [publishOpen, setPublishOpen] = useState(false);
-  const [publishDialogTab, setPublishDialogTab] = useState<"publish" | "manage">("publish");
+  const [publishDialogTab, setPublishDialogTab] = useState<"publish" | "manage" | "live">("publish");
   const [publishEnvironment, setPublishEnvironment] = useState<"local" | "staging">(() => {
     try {
       return window.localStorage.getItem("myqr24.tcd.publish.environment") === "staging" ? "staging" : "local";
@@ -1090,7 +1091,7 @@ export function App({
         <div className="publish-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !publishBusy) setPublishOpen(false);
         }}>
-          <section className="publish-dialog" role="dialog" aria-modal="true" aria-labelledby="publish-title">
+          <section className={`publish-dialog${publishDialogTab === "live" ? " publish-dialog--wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby="publish-title">
             <div className="publish-heading">
               <h2 id="publish-title">TAG-Content veröffentlichen</h2>
               <button type="button" className="mini secondary" aria-label="Dialog schließen" disabled={publishBusy} onClick={() => setPublishOpen(false)}>×</button>
@@ -1098,13 +1099,16 @@ export function App({
             <div className="publish-tabs" role="tablist" aria-label="TAG-Aktionen" onKeyDown={(event) => {
               if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End") {
                 event.preventDefault();
-                const nextTab = event.key === "Home" || event.key === "ArrowLeft" ? "publish" : "manage";
+                const order = ["publish", "manage", "live"] as const;
+                const current = order.indexOf(publishDialogTab);
+                const nextTab = event.key === "Home" ? order[0] : event.key === "End" ? order.at(-1)! : order[(current + (event.key === "ArrowRight" ? 1 : order.length - 1)) % order.length];
                 setPublishDialogTab(nextTab);
-                document.getElementById(nextTab === "publish" ? "publish-tab" : "manage-tab")?.focus();
+                document.getElementById(`${nextTab}-tab`)?.focus();
               }
             }}>
               <button type="button" role="tab" id="publish-tab" aria-controls="publish-panel" aria-selected={publishDialogTab === "publish"} tabIndex={publishDialogTab === "publish" ? 0 : -1} onClick={() => setPublishDialogTab("publish")}>Publish Tag</button>
               <button type="button" role="tab" id="manage-tab" aria-controls="manage-panel" aria-selected={publishDialogTab === "manage"} tabIndex={publishDialogTab === "manage" ? 0 : -1} onClick={() => setPublishDialogTab("manage")}>Manage Tag</button>
+              <button type="button" role="tab" id="live-tab" aria-controls="live-panel" aria-selected={publishDialogTab === "live"} tabIndex={publishDialogTab === "live" ? 0 : -1} onClick={() => setPublishDialogTab("live")}>Live-TAG</button>
             </div>
             <label>
               Umgebung
@@ -1266,6 +1270,9 @@ export function App({
             {testTagAdminStatus ? <p className="publish-success" role="status">{testTagAdminStatus}</p> : null}
             {testTagAdminError ? <p className="errorbar publish-error" role="alert">{testTagAdminError}</p> : null}
             {testTagAdminResult ? <pre className="publish-result" aria-label="Test-TAG-Verwaltungsergebnis">{JSON.stringify(testTagAdminResult, null, 2)}</pre> : null}
+            </section>
+            <section className="publish-tabpanel" role="tabpanel" id="live-panel" aria-labelledby="live-tab" hidden={publishDialogTab !== "live"}>
+              <LiveViewPanel tagId={publishTagId} environment={publishEnvironment} active={publishDialogTab === "live"} />
             </section>
           </section>
         </div>

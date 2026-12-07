@@ -5,7 +5,7 @@ import { breakpointForWidth, containerMaxWidth, effectiveColumns, effectiveSpan,
 import { BlockBody } from "./blocks";
 import { themeVariables, resolveColor } from "./theme";
 import type { Principal } from "../projection/types";
-import type { ViewBlock, ViewBreakpoint, ViewDocument, ViewItemsByElement, ViewMediaResolver } from "./types";
+import type { ViewActionEvent, ViewBlock, ViewBreakpoint, ViewDocument, ViewItemsByElement, ViewMediaResolver } from "./types";
 
 const PADDING: Record<string, string> = { none: "0", sm: "0.5rem", md: "1rem", lg: "1.5rem" };
 
@@ -36,6 +36,8 @@ export interface TagContentViewProps {
   widthPx?: number;
   /** Simulierte Rolle: filtert Blöcke nach `visibility` (fehlt = keine Filterung). */
   principal?: Principal;
+  /** Meldet Aktionswünsche (Upload/Download/Löschen); die Hülle führt sie aus. */
+  onAction?: (event: ViewActionEvent) => void;
   className?: string;
 }
 
@@ -55,6 +57,7 @@ export function TagContentView({
   mediaResolver,
   widthPx,
   principal,
+  onAction,
   className,
 }: TagContentViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -107,6 +110,9 @@ export function TagContentView({
                   document={document}
                   items={items?.[block.elementId] ?? []}
                   mediaResolver={mediaResolver}
+                  principal={principal ?? "scanner"}
+                  breakpoint={breakpoint}
+                  onAction={onAction}
                 />
               </BlockSurface>
             ),

@@ -12,8 +12,8 @@ describe("validateDocument", () => {
   it("akzeptiert die ausgelieferten Golden Files ohne Fehler", () => {
     expect(blockers(vaultTemplate)).toHaveLength(0);
     expect(blockers(lostFoundTemplate)).toHaveLength(0);
-    // Golden Files liegen auf schemaVersion 4 und nutzen Absatz-Überschriften.
-    expect((vaultTemplate as { schemaVersion: number }).schemaVersion).toBe(4);
+    // Golden Files liegen auf schemaVersion 5 und nutzen Absatz-Überschriften.
+    expect((vaultTemplate as { schemaVersion: number }).schemaVersion).toBe(5);
     expect(JSON.stringify(vaultTemplate)).toContain('"heading":3');
   });
 
@@ -310,9 +310,85 @@ describe("validateDocument", () => {
   });
 
   it("warnt bei Gast-Löschung ohne Eigentumsbindung, blockiert aber nicht", () => {
-    const found = validateDocument(vaultTemplate);
+    // Die Golden Files sind bewusst Owner-only; die Warnung wird hier ausgelöst.
+    const doc = clone() as unknown as {
+      elements: Array<{ elementType?: string; actions?: Record<string, unknown> }>;
+    };
+    const gallery = doc.elements.find((entry) => entry.elementType === "gallery")!;
+    gallery.actions = { delete: { enabled: true, principals: ["owner", "guest"], guestScope: "ownOnly" } };
+
+    const found = validateDocument(doc);
     const warning = found.find((entry) => entry.code === "ACTIONS_OWNERSHIP_UNPROVEN");
     expect(warning?.severity).toBe("warning");
     expect(warning?.blocking).toBe(false);
   });
 });
+
+describe("validateDocument – Item-Optionen (Galerie/Dokumentenliste)", () => {
+  type MutableElement = { elementType?: string; payload?: Record<string, unknown> };
+  const withGallery = (): { doc: { elements: MutableElement[] }; payload: Record<string, unknown> } => {
+    const doc = clone() as unknown as { elements: MutableElement[] };
+    const gallery = doc.elements.find((entry) => entry.elementType === "gallery");
+    expect(gallery).toBeDefined();
+    gallery!.payload = { name: "Galerie" };
+    return { doc, payload: gallery!.payload };
+  };
+
+  it("akzeptiert Werkzeugleiste, Darstellung und Spalten", () => {
+    const { doc, payload } = withGallery();
+    Object.assign(payload, {
+      toolbar: { filters: ["all", "mine"], orders: ["latest", "person"], defaultFilter: "mine", defaultOrder: "person" },
+      layout: "timeline",
+      groupBy: "hour",
+      columns: { mobile: 2, tablet: 3, desktop: 4 },
+      showCounts: true,
+    });
+    // Bestandswarnungen (z. B. ACTIONS_OWNERSHIP_UNPROVEN) bleiben unberührt.
+    expect(codes(doc).filter((code) => code.startsWith("ITEM_"))).toEqual([]);
+  });
+
+  it("weist unbekannte Filter, Widersprüche bei Defaults und falsche Layouts ab", () => {
+    const { doc, payload } = withGallery();
+
+    payload.toolbar = { filters: ["alle"] };
+    expect(codes(doc)).toContain("ITEM_TOOLBAR_INVALID");
+
+    payload.toolbar = { filters: ["all"], defaultFilter: "mine" };
+    expect(codes(doc)).toContain("ITEM_TOOLBAR_INVALID");
+
+    payload.toolbar = { orders: ["latest", "latest"] };
+    expect(codes(doc)).toContain("ITEM_TOOLBAR_INVALID");
+
+    payload.toolbar = { filters: ["all"] };
+    payload.layout = "icons";
+    expect(codes(doc)).toContain("ITEM_LAYOUT_INVALID");
+
+    payload.layout = "grid";
+    payload.columns = { mobile: 9 };
+    expect(codes(doc)).toContain("ITEM_COLUMNS_INVALID");
+
+    payload.columns = { phablet: 2 };
+    expect(codes(doc)).toContain("ITEM_COLUMNS_INVALID");
+
+    payload.columns = { mobile: 2 };
+    payload.groupBy = "week";
+    expect(codes(doc)).toContain("ITEM_GROUPING_INVALID");
+  });
+
+  it("warnt, wenn die Gruppierung ohne Zeitleiste gesetzt ist", () => {
+    const { doc, payload } = withGallery();
+    payload.layout = "grid";
+    payload.groupBy = "hour";
+    const warning = validateDocument(doc).find((entry) => entry.code === "ITEM_GROUPING_UNUSED");
+    expect(warning?.severity).toBe("warning");
+    expect(warning?.blocking).toBe(false);
+  });
+
+  it("lässt payloads anderer Elementtypen unangetastet", () => {
+    const doc = clone() as unknown as { elements: MutableElement[] };
+    const text = doc.elements.find((entry) => entry.elementType === "text")!;
+    text.payload = { layout: "grid", groupBy: "week", columns: { mobile: 99 } };
+    expect(codes(doc).filter((code) => code.startsWith("ITEM_"))).toEqual([]);
+  });
+});
+

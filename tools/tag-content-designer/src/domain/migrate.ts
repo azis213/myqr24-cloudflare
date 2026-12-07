@@ -1,6 +1,7 @@
-import { defaultItemsFor } from "./catalog";
+import { defaultActionsFor, defaultItemsFor } from "./catalog";
 import { DocumentError } from "./errors";
 import { ITEM_MODES, SCHEMA_VERSION } from "./types";
+import type { ActionRule, ElementActions } from "./types";
 
 export interface MigrationStep {
   from: number;
@@ -142,7 +143,57 @@ export const MIGRATIONS: MigrationStep[] = [
       return { document: { ...document, elements: migrated }, changes };
     },
   },
+  {
+    from: 4,
+    to: 5,
+    description: "Aktionen je Element aus dem Katalog ergänzen (element.actions)",
+    apply: (document) => {
+      const changes: string[] = [];
+      const elements = document.elements;
+      if (!Array.isArray(elements)) return { document, changes };
+
+      const migrated = elements.map((entry, index) => {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
+        const element = entry as Record<string, unknown>;
+        const elementType = typeof element.elementType === "string" ? element.elementType : "";
+        const defaults = defaultActionsFor(elementType as never);
+        if (!defaults) return entry;
+
+        // Nur Elemente, die überhaupt Items aufnehmen (Galerie, Listen, Einzelbild, Einzeldokument).
+        const items = element.items;
+        const mode =
+          items && typeof items === "object" && !Array.isArray(items)
+            ? (items as Record<string, unknown>).mode
+            : undefined;
+        if (mode === "none") return entry;
+
+        // Vorhandene Regeln bleiben unangetastet – auch wenn sie nur eine Aktion nennen.
+        const current = element.actions;
+        if (current && typeof current === "object" && !Array.isArray(current) && Object.keys(current).length > 0) {
+          return entry;
+        }
+
+        changes.push(`elements[${index}].actions → ${describeActions(defaults)}`);
+        return { ...element, actions: defaults };
+      });
+
+      return { document: { ...document, elements: migrated }, changes };
+    },
+  },
 ];
+
+const ACTION_PRINCIPAL_LABELS: Record<string, string> = { scanner: "Scanner", guest: "Gast", owner: "Owner" };
+
+/** Kurztext für den Migrationsbericht: „upload: Gast+Owner, delete: Owner". */
+function describeActions(actions: ElementActions): string {
+  const parts: string[] = [];
+  for (const [kind, rule] of Object.entries(actions) as Array<[string, ActionRule | undefined]>) {
+    if (!rule || rule.enabled !== true) continue;
+    const principals = (rule.principals ?? []).map((entry) => ACTION_PRINCIPAL_LABELS[entry] ?? entry);
+    parts.push(`${kind}: ${principals.length > 0 ? principals.join("+") : "alle"}`);
+  }
+  return parts.length > 0 ? parts.join(", ") : "keine";
+}
 
 export function migrateDocument(
   input: unknown,

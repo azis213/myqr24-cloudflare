@@ -3,6 +3,7 @@ import type { Breakpoint, Presentation, RichTextContent, TagContentDocument, Tem
 import { PRESENTATIONS, TAG_TYPE_LABELS, displayModeFor } from "../domain/catalog";
 import { validateRichText } from "../domain/validate";
 import { updateElementInDoc, updatePlacementInDoc, updateShellInDoc, updateThemeColorsInDoc } from "../state/store";
+import { ActionsEditor, ItemOptionsEditor } from "./ElementActionsEditor";
 
 export interface InspectorProps {
   doc: TagContentDocument;
@@ -502,12 +503,26 @@ export function Inspector({ doc, selectedId, breakpoint, onChange }: InspectorPr
   const textual = ["text", "callout", "hero", "finder-notice", "finder-form", "contact-channel"].includes(
     element.elementType,
   );
+  const itemElement = element.elementType === "gallery" || element.elementType === "documents";
+  const patch = (values: Partial<TemplateElement>) => onChange(updateElementInDoc(doc, element.elementId, values));
   return (
     <>
       <ElementInspector doc={doc} element={element} breakpoint={breakpoint} onChange={onChange} />
       {textual ? <TextJsonEditor doc={doc} element={element} onChange={onChange} /> : null}
       <PayloadEditor doc={doc} element={element} onChange={onChange} />
       <SlotEditor doc={doc} element={element} onChange={onChange} />
+      {element.items?.mode === "dynamic" || element.actions ? (
+        <>
+          <h3>Aktionen</h3>
+          <ActionsEditor element={element} onPatch={patch} />
+        </>
+      ) : null}
+      {itemElement ? (
+        <>
+          <h3>Galerie-/Listen-Optionen</h3>
+          <ItemOptionsEditor element={element} onPatch={patch} />
+        </>
+      ) : null}
     </>
   );
 }

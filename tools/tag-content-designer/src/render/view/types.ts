@@ -13,6 +13,65 @@ export type ViewVisibility = "public" | "shared" | "private" | "ownerOnly";
 
 export type ViewBreakpoint = "mobile" | "tablet" | "desktop";
 
+/** Laufzeit-Rollen (`scanner` = öffentlich, `guest` = PIN/Login, `owner`). */
+export type ViewPrincipal = "scanner" | "guest" | "owner";
+
+/** Filter-Chips der Item-Leiste. */
+export type ViewItemFilter = "all" | "mine";
+/** Sortierung/Gruppierung der Item-Leiste. */
+export type ViewItemOrder = "latest" | "person";
+/** Darstellung: `grid`/`timeline` (Galerie), `list`/`icons`/`timeline` (Dokumente). */
+export type ViewItemLayout = "grid" | "timeline" | "list" | "icons";
+export type ViewItemGrouping = "hour" | "day" | "none";
+
+export interface ViewToolbar {
+  filters?: ViewItemFilter[];
+  orders?: ViewItemOrder[];
+  defaultFilter?: ViewItemFilter;
+  defaultOrder?: ViewItemOrder;
+}
+
+/** Optionen aus `payload` (nur Galerie und Dokumentenliste nutzen sie). */
+export interface ViewItemOptions {
+  toolbar?: ViewToolbar;
+  layout?: ViewItemLayout;
+  groupBy?: ViewItemGrouping;
+  columns?: Partial<Record<ViewBreakpoint, number>>;
+  showCounts?: boolean;
+}
+
+/**
+ * Aktionsregel aus `element.actions`. Fehlt `principals`, gilt die Aktion für
+ * alle Rollen; `enabled: true` ist Voraussetzung.
+ */
+export interface ViewActionRule {
+  enabled?: boolean;
+  principals?: ViewPrincipal[];
+  acceptedTypes?: string[];
+  maxItemsPerPrincipal?: number;
+  maxFileSizeMb?: number;
+  afterUpload?: "quarantine" | "ready";
+  guestScope?: "ownOnly";
+}
+
+export interface ViewActions {
+  upload?: ViewActionRule;
+  download?: ViewActionRule;
+  delete?: ViewActionRule;
+}
+
+export type ViewActionKind = "upload" | "delete" | "download";
+
+/** Was der Renderer meldet; die Hülle entscheidet, was passiert (Upload, Simulation). */
+export interface ViewActionEvent {
+  kind: ViewActionKind;
+  elementId: string;
+  contentId?: string;
+  acceptedTypes?: string[];
+  maxItemsPerPrincipal?: number;
+  maxFileSizeMb?: number;
+}
+
 export interface ViewRun {
   text: string;
   marks?: Array<{ type: string }>;
@@ -91,7 +150,7 @@ export interface ViewBlock {
   /** Fehlt = `{ mode: "none" }`. */
   items?: ViewItems;
   slots?: ViewSlot[];
-  actions?: ViewJson;
+  actions?: ViewActions;
 }
 
 export interface ViewTheme {
@@ -139,10 +198,22 @@ export interface ViewItem {
   description?: string;
   availableLabel?: string;
   downloadable?: boolean;
+  /** Aufnahme-/Upload-Zeitpunkt (ISO); Basis für Sortierung und Zeitleiste. */
+  createdAt?: string;
+  /** Beitragender (Person) – fehlt, solange die tag-api kein Eigentum kennt. */
+  contributor?: ViewItemContributor;
   date?: string;
   summary?: string;
   technician?: string;
   status?: "done" | "open";
+}
+
+export interface ViewItemContributor {
+  label?: string;
+  /** Markiert Beiträge der simulierten bzw. angemeldeten Person („Meine"). */
+  isOwn?: boolean;
+  /** `pending` = wartet auf Freigabe (`afterUpload: quarantine`). */
+  state?: "ready" | "pending";
 }
 
 /** Items je `elementId`; fehlt ein Eintrag, rendert der Block seinen Leerzustand. */

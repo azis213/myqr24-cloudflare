@@ -7,6 +7,7 @@
       "contentId": "m_plate",
       "alt": "Typenschild der Wärmepumpe",
       "caption": "WP-24-A, 8 kW",
+      "createdAt": "2024-06-01T09:00:00Z",
       "variants": {
         "thumb": "/templates/examples/assets/nameplate.svg",
         "large": "/templates/examples/assets/nameplate.svg"
@@ -16,6 +17,7 @@
       "contentId": "m_service",
       "alt": "Wartung an der Anlage",
       "caption": "Wartung vor Ort",
+      "createdAt": "2024-11-04T11:00:00Z",
       "variants": {
         "thumb": "/templates/examples/assets/maintenance-1.svg",
         "large": "/templates/examples/assets/maintenance-1.svg"
@@ -28,6 +30,7 @@
       "title": "Wartungsprotokoll 2024",
       "kind": "other",
       "description": "Filterwechsel, Dichtheitsprüfung",
+      "createdAt": "2024-11-04T12:00:00Z",
       "variant": "/templates/examples/assets/protocol.svg",
       "availableLabel": "Jetzt verfügbar"
     },
@@ -35,6 +38,7 @@
       "contentId": "d_protocol_2023",
       "title": "Wartungsprotokoll 2023",
       "kind": "other",
+      "createdAt": "2023-11-08T12:00:00Z",
       "variant": "/templates/examples/assets/protocol.svg",
       "availableLabel": "Jetzt verfügbar"
     }

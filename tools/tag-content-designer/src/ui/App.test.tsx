@@ -128,7 +128,7 @@ describe("App", () => {
     fireEvent.click(within(container).getByRole("button", { name: "Publish…" }));
     const dialog = within(container).getByRole("dialog", { name: "TAG-Content veröffentlichen" });
     const tabs = within(dialog).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["Publish Tag", "Manage Tag"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Publish Tag", "Manage Tag", "Live-TAG"]);
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
     expect(dialog.querySelector("#publish-panel")?.hasAttribute("hidden")).toBe(false);
     expect(dialog.querySelector("#manage-panel")?.hasAttribute("hidden")).toBe(true);
@@ -259,6 +259,27 @@ describe("App", () => {
     expect(window.localStorage.getItem("myqr24.tcd.previewMode")).toBe("template");
   });
 
+  it("öffnet das Live-TAB und lädt erst beim Aktivieren", async () => {
+    const fetchMock = vi.fn(async () => {
+      throw new Error("Live-TAB darf ohne TAG-ID nicht laden.");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = setup();
+    fireEvent.click(within(container).getByRole("button", { name: "Publish…" }));
+    const dialog = within(container).getByRole("dialog", { name: "TAG-Content veröffentlichen" });
+
+    expect(dialog.querySelector("#live-panel")?.hasAttribute("hidden")).toBe(true);
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Live-TAG" }));
+
+    expect(dialog.querySelector("#live-panel")?.hasAttribute("hidden")).toBe(false);
+    expect(dialog.querySelector("#publish-panel")?.hasAttribute("hidden")).toBe(true);
+    // Der breite Dialog gilt nur für diesen Tab.
+    expect(dialog.className).toContain("publish-dialog--wide");
+    expect(dialog.textContent).toContain("Base36-TAG-ID im Feld oben eintragen");
+    expect(dialog.textContent).toContain("Rolle");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("lässt den Compact-Schalter auf dem Handy ohne Wirkung", () => {
     const { container } = setup();
     const group = container.querySelector('[role="group"][aria-label="Vorschau-Breite"]') as HTMLElement;
@@ -313,8 +334,8 @@ describe("App", () => {
     expect(container.querySelector('img[alt="Garten mit Lichterkette"]')).not.toBeNull();
     expect(container.querySelector(".tcp-meta")?.textContent).toContain("Beispiel (Gast)");
     expect(container.textContent).toContain("Speisekarte (PDF)");
-    expect(container.querySelectorAll(".tcp-gallery-item")).toHaveLength(3);
-    expect(container.querySelector(".tcp-gallery-count")?.textContent).toContain("3 Bilder");
+    expect(container.querySelectorAll(".tcp-item")).toHaveLength(3);
+    expect(container.querySelector(".tcp-chip-count")?.textContent).toContain("3");
 
     // Beispieldaten aus → wieder Struktur/Platzhalter wie ohne Beispiel.
     const toggle = container.querySelector('input[type="checkbox"]') as HTMLInputElement;

@@ -9,7 +9,7 @@ export const LIBRARY_SCHEMA_VERSION = 1;
 /** 2: Überschriften liegen als Absatz-Attribut (`paragraph.heading`) im Absatzfluss.
  *  3: Tabellenzellen tragen Runs (Farbe/Markierung/Marks/Links) statt reinem Text.
  *  4: Jedes Element deklariert seine Item-Fähigkeit (`element.items`). */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 /** Gesamtbudget der kanonischen Datei: Platz für Text und Tabellen mit Rahmen/Hintergründen. */
 export const MAX_DOCUMENT_BYTES = 128 * 1024;
 export const MAX_ELEMENTS = 24;
@@ -90,6 +90,39 @@ export interface ElementItems {
 
 /** Anzeigeform eines item-fähigen Elements: genau ein Item oder alle Items. */
 export type DisplayMode = "single" | "all";
+
+/**
+ * Werkzeugleiste der Item-Elemente (Galerie, Dokumentenliste).
+ *
+ * `filters` = Chips links („Alle", „Meine"), `orders` = Umschalter rechts
+ * („Neueste", „Nach Person"). Beides ist geschlossen; unbekannte Werte lehnt die
+ * Validierung ab, fehlende Felder bekommen im Renderer Defaults.
+ */
+export const ITEM_FILTERS = ["all", "mine"] as const;
+export type ItemFilter = (typeof ITEM_FILTERS)[number];
+export const ITEM_ORDERS = ["latest", "person"] as const;
+export type ItemOrder = (typeof ITEM_ORDERS)[number];
+/** `grid`/`timeline` für Galerien, `list`/`icons`/`timeline` für Dokumente. */
+export const ITEM_LAYOUTS = ["grid", "timeline", "list", "icons"] as const;
+export type ItemLayout = (typeof ITEM_LAYOUTS)[number];
+/** Gruppierung in der Zeitleiste (`hour` = Uhrzeit, `day` = Datum). */
+export const ITEM_GROUPINGS = ["hour", "day", "none"] as const;
+export type ItemGrouping = (typeof ITEM_GROUPINGS)[number];
+export const MAX_ITEM_COLUMNS = 6;
+
+export interface ItemToolbar {
+  filters?: ItemFilter[];
+  orders?: ItemOrder[];
+  defaultFilter?: ItemFilter;
+  defaultOrder?: ItemOrder;
+}
+
+/** Spalten je Breakpoint (Galerie-Grid). */
+export interface ItemColumns {
+  mobile?: number;
+  tablet?: number;
+  desktop?: number;
+}
 export type MarkName = "bold" | "italic" | "underline";
 
 /** Geschlossene Skalen für Zeichen- und Absatzformatierung (kein freies CSS). */

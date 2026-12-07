@@ -136,7 +136,7 @@ describe("GET /api/v1/tags/{tagId}/content/document", () => {
 describe("GET /api/v1/tags/{tagId}/content/template", () => {
   const sourceText = JSON.stringify({
     schema: "myqr24-tag-content-template-v1",
-    schemaVersion: 4,
+    schemaVersion: 5,
     palette: { custom: ["#123456"] },
     elements: [],
   });

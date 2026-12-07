@@ -7,6 +7,7 @@
       "contentId": "m_hero",
       "alt": "Abendparty mit Lichtern",
       "caption": "Abendparty",
+      "createdAt": "2026-06-13T20:00:00Z",
       "variants": {
         "thumb": "/templates/examples/assets/party-hero.svg",
         "large": "/templates/examples/assets/party-hero.svg"
@@ -16,6 +17,7 @@
       "contentId": "m_dance",
       "alt": "Tanzfläche mit Lichtern",
       "caption": "Tanzfläche",
+      "createdAt": "2026-06-13T21:30:00Z",
       "variants": {
         "thumb": "/templates/examples/assets/party-1.svg",
         "large": "/templates/examples/assets/party-1.svg"
@@ -25,6 +27,7 @@
       "contentId": "m_bar",
       "alt": "Bar mit Flaschen",
       "caption": "Bar",
+      "createdAt": "2026-06-13T22:15:00Z",
       "variants": {
         "thumb": "/templates/examples/assets/party-2.svg",
         "large": "/templates/examples/assets/party-2.svg"
@@ -37,6 +40,7 @@
       "title": "Ablaufplan Abend",
       "kind": "other",
       "description": "Zeiten ab 20 Uhr",
+      "createdAt": "2026-06-10T12:00:00Z",
       "variant": "/templates/examples/assets/garden-menu.svg",
       "availableLabel": "Jetzt verfügbar"
     }

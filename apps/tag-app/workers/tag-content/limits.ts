@@ -11,7 +11,7 @@
 export const TEMPLATE_SCHEMA = "myqr24-tag-content-template-v1";
 export const CONTENT_SCHEMA = "myqr24-tag-content-v2";
 /** 4: Jedes Element deklariert seine Item-Fähigkeit (`items.mode`). */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const MAX_TEMPLATE_BYTES = 128 * 1024;
 export const MAX_REQUEST_BYTES = 132 * 1024;

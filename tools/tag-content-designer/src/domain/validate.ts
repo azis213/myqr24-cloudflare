@@ -51,6 +51,14 @@ const VISIBILITIES = ["public", "shared", "private", "ownerOnly"];
 const PRINCIPALS = ["scanner", "guest", "owner"];
 const ACCEPTS = ["image", "document", "audio"];
 const MARKS = ["bold", "italic", "underline"];
+const ITEM_FILTERS = ["all", "mine"];
+const ITEM_ORDERS = ["latest", "person"];
+const ITEM_GROUPINGS = ["hour", "day", "none"];
+const ITEM_LAYOUTS_BY_TYPE: Record<string, string[]> = {
+  gallery: ["grid", "timeline"],
+  documents: ["list", "icons", "timeline"],
+};
+const MAX_ITEM_COLUMNS = 6;
 
 const FORBIDDEN_PATTERNS: Array<{ code: string; regex: RegExp; message: string; severity: "error" | "warning" }> = [
   {
@@ -1035,8 +1043,117 @@ function validateElements(elements: unknown[], tagType: TagType | undefined, iss
 
     if (element.payload === undefined || !isObject(element.payload)) {
       issues.push(error("PAYLOAD_INVALID", `${path}.payload`, "payload muss ein Objekt sein."));
+    } else {
+      validateItemOptions(element.payload, `${path}.payload`, elementType, issues);
     }
   });
+}
+
+/**
+ * Galerie und Dokumentenliste: Werkzeugleiste (Filter/Sortierung), Darstellung,
+ * Gruppierung und Spalten. Nur diese beiden Typen nutzen die Felder; alle
+ * anderen payloads bleiben frei.
+ */
+function validateItemOptions(
+  payload: Record<string, unknown>,
+  path: string,
+  elementType: unknown,
+  issues: ValidationIssue[],
+): void {
+  const layouts = typeof elementType === "string" ? ITEM_LAYOUTS_BY_TYPE[elementType] : undefined;
+  if (!layouts) return;
+
+  const toolbar = payload.toolbar;
+  if (toolbar !== undefined) {
+    if (!isObject(toolbar)) {
+      issues.push(error("ITEM_TOOLBAR_INVALID", `${path}.toolbar`, "toolbar muss ein Objekt sein."));
+    } else {
+      const filters = validateTokenList(toolbar.filters, ITEM_FILTERS, `${path}.toolbar.filters`, "Filter", issues);
+      const orders = validateTokenList(toolbar.orders, ITEM_ORDERS, `${path}.toolbar.orders`, "Sortierung", issues);
+      const defaultFilter = toolbar.defaultFilter;
+      if (defaultFilter !== undefined) {
+        if (!ITEM_FILTERS.includes(String(defaultFilter))) {
+          issues.push(error("ITEM_TOOLBAR_INVALID", `${path}.toolbar.defaultFilter`, "defaultFilter muss all oder mine sein."));
+        } else if (filters && !filters.includes(String(defaultFilter))) {
+          issues.push(
+            error("ITEM_TOOLBAR_INVALID", `${path}.toolbar.defaultFilter`, "defaultFilter muss in filters stehen."),
+          );
+        }
+      }
+      const defaultOrder = toolbar.defaultOrder;
+      if (defaultOrder !== undefined) {
+        if (!ITEM_ORDERS.includes(String(defaultOrder))) {
+          issues.push(error("ITEM_TOOLBAR_INVALID", `${path}.toolbar.defaultOrder`, "defaultOrder muss latest oder person sein."));
+        } else if (orders && !orders.includes(String(defaultOrder))) {
+          issues.push(
+            error("ITEM_TOOLBAR_INVALID", `${path}.toolbar.defaultOrder`, "defaultOrder muss in orders stehen."),
+          );
+        }
+      }
+    }
+  }
+
+  const layout = payload.layout;
+  if (layout !== undefined && !layouts.includes(String(layout))) {
+    issues.push(error("ITEM_LAYOUT_INVALID", `${path}.layout`, `layout muss ${layouts.join(", ")} sein.`));
+  }
+
+  const groupBy = payload.groupBy;
+  if (groupBy !== undefined) {
+    if (!ITEM_GROUPINGS.includes(String(groupBy))) {
+      issues.push(error("ITEM_GROUPING_INVALID", `${path}.groupBy`, "groupBy muss hour, day oder none sein."));
+    } else if (layout !== "timeline" && groupBy !== "none") {
+      issues.push(
+        warning(
+          "ITEM_GROUPING_UNUSED",
+          `${path}.groupBy`,
+          "groupBy wirkt nur bei layout „timeline“.",
+          "groupBy entfernen oder auf timeline umstellen.",
+        ),
+      );
+    }
+  }
+
+  const columns = payload.columns;
+  if (columns !== undefined) {
+    if (!isObject(columns)) {
+      issues.push(error("ITEM_COLUMNS_INVALID", `${path}.columns`, "columns muss ein Objekt sein."));
+    } else {
+      for (const [breakpoint, value] of Object.entries(columns)) {
+        if (!["mobile", "tablet", "desktop"].includes(breakpoint)) {
+          issues.push(error("ITEM_COLUMNS_INVALID", `${path}.columns`, `Unbekannter Breakpoint: ${breakpoint}`));
+        } else if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > MAX_ITEM_COLUMNS) {
+          issues.push(
+            error("ITEM_COLUMNS_INVALID", `${path}.columns.${breakpoint}`, `Spalten 1–${MAX_ITEM_COLUMNS}.`),
+          );
+        }
+      }
+    }
+  }
+
+  if (payload.showCounts !== undefined && typeof payload.showCounts !== "boolean") {
+    issues.push(error("ITEM_SHOW_COUNTS_INVALID", `${path}.showCounts`, "showCounts muss boolean sein."));
+  }
+}
+
+/** Prüft eine geschlossene Werteliste (nicht leer, keine Duplikate, nur bekannte Werte). */
+function validateTokenList(
+  input: unknown,
+  allowed: string[],
+  path: string,
+  label: string,
+  issues: ValidationIssue[],
+): string[] | null {
+  if (input === undefined) return null;
+  if (!Array.isArray(input) || input.length === 0 || input.some((entry) => !allowed.includes(String(entry)))) {
+    issues.push(error("ITEM_TOOLBAR_INVALID", path, `${label} braucht ${allowed.join("/")} (nicht leer).`));
+    return null;
+  }
+  if (new Set(input.map(String)).size !== input.length) {
+    issues.push(error("ITEM_TOOLBAR_INVALID", path, `${label} enthält Duplikate.`));
+    return null;
+  }
+  return input.map(String);
 }
 
 

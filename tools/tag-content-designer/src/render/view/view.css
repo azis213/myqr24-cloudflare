@@ -147,6 +147,136 @@
   gap: 0.5rem;
 }
 
+/* Item-Leiste („Alle 13 · Neueste | Nach Person") */
+.tcv-collection { display: grid; gap: 0.55rem; }
+.tcv-collection-actions { display: flex; justify-content: flex-start; }
+.tcv-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--tcv-border, #dbe1da);
+  flex-wrap: wrap;
+}
+.tcv-toolbar-title { font-size: 0.8rem; color: var(--tcv-muted, #59675f); }
+.tcv-toolbar-right { display: flex; align-items: center; gap: 0.55rem; margin-left: auto; }
+.tcv-chips { display: flex; gap: 0.15rem; }
+.tcv-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  padding: 0.3rem 0.55rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--tcv-muted, #59675f);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tcv-chip.is-active { color: var(--tcv-heading, #12372a); border-bottom-color: currentColor; }
+.tcv-chip-count { font-size: 0.72rem; opacity: 0.7; }
+.tcv-orders { display: flex; gap: 0.5rem; }
+.tcv-order {
+  border: 0;
+  background: transparent;
+  color: var(--tcv-muted, #59675f);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.tcv-order.is-active { color: var(--tcv-heading, #12372a); font-weight: 700; }
+
+/* Gruppen (Zeitleiste / nach Person) */
+.tcv-item-group { display: grid; gap: 0.4rem; }
+.tcv-item-group + .tcv-item-group { margin-top: 0.7rem; padding-top: 0.6rem; border-top: 1px solid var(--tcv-border, #dbe1da); }
+.tcv-item-group-head { display: flex; align-items: baseline; gap: 0.45rem; }
+.tcv-item-group-label { font-size: 0.95rem; color: var(--tcv-heading, #12372a); }
+.tcv-item-group-count { font-size: 0.75rem; color: var(--tcv-muted, #59675f); }
+
+/* Grid + Bildkacheln */
+.tcv-item-grid { display: grid; gap: 0.4rem; }
+.tcv-item-grid .tcv-media { position: relative; margin: 0; }
+.tcv-item-grid .tcv-media img { aspect-ratio: 4 / 3; object-fit: cover; }
+.tcv-media-missing {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  border-radius: 0.5rem;
+  background: var(--tcv-bg, #f5f7f3);
+  color: var(--tcv-muted, #59675f);
+  font-size: 1.4rem;
+}
+.tcv-media.is-pending { opacity: 0.75; }
+.tcv-badge {
+  position: absolute;
+  top: 0.3rem;
+  left: 0.3rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 999px;
+  background: #fff6dd;
+  color: #7a5a00;
+  font-size: 0.66rem;
+  font-weight: 600;
+}
+.tcv-item-delete {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 55%);
+  color: #ffffff;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.tcv-doc-row .tcv-item-delete,
+.tcv-doc-row .tcv-item-delete { position: static; background: transparent; color: var(--tcv-muted, #59675f); }
+
+/* Dokumentzeilen */
+.tcv-doc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.tcv-doc-icons { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+.tcv-doc-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--tcv-border, #dbe1da);
+  border-radius: 0.55rem;
+}
+.tcv-doc-row.is-pending { opacity: 0.75; }
+.tcv-doc-mark { color: var(--tcv-muted, #59675f); }
+.tcv-doc-main { display: grid; gap: 0.1rem; min-width: 0; }
+.tcv-doc-title { font-weight: 600; }
+.tcv-doc-meta { font-size: 0.75rem; color: var(--tcv-muted, #59675f); }
+.tcv-doc-open { font-size: 0.8rem; color: var(--tcv-accent, #24543e); text-decoration: none; }
+.tcv-doc-icons .tcv-doc-row { grid-template-columns: auto minmax(0, 1fr); }
+
+/* Aktionsknöpfe */
+.tcv-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.tcv-btn {
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--tcv-border, #dbe1da);
+  border-radius: 0.45rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.tcv-btn-primary {
+  border-color: var(--tcv-accent, #24543e);
+  background: var(--tcv-accent, #24543e);
+  color: var(--tcv-accent-text, #ffffff);
+  font-weight: 600;
+}
+
 .tcv-media { margin: 0; }
 
 .tcv-media img {

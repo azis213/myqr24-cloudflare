@@ -20,7 +20,7 @@ const HEX_COLORS = {
 function template(): Record<string, unknown> {
   return {
     schema: "myqr24-tag-content-template-v1",
-    schemaVersion: 4,
+    schemaVersion: 5,
     template: {
       templateId: "tct_test_vault",
       templateVersion: 1,
@@ -299,7 +299,7 @@ describe("PUT /api/v1/tags/{tagId}/content", () => {
     // Die Quelle ist das unveränderte Original-Template – inklusive Designer-only-Feldern.
     expect(source.palette).toEqual({ custom: ["#123456"] });
     expect((source.shell as { navigation?: unknown }).navigation).toEqual({ mode: "single", items: [] });
-    expect(source.schemaVersion).toBe(4);
+    expect(source.schemaVersion).toBe(5);
 
     const statements = current.batch.map((entry) => entry.sql);
     expect(statements.some((sql) => sql.startsWith("INSERT INTO tag_content "))).toBe(true);

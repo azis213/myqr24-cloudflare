@@ -1,7 +1,19 @@
 import type { ReactNode } from "react";
+import { ItemCollection } from "./ItemCollection";
 import { RichText } from "./RichTextView";
+import { actionAllowed, actionEvent, itemUrl } from "./items";
 import { headingText } from "./richtext";
-import type { ViewBlock, ViewContent, ViewDocument, ViewItem, ViewMediaResolver, ViewSlot } from "./types";
+import type {
+  ViewActionEvent,
+  ViewBlock,
+  ViewBreakpoint,
+  ViewContent,
+  ViewDocument,
+  ViewItem,
+  ViewMediaResolver,
+  ViewPrincipal,
+  ViewSlot,
+} from "./types";
 
 const text = (value: unknown, fallback = ""): string =>
   typeof value === "string" && value.length > 0 ? value : fallback;
@@ -64,11 +76,17 @@ export function BlockBody({
   document,
   items,
   mediaResolver,
+  principal,
+  breakpoint,
+  onAction,
 }: {
   block: ViewBlock;
   document: ViewDocument;
   items: ViewItem[];
   mediaResolver?: ViewMediaResolver;
+  principal: ViewPrincipal;
+  breakpoint: ViewBreakpoint;
+  onAction?: (event: ViewActionEvent) => void;
 }): ReactNode {
   const payload = block.payload ?? {};
   const content = block.content;
@@ -98,15 +116,51 @@ export function BlockBody({
         </aside>
       );
     case "gallery":
-      return <GalleryBlock block={block} items={items} mediaResolver={mediaResolver} />;
+      return (
+        <GalleryBlock
+          block={block}
+          items={items}
+          mediaResolver={mediaResolver}
+          principal={principal}
+          breakpoint={breakpoint}
+          onAction={onAction}
+        />
+      );
     case "documents":
-      return <DocumentsBlock block={block} items={items} mediaResolver={mediaResolver} />;
+      return (
+        <DocumentsBlock
+          block={block}
+          items={items}
+          mediaResolver={mediaResolver}
+          principal={principal}
+          breakpoint={breakpoint}
+          onAction={onAction}
+        />
+      );
     case "external-link":
       return <ExternalLinkBlock block={block} />;
     case "image":
-      return <SingleMediaBlock block={block} items={items} mediaResolver={mediaResolver} kind="image" />;
+      return (
+        <SingleMediaBlock
+          block={block}
+          items={items}
+          mediaResolver={mediaResolver}
+          kind="image"
+          principal={principal}
+          onAction={onAction}
+        />
+      );
     case "document":
-      return <SingleMediaBlock block={block} items={items} mediaResolver={mediaResolver} kind="document" />;
+      return (
+        <SingleMediaBlock
+          block={block}
+          items={items}
+          mediaResolver={mediaResolver}
+          kind="document"
+          principal={principal}
+          onAction={onAction}
+        />
+      );
     case "finder-form":
       return (
         <FeatureBlock
@@ -138,10 +192,16 @@ function GalleryBlock({
   block,
   items,
   mediaResolver,
+  principal,
+  breakpoint,
+  onAction,
 }: {
   block: ViewBlock;
   items: ViewItem[];
   mediaResolver?: ViewMediaResolver;
+  principal: ViewPrincipal;
+  breakpoint: ViewBreakpoint;
+  onAction?: (event: ViewActionEvent) => void;
 }) {
   const name = headingText(block.content) ?? text(block.payload?.name, "Galerie");
   const capacity = slotCapacity(block.slots, "image");
@@ -149,15 +209,16 @@ function GalleryBlock({
     <section className="tcv-section">
       {headingText(block.content) ? null : <h2 className="tcv-title">{name}</h2>}
       <RichText content={block.content} />
-      {items.length === 0 ? (
-        <p className="tcv-empty">Noch keine Bilder{capacity ? ` · max. ${capacity}` : ""}</p>
-      ) : (
-        <div className="tcv-gallery">
-          {items.map((item) => (
-            <Figure key={item.id} item={item} mediaResolver={mediaResolver} />
-          ))}
-        </div>
-      )}
+      <ItemCollection
+        block={block}
+        items={items}
+        kind="image"
+        breakpoint={breakpoint}
+        mediaResolver={mediaResolver}
+        principal={principal}
+        onAction={onAction}
+        emptyText={`Noch keine Bilder${capacity ? ` · max. ${capacity}` : ""}`}
+      />
     </section>
   );
 }
@@ -166,45 +227,31 @@ function DocumentsBlock({
   block,
   items,
   mediaResolver,
+  principal,
+  breakpoint,
+  onAction,
 }: {
   block: ViewBlock;
   items: ViewItem[];
   mediaResolver?: ViewMediaResolver;
+  principal: ViewPrincipal;
+  breakpoint: ViewBreakpoint;
+  onAction?: (event: ViewActionEvent) => void;
 }) {
-  const layout = text(block.payload?.view, "list") === "icons" ? "icons" : "list";
   return (
     <section className="tcv-section">
       <Title content={block.content} fallback="Dokumente" />
       <RichText content={block.content} />
-      {items.length === 0 ? (
-        <p className="tcv-empty">Noch keine Dokumente</p>
-      ) : (
-        <ul className={`tcv-doc-list tcv-doc-${layout}`}>
-          {items.map((item) => {
-            const href = safeHttps(item.url) ?? safeHttps(mediaResolver?.(item));
-            const body = (
-              <>
-                <span className="tcv-doc-kind">{text(item.description, "Dokument")}</span>
-                <strong>{item.title ?? item.id}</strong>
-                <small>{item.availableLabel ?? "Öffnen"}</small>
-              </>
-            );
-            return (
-              <li key={item.id}>
-                {href ? (
-                  <a className="tcv-doc" href={href} target="_blank" rel="noreferrer">
-                    {body}
-                  </a>
-                ) : (
-                  <span className="tcv-doc" aria-disabled="true">
-                    {body}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ItemCollection
+        block={block}
+        items={items}
+        kind="document"
+        breakpoint={breakpoint}
+        mediaResolver={mediaResolver}
+        principal={principal}
+        onAction={onAction}
+        emptyText="Noch keine Dokumente"
+      />
     </section>
   );
 }
@@ -234,18 +281,54 @@ function SingleMediaBlock({
   items,
   mediaResolver,
   kind,
+  principal,
+  onAction,
 }: {
   block: ViewBlock;
   items: ViewItem[];
   mediaResolver?: ViewMediaResolver;
   kind: "image" | "document";
+  principal: ViewPrincipal;
+  onAction?: (event: ViewActionEvent) => void;
 }) {
   const first = items[0];
+  const canUpload = actionAllowed(block.actions?.upload, principal);
+  const canDelete = first ? actionAllowed(block.actions?.delete, principal, { isOwn: first.contributor?.isOwn }) : false;
+  const uploadLabel =
+    kind === "image" ? (first ? "Bild ersetzen" : "Bild hochladen") : first ? "Dokument ersetzen" : "Dokument hochladen";
+
+  const actions =
+    canUpload || canDelete ? (
+      <div className="tcv-actions">
+        {canUpload ? (
+          <button
+            type="button"
+            className="tcv-btn tcv-btn-primary"
+            data-action="upload"
+            onClick={() => onAction?.(actionEvent(block, "upload"))}
+          >
+            {uploadLabel}
+          </button>
+        ) : null}
+        {canDelete && first ? (
+          <button
+            type="button"
+            className="tcv-btn"
+            data-action="delete"
+            onClick={() => onAction?.(actionEvent(block, "delete", first.id))}
+          >
+            Löschen
+          </button>
+        ) : null}
+      </div>
+    ) : null;
+
   if (!first) {
     return (
       <section className="tcv-section">
         <RichText content={block.content} />
         <p className="tcv-empty">{kind === "image" ? "Bild folgt" : "Dokument folgt"}</p>
+        {actions}
       </section>
     );
   }
@@ -253,7 +336,7 @@ function SingleMediaBlock({
     <section className="tcv-section">
       <RichText content={block.content} />
       {kind === "image" ? (
-        urlOf(first, mediaResolver) ? (
+        itemUrl(first, mediaResolver) ? (
           <Figure item={first} mediaResolver={mediaResolver} />
         ) : (
           <p className="tcv-empty">Bild nicht verfügbar.</p>
@@ -265,6 +348,8 @@ function SingleMediaBlock({
           {first.availableLabel ? <small>{first.availableLabel}</small> : null}
         </div>
       )}
+      {first.contributor?.state === "pending" ? <p className="tcv-empty">Wartet auf Freigabe.</p> : null}
+      {actions}
     </section>
   );
 }

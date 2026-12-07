@@ -4,7 +4,7 @@
 **Status:** `implemented-local` (Worker-Deployment/Secrets sind separate Betriebsgates)
 **Owner:** TAG Application API Worker (`workers/tag-content/{publish,read}.ts`)
 **Consumer:** vertrauenswürdiger serverseitiger Publisher beziehungsweise Designer-Export; nicht der TAG-PWA-Browser
-**Eingabeschema:** `myqr24-tag-content-template-v1`, `schemaVersion: 4`
+**Eingabeschema:** `myqr24-tag-content-template-v1`, `schemaVersion: 5`
 **Runtime-Schema:** `myqr24-tag-content-v2`
 **Verwandte Contracts:** [TAG Runtime API](tag-app-runtime-api-v1.md), [TAG-App Access](tag-app-access-v1.md)
 
@@ -48,7 +48,7 @@ Content-Type: application/json
   "expectedRevision": 4,
   "template": {
     "schema": "myqr24-tag-content-template-v1",
-    "schemaVersion": 4,
+    "schemaVersion": 5,
     "template": {
       "templateId": "tct_vault_standard",
       "templateVersion": 1,
@@ -166,7 +166,7 @@ Eine Konsolidierung auf ein einziges Dokument wurde geprüft und verworfen (`D-2
 - `ETag`/`304` kommen aus `content_sha256`/`content_bytes`; eine Read-Time-Projektion müsste den Hash über Projektion **plus** Items je Anfrage berechnen.
 - Schema-Migration und Katalog-Defaults gehören in den Publish; bei „nur Quelle" müsste jeder öffentliche Read migrieren und validieren.
 
-**Größenverhältnis:** Die Projektion enthält die Element-Nutzlasten zweimal (`view.vault.blocks[].{content,options,style,slots,actions,bindings}` und `elements[].payload`) und ergänzt abgeleitete Klartextfelder. Gemessen an den Designer-Beispielen (`schemaVersion 4`) liegt sie bei **1,4–1,7× der Zeilen** bzw. **1,6–1,9× der Bytes** der Quelle. Quelle und Projektion werden gegen dasselbe 128-KiB-Limit geprüft; praktisch liegt die sichere Template-Größe daher bei **ca. 60–70 KiB**. Das ist bewusst so: ein R2-Objekt, ein Hash, O(1)-Reads (`D-14`/`D-29`). Minify/Dedupe sind nicht Teil von v1.
+**Größenverhältnis:** Die Projektion enthält die Element-Nutzlasten zweimal (`view.vault.blocks[].{content,options,style,slots,actions,bindings}` und `elements[].payload`) und ergänzt abgeleitete Klartextfelder. Gemessen an den Designer-Beispielen (`schemaVersion 5`) liegt sie bei **1,4–1,7× der Zeilen** bzw. **1,6–1,9× der Bytes** der Quelle. Quelle und Projektion werden gegen dasselbe 128-KiB-Limit geprüft; praktisch liegt die sichere Template-Größe daher bei **ca. 60–70 KiB**. Das ist bewusst so: ein R2-Objekt, ein Hash, O(1)-Reads (`D-14`/`D-29`). Minify/Dedupe sind nicht Teil von v1.
 
 Die Quelle bleibt damit die Autoren-Wahrheit, die Projektion der Laufzeit-Cache. Ein Rebuild der Projektion aus der Quelle ist bewusst **nicht** Teil von v1 (Betriebs-/Admin-Aufgabe).
 
@@ -187,6 +187,12 @@ Die Laufzeit liest **ausschließlich** `view.vault.blocks`; `elements[]` dient d
 `images`/`documents` sind bewusst **leer**: Medien liegen in `tag_content_element_items` und werden über `GET /api/v1/tags/{tagId}/elements/{elementId}/items` nachgeladen. Ein Renderer, der `images`/`documents` erwartet, zeigt Platzhalter – das ist der heutige Stand der TAG-App und der Grund für den Renderer-Umbau (`D-62` im Designer-Refinement).
 
 Damit ist auch die Rollenverteilung festgelegt: Die Projektion ist die einzige Render-Eingabe; der Editor-Modus des Designers (Rendern aus `element.payload`) ist eine reine Autorenansicht und keine zweite Laufzeit.
+
+**Der Designer liest dieselbe Route.** Der Tab „Live-TAG" im Publish-Dialog ruft `GET /api/v1/tags/{tagId}/content?elements=true&items=true&viewAs=…` über den Dev-Proxy auf und authentifiziert sich mit `TAG_CONTENT_API_KEY_S01` (Server-zu-Server, darf jede Sicht anfordern). Damit ist die Client-Sicht prüfbar, ohne einen QR-Bootstrap zu brauchen. Zwei Konsequenzen sind bewusst: (1) Die Route verlangt heute `elements[]` im gespeicherten Dokument – v3 muss dieses Feld aus `blocks` ableiten, sonst antwortet sie mit `404`. (2) Medien (`/api/v1/tags/{id}/items/{contentId}/media`) sind sessiongeschützt; wer sie ohne QR anzeigen will, muss den PWA-Bootstrap selbst signieren (`access_version`/`content_revision` aus dem Routing-Eintrag).
+
+**Aktionen gehören ins Dokument, nicht in den Client.** Jeder Block trägt `actions` (`upload`/`download`/`delete`) mit `principals` (`scanner`/`guest`/`owner`), `acceptedTypes`, `maxItemsPerPrincipal`, `maxFileSizeMb`, `afterUpload` (`quarantine`/`ready`) und `guestScope: "ownOnly"`. Der Renderer zeigt Knöpfe nur, wenn `enabled` und die Rolle passt; `ownOnly` gilt je Item (`contributor.isOwn`) und ist heute nicht durchsetzbar (`ACTIONS_OWNERSHIP_UNPROVEN`). Ansichten von Galerie und Dokumentenliste (Filter-Chips, Sortierung, Grid/Zeitleiste, Spalten) stehen in `payload` (`toolbar`, `layout`, `groupBy`, `columns`, `showCounts`) und sind reine Darstellung – **die Laufzeit liest sie, sie ändern die Daten nicht.**
+
+**Fehlende Aktionen sind ein Dokumentfehler, kein Renderer-Fall.** Ein Block ohne `actions` zeigt keine Knöpfe – und das ist für Galerie, Dokumentenliste, Einzelbild und Einzeldokument nie gewollt. Der Designer ergänzt deshalb beim Laden (Migration `4 → 5`) fehlende Regeln aus dem Katalog: Galerie `upload [guest, owner]` / `delete [owner]`, alle anderen item-fähigen Elemente `upload`/`delete [owner]`. Das sind **Autoren-Defaults**: Sie legen fest, welcher Knopf erscheint; Grenzen (`maxItemsPerPrincipal`, `maxFileSizeMb`), Freigabe (`quarantine`) und Eigentum setzt ausschließlich die Worker-/tag-api-Seite durch. `schemaVersion 4` wird weiterhin gelesen und beim Publish auf 5 gehoben.
 
 ### 3.6 Ziel-Format v3 (noch nicht aktiv)
 

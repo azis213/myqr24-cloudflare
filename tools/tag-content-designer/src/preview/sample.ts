@@ -7,6 +7,8 @@ export interface SampleMedia {
   contentId: string;
   alt: string;
   caption?: string;
+  /** Aufnahmezeitpunkt der Beispieldaten (ISO); Basis für die Zeitleiste. */
+  createdAt?: string;
   variants: { thumb: string; large: string };
 }
 
@@ -17,6 +19,8 @@ export interface SampleDocument {
   description?: string;
   variant?: string;
   availableLabel?: string;
+  /** Zeitstempel der Beispieldaten (ISO); Basis für Sortierung/Zeitleiste. */
+  createdAt?: string;
 }
 
 export type DocumentKind = "menu" | "invitation" | "thank-you" | "other";
@@ -74,6 +78,11 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 const isSafePath = (value: unknown): value is string =>
   typeof value === "string" && SAFE_MEDIA_PATH.test(value);
+
+/** ISO-8601 mit Uhrzeit; nur damit lässt sich eine Zeitleiste bauen. */
+const isIsoTimestamp = (value: unknown): value is string =>
+  typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/u.test(value) &&
+  !Number.isNaN(Date.parse(value));
 
 /**
  * Prüft eine `sample.json`. Fehler blockieren die Vorschau nicht: Was nicht
@@ -137,10 +146,15 @@ export function parseSample(input: unknown): { sample: TagSample | null; issues:
         fail("SAMPLE_MEDIA_PATH_INVALID", `${path}.variants.large`, "Nur /pfad oder https:// erlaubt (kein data:).");
         return;
       }
+      if (entry.createdAt !== undefined && !isIsoTimestamp(entry.createdAt)) {
+        fail("SAMPLE_TIMESTAMP_INVALID", `${path}.createdAt`, "createdAt muss ein ISO-Zeitstempel (UTC) sein.");
+        return;
+      }
       media.push({
         contentId: entry.contentId as string,
         alt: entry.alt,
         ...(typeof entry.caption === "string" && entry.caption.length > 0 ? { caption: entry.caption } : {}),
+        ...(isIsoTimestamp(entry.createdAt) ? { createdAt: entry.createdAt as string } : {}),
         variants: { thumb, large },
       });
     });
@@ -170,6 +184,10 @@ export function parseSample(input: unknown): { sample: TagSample | null; issues:
         fail("SAMPLE_DOCUMENT_PATH_INVALID", `${path}.variant`, "Nur /pfad oder https:// erlaubt (kein data:).");
         return;
       }
+      if (entry.createdAt !== undefined && !isIsoTimestamp(entry.createdAt)) {
+        fail("SAMPLE_TIMESTAMP_INVALID", `${path}.createdAt`, "createdAt muss ein ISO-Zeitstempel (UTC) sein.");
+        return;
+      }
       documents.push({
         contentId: entry.contentId as string,
         title: entry.title,
@@ -179,6 +197,7 @@ export function parseSample(input: unknown): { sample: TagSample | null; issues:
           : {}),
         ...(typeof entry.variant === "string" ? { variant: entry.variant } : {}),
         ...(typeof entry.availableLabel === "string" ? { availableLabel: entry.availableLabel } : {}),
+        ...(isIsoTimestamp(entry.createdAt) ? { createdAt: entry.createdAt } : {}),
       });
     });
   }
