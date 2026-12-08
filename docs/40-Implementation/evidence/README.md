@@ -54,6 +54,8 @@ Für den Status `verified` gelten zusätzlich die Regeln der jeweiligen Teststra
 
 Der Dry-Run meldet aktuell keine Bindings, da die reale Cloudflare-KV-Namespace-ID bewusst nicht als Platzhalter in `wrangler.toml` hinterlegt wird. Vor dem ersten Deployment muss die auskommentierte `TAG_CONFIG`-KV-Bindung mit einer echten Namespace-ID aktiviert und die Secrets `FEISTEL_SECRET`, `TAG_HMAC_SECRET` sowie `REDIRECT_SIGNING_SECRET` gesetzt werden.
 
+> **Nachtrag 2026-12-08 (Strict-Phase, ersetzt die Namensliste oben):** Der Worker liest ausschließlich die versionierten Namen `FEISTEL_SECRET_S01` und `REDIRECT_SIGNING_SECRET_S01` (optional `APP_BOOTSTRAP_SECRET_S01`). Unversionierte Namen werden ignoriert; `TAG_HMAC_SECRET[_S01]` gehört nicht zum linearen 6/8/10-Vertrag. Der obige Abschnitt bleibt als damaliger Nachweis erhalten.
+
 ### Abgelöste HMAC-Evidenz — 2026-10-06
 
 > Die folgenden Codec- und Staging-Nachweise dokumentieren den früheren HMAC-/Slotvertrag für achtstellige IDs. Sie gelten **nicht** als Verifikation des aktuellen linearen 6/8/10-Vertrags und bleiben ausschließlich historisch nachvollziehbar.

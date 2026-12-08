@@ -7,6 +7,11 @@ compatibility_date = "2026-09-30"
 [vars]
 SCAN_ENVIRONMENT = "staging"
 PAGES_URL_TEMPLATE = "https://app.localhost/tag/{tagId}"
+# Deploy-time range gate: "enforce" (default) | "tolerant" | "off".
+# Any other value is treated as "enforce" so a typo can never open the scan path.
+RANGE_CHECK = "enforce"
+# Group that replaces the range as group source when RANGE_CHECK = "off".
+RANGE_FALLBACK_GROUP_ID = "local-group"
 
 [[kv_namespaces]]
 binding = "TAG_CONFIG"

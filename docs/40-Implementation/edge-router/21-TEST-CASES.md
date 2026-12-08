@@ -65,6 +65,53 @@ Lokale Testfälle werden automatisiert in Vitest umgesetzt; ihre Kennungen werde
 | TC-RANGE-003 | US-005 | Passender Zahlenwert, aber andere Range-Länge | kein Treffer |
 | TC-RANGE-004 | US-005 | Überlappende, unsortierte oder syntaktisch ungültige Ranges | kompletter Index fail-closed |
 | TC-RANGE-005 | US-005 | Aktive lineare 8- oder 10-stellige Range ohne Slotgrenzen | passender vollständiger Integer wird gefunden |
+| TC-RANGE-006 | US-005 | Aktive Range mit `routes: ["t"]` unter `/t/{tagId}` und `/t1/{tagId}` | `/t/` wird aufgelöst; `/t1/` liefert neutral `404` |
+| TC-RANGE-007 | US-005 | Aktive Range ohne `routes`-Feld unter `/t/` und `/t1/` | beide Routenfamilien werden aufgelöst (Legacy-kompatibel) |
+| TC-RANGE-008 | US-005 | `routes` als leeres Array, String, mit Duplikat, Großbuchstaben oder leerem Token | kompletter Index fail-closed; `["t","t1"]` bleibt gültig |
+| TC-RANGE-009 | US-005 | Wohlgeformtes, dem Worker unbekanntes Routen-Token (`["t9"]`) | Index bleibt gültig, Range trifft nie; `404` nach genau einem Index-Read |
+
+## Range-Check-Modus (`RANGE_CHECK`)
+
+Der Modus ist Deploy-Zeit-Konfiguration in `[vars]` (`wrangler.toml`, `wrangler.local.toml`); Default ist `enforce`. Vitest injiziert ihn über die Env-Overrides von `createEnv`/`workerResponse`.
+
+| ID | Story | Setup / Eingabe | Erwartetes Ergebnis |
+| --- | --- | --- | --- |
+| TC-RANGE-CHECK-001 | US-005 | `RANGE_CHECK` nicht gesetzt, Wert außerhalb jeder Range | `404`, genau ein Read `tag-range-index` |
+| TC-RANGE-CHECK-002 | US-005 | `RANGE_CHECK` = `false`, `true`, `OFF`, `Enforce`, ` tolerant`, `""`, `enabled` | jeweils `enforce`: `404` nach genau einem Index-Read |
+| TC-RANGE-CHECK-003 | US-005 | `enforce`, Range `active: false` | `404` |
+| TC-RANGE-CHECK-004 | US-005 | `tolerant`, Range `active: false` | Scan wird aufgelöst (Pages-Default `302`) |
+| TC-RANGE-CHECK-005 | US-005 | `tolerant`, Range `routes: ["t1"]`, Anfrage `/t/` | `enforce`-Vergleich `404`, `tolerant` löst auf |
+| TC-RANGE-CHECK-006 | US-005 | `tolerant`, kein Range-Treffer (nur fremde 8-stellige Range) | `404` |
+| TC-RANGE-CHECK-007 | US-005 | `tolerant`, überlappender/unsortierter Index | `404`, Index-Read erfolgt (fail-closed bleibt) |
+| TC-RANGE-CHECK-008 | US-005 | `off` + gültige `RANGE_FALLBACK_GROUP_ID`, kein Index vorhanden | Scan wird aufgelöst; Reads ausschließlich `group:`, `tag:`, `feature:` |
+| TC-RANGE-CHECK-009 | US-005 | `off` ohne, mit leerer, ungültiger oder gepolsterter `RANGE_FALLBACK_GROUP_ID` | Rückfall auf `enforce`, `404`, Index-Read erfolgt |
+| TC-RANGE-CHECK-010 | US-005 | `off`, `range-rule:` und Index im KV vorhanden | `range-rule:` und `tag-range-index` werden nicht gelesen; Gruppen- bzw. Tag-Regel gewinnt |
+| TC-RANGE-CHECK-011 | US-005 | `off`, signiertes Redirect-Feature | Signatur bindet `group=` der Fallback-Gruppe |
+| TC-RANGE-CHECK-012 | US-005 | `resolvePolicy` mit allen Token- und Nicht-Token-Werten | nur exakt `tolerant`/`off` weichen vom Default ab; `off` ohne Fallback-Gruppe wird `enforce` |
+| TC-RANGE-CHECK-013 | US-005 | `findRange` mit `tolerant = true` und falscher Range-Länge | `active`/`routes` werden ignoriert, `length` bleibt Pflicht |
+
+## Secret-Namen und Deployment-Trennung
+
+| ID | Story | Setup / Eingabe | Erwartetes Ergebnis |
+| --- | --- | --- | --- |
+| TC-SECRET-001 | US-002 | Env nur mit unversioniertem `FEISTEL_SECRET` (kein `FEISTEL_SECRET_S01`) | kein Decodieren; `404`, kein Redirect (Legacy-Name wird ignoriert) |
+| TC-SECRET-002 | US-002 | Env nur mit unversioniertem `REDIRECT_SIGNING_SECRET`; Feistel versioniert | signierter Redirect entsteht nicht; `404`, kein Redirect |
+| TC-SECRET-003 | US-002 | Env ohne jedes Secret | `404`, kein Redirect |
+| TC-SECRET-004 | US-002 | `FEISTEL_SECRET_S01` korrekt, zusätzlich abweichendes `FEISTEL_SECRET` | `302`; der versionierte Name wird aufgelöst, der Legacy-Wert bleibt unberücksichtigt |
+| TC-SECRET-005 | US-002 | Env ohne optionale D1-Bindung `TAG_ROUTING` | KV-Projektion wird weiterhin mit `302` aufgelöst, kein Fehler |
+| TC-SECRET-006 | US-002 | `resolveFeistelSecret`/`resolveRedirectSigningSecret`/`resolveAppBootstrapSecret`/`REQUIRED_SECRET_NAMES` | ausschließlich versionierte Namen; Legacy-Namen, leere und fremde Werte ergeben `""`; je Slot genau ein Name |
+
+
+## Ranges-Admin-API (zurückgebaut)
+
+Am 2026-12-08 zurückgebaut (WP-12 = `superseded`). Es gibt keinen HTTP-Endpunkt
+für Ranges mehr; die früheren Fälle TC-RANGES-ADMIN-001 bis 009 sind entfallen.
+Der Range-Index wird stattdessen über
+`test/20-test-staging/publish-range-index-staging.ps1` veröffentlicht und dort
+gegen dieselben Invarianten geprüft, die der Scan-Worker erzwingt
+(`isValidRangeIndex`: globale Sortierung, keine Überlappung, kanonische Grenzen
+für 6/8/10 Stellen, `routes`-Scope). Die Validierung selbst bleibt durch
+TC-RANGE-001 bis 009 in `apps/edge-router/test/worker.test.ts` abgedeckt.
 
 ## Zuweisungspriorität
 
@@ -73,7 +120,7 @@ Lokale Testfälle werden automatisiert in Vitest umgesetzt; ihre Kennungen werde
 | TC-RULE-001 | US-006 | Tag-, Range- und Gruppen-Zuweisung vorhanden | Tag-`featureIds` gewinnen |
 | TC-RULE-002 | US-006 | Range- und Gruppen-Zuweisung vorhanden | Range-`featureIds` gewinnen |
 | TC-RULE-003 | US-006 | Nur Gruppen-Zuweisung vorhanden | Gruppen-`featureIds` werden genutzt |
-| TC-RULE-004 | US-006 | Tag-Zuweisung ohne Range | `404`; direkte Regel wird nicht geladen |
+| TC-RULE-004 | US-006 | Tag-Zuweisung ohne Range (Modus `enforce`) | `404`; direkte Regel wird nicht geladen |
 | TC-RULE-005 | US-006 | Höhere Zuweisung leer | Fallback zur nächsten nicht leeren Ebene |
 | TC-RULE-006 | US-006 | Zuweisung mit ungültiger Feature-ID | `404` |
 

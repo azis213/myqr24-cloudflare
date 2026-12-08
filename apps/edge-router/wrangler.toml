@@ -7,11 +7,17 @@ compatibility_date = "2026-09-30"
 # Deployments are environment-specific. Create one KV namespace per environment,
 # then replace the corresponding namespace IDs below.
 #
-# Required versioned Staging secrets:
+# Required versioned Staging secrets (a deployment only verifies them, it never
+# writes or rotates secrets). Exactly one name per slot is read:
 #   npx wrangler secret put FEISTEL_SECRET_S01 --env staging
-#   npx wrangler secret put TAG_HMAC_SECRET_S01 --env staging
 #   npx wrangler secret put REDIRECT_SIGNING_SECRET_S01 --env staging
-#   npx wrangler secret put APP_BOOTSTRAP_SECRET_S01 --env staging
+#   npx wrangler secret put APP_BOOTSTRAP_SECRET_S01 --env staging   (optional)
+#
+# The unversioned names of pre-versioning environments (FEISTEL_SECRET,
+# REDIRECT_SIGNING_SECRET, ...) are no longer read. A rename carries the existing
+# value over, so it is never a key rotation; without the versioned name the
+# affected path fails closed. See docs/DOMAIN_RULES.md, "Secret-Namen und
+# Deployment-Regel", and test/20-test-staging/README.md.
 #
 # Production secret-version names are intentionally not decided or configured
 # during W0. Do not reuse Staging secrets or deploy this Staging binding set
@@ -43,6 +49,11 @@ name = "myqr24-edge-routing-staging"
 [env.staging.vars]
 SCAN_ENVIRONMENT = "staging"
 PAGES_URL_TEMPLATE = "https://app-staging.myqr24.com/tag/{tagId}"
+# Deploy-time range gate: "enforce" (default) | "tolerant" | "off".
+# "tolerant" ignores `active` and `routes`; "off" skips the index entirely and
+# resolves the group from RANGE_FALLBACK_GROUP_ID. Any other value enforces.
+RANGE_CHECK = "enforce"
+# RANGE_FALLBACK_GROUP_ID = "group-default"
 
 [[env.staging.kv_namespaces]]
 binding = "TAG_CONFIG"
@@ -61,6 +72,10 @@ name = "myqr24-edge-routing"
 [env.production.vars]
 SCAN_ENVIRONMENT = "production"
 PAGES_URL_TEMPLATE = "https://app.myqr24.com/tag/{tagId}"
+# The range gate is deploy-time configuration, not a runtime switch. Production
+# stays on "enforce" until the operational release gate explicitly changes it.
+RANGE_CHECK = "enforce"
+# RANGE_FALLBACK_GROUP_ID = "<set-only-with-an-approved-change>"
 
 # [[env.production.kv_namespaces]]
 # binding = "TAG_CONFIG"

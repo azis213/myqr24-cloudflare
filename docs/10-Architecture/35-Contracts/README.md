@@ -35,6 +35,8 @@
 
 Secretnamen enthalten immer eine Versionskennung. Die gegenwärtig festgelegte Staging-Version ist `S01`. Ein neuer Secretwert wird unter einem neuen Namen angelegt; ein bestehender versionsgebundener Name wird nicht mit einem anderen Wert überschrieben. Die konkrete erste Production-Version wird erst vor dem Production-Gate festgelegt.
 
+Je Secret-Slot wird genau ein Name gelesen: der versionierte. Unversionierte Namen aus der Zeit vor der Versionierung werden nicht mehr gelesen; ein vorhandener Wert unter einem solchen Namen wird ignoriert und der betroffene Pfad antwortet fail-closed. Eine Umbenennung übernimmt den bestehenden Wert unter den versionierten Namen und ist deshalb keine Rotation. Secrets sind je Worker und je Environment gebunden; es gibt keine Vererbung zwischen Workern und keinen globalen Secret-Speicher.
+
 | Staging-Wert | Zulässige Komponenten | Unzulässige Komponenten |
 | --- | --- | --- |
 | `FEISTEL_SECRET_S01` | Cloudflare Staging Edge Router, Cloudflare Staging TAG Codec Worker | Control Plane, Control Center, TAG-App, TAG Lab, Browser |

@@ -24,10 +24,44 @@ function Read-LocalEnvironment {
             continue
         }
         $name = $Matches[1]
-        $value = $Matches[2].Trim()
-        $values[$name] = $value
+        $values[$name] = ConvertFrom-LocalSecretValue -Value $Matches[2]
     }
     return $values
+}
+
+<#
+    Entfernt optionale umschließende Anführungszeichen. Wrangler parst
+    `.dev.vars` und Docker Compose die Env-Datei mit dotenv-Semantik, in der ein
+    nicht quotiertes '#' einen Kommentar beginnt und den Wert abschneidet.
+    Deshalb werden Secrets immer quotiert geschrieben und hier beim Lesen wieder
+    entquotet.
+#>
+function ConvertFrom-LocalSecretValue {
+    param([AllowNull()][AllowEmptyString()][string]$Value)
+
+    if ($null -eq $Value) { return '' }
+    $candidate = $Value.Trim()
+    if ($candidate.Length -ge 2 -and ((($candidate.StartsWith("'")) -and ($candidate.EndsWith("'"))) -or (($candidate.StartsWith('"')) -and ($candidate.EndsWith('"'))))) {
+        return $candidate.Substring(1, $candidate.Length - 2)
+    }
+    return $candidate
+}
+
+<#
+    Schreibt eine Secret-Zuweisung immer in einfachen Anführungszeichen, damit
+    Sonderzeichen wie '#' unverändert bleiben.
+#>
+function Format-LocalAssignment {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Value
+    )
+
+    if ($Value.Contains([char]39) -or $Value.Contains("`r") -or $Value.Contains("`n")) {
+        throw "Der Wert von '$Name' enthält ein einfaches Anführungszeichen oder einen Zeilenumbruch und kann nicht quotiert geschrieben werden."
+    }
+
+    return "$Name='$Value'"
 }
 
 function Test-LocalPlaceholderValue {
@@ -92,17 +126,23 @@ function Set-LocalEnvironmentDefaults {
         for ($index = 0; $index -lt $lines.Count; $index++) {
             if ($lines[$index] -match $pattern) {
                 $found = $true
-                $currentValue = $Matches[1].Trim()
+                $rawValue = $Matches[1].Trim()
+                $currentValue = ConvertFrom-LocalSecretValue -Value $rawValue
+                $wasQuoted = $rawValue -cne $currentValue
                 $isSecret = $name -match '(SECRET|KEY|PEPPER)$'
                 if ([string]::IsNullOrWhiteSpace($currentValue) -or ($isSecret -and (Test-LocalPlaceholderValue $currentValue))) {
-                    $lines[$index] = "$name=$($defaults[$name])"
+                    $lines[$index] = Format-LocalAssignment -Name $name -Value $defaults[$name]
                     $generated.Add($name)
+                }
+                elseif (-not $wasQuoted) {
+                    # Bestehende Werte bleiben unverändert, werden aber einheitlich quotiert.
+                    $lines[$index] = Format-LocalAssignment -Name $name -Value $currentValue
                 }
                 break
             }
         }
         if (-not $found) {
-            $lines.Add("$name=$($defaults[$name])")
+            $lines.Add((Format-LocalAssignment -Name $name -Value $defaults[$name]))
             $generated.Add($name)
         }
     }
@@ -133,13 +173,13 @@ function Set-LocalDevVars {
         $found = $false
         for ($index = 0; $index -lt $lines.Count; $index++) {
             if ($lines[$index] -match $pattern) {
-                $lines[$index] = "$name=$($Updates[$name])"
+                $lines[$index] = Format-LocalAssignment -Name $name -Value $Updates[$name]
                 $found = $true
                 break
             }
         }
         if (-not $found) {
-            $lines.Add("$name=$($Updates[$name])")
+            $lines.Add((Format-LocalAssignment -Name $name -Value $Updates[$name]))
         }
     }
 

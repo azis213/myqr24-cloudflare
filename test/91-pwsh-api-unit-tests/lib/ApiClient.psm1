@@ -200,7 +200,10 @@ function Get-ApiBaseUri {
 
 function Get-ApiTestEnvironment {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path)
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter()][ValidateSet('edge-router-local', 'tag-content-local', 'edge-router-staging', 'tag-content-staging')][string]$Collection
+    )
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Environment-Datei fehlt: $Path" }
     $environment = Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json -AsHashtable
     $localPath = Join-Path (Split-Path $Path -Parent) (([IO.Path]::GetFileNameWithoutExtension($Path)) + '.local.json')
@@ -223,12 +226,13 @@ function Get-ApiTestEnvironment {
             $devVars[$Matches[1]] = $value
         }
     }
+    # Tag-App-Credentials und optionale lokale Parameter. Die Edge-Router-Token
+    # werden getrennt aufgelöst, weil pro Collection ein anderer Key gilt.
     $devVarsMap = @{
         APP_BOOTSTRAP_SECRET_S01 = 'bootstrapSecret'
         APP_LOCAL_SEED_KEY = 'localSeedKey'
         APP_CONTENT_PUBLISH_KEY_S01 = 'publisherKey'
         TAG_CONTENT_API_KEY_S01 = 'contentApiKey'
-        TAG_CODEC_API_KEY_S01 = 'token'
         MYQR_TAG_APP_API_BASE_URL = 'baseUrl'
         MYQR_CODEC_BASE_URL = 'baseUrl'
         MYQR_TAG_ID = 'tagId'
@@ -242,6 +246,16 @@ function Get-ApiTestEnvironment {
             $environment[$devVarsMap[$devVarName]] = $devVars[$devVarName]
         }
     }
+
+    # Die Edge-Router-Collections beziehen ihre Credentials ausschließlich aus
+    # apps/edge-router/.dev.vars und verwenden exakt die dort – wie in
+    # .dev.vars.example dokumentierten – Variablennamen.
+    if ($devVars.ContainsKey('TAG_CODEC_API_KEY_S01') -and $devVars['TAG_CODEC_API_KEY_S01']) {
+        $environment['token'] = $devVars['TAG_CODEC_API_KEY_S01']
+    }
+    if ($devVars.ContainsKey('FEISTEL_SECRET_S01') -and $devVars['FEISTEL_SECRET_S01']) {
+        $environment['feistelSecret'] = $devVars['FEISTEL_SECRET_S01']
+    }
     return $environment
 }
 
@@ -252,8 +266,11 @@ function Initialize-ApiTestContext {
         [Parameter(Mandatory)][ValidateSet('edge-router-local', 'tag-content-local', 'edge-router-staging', 'tag-content-staging')][string]$Collection
     )
     $path = (Resolve-Path -LiteralPath $EnvironmentPath).Path
-    $environment = Get-ApiTestEnvironment $path
+    $environment = Get-ApiTestEnvironment -Path $path -Collection $Collection
     $environment = Set-ApiEnvironmentOverrides -Environment $environment -Collection $Collection
+    if ($Collection -like 'edge-router-*' -and [string]::IsNullOrWhiteSpace([string]$environment.token)) {
+        throw "Für Collection '$Collection' fehlt der Bearer-Token. In apps/edge-router/.dev.vars wie in .dev.vars.example definieren: TAG_CODEC_API_KEY_S01"
+    }
     if ($environment.environment -notin @('local', 'staging')) {
         throw "Nicht unterstütztes API-Test-Environment '$($environment.environment)': $path"
     }

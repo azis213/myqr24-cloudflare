@@ -33,6 +33,7 @@ final class RoutingProjectionServiceTest extends TestCase
 
         self::assertSame(['tag-range-index', 'group:group-default', 'feature:redirect-default'], array_keys($documents));
         self::assertSame(['range-six', 'range-ten'], array_column($documents['tag-range-index']['ranges'], 'id'));
+        self::assertSame(['t'], $documents['tag-range-index']['ranges'][0]['routes']);
         self::assertSame(['id' => 'group-default', 'featureIds' => ['redirect-default']], $documents['group:group-default']);
         self::assertSame('https://app.example.invalid/tag/{tagId}', $documents['feature:redirect-default']['urlTemplate']);
     }

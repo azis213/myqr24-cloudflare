@@ -1,13 +1,17 @@
 /**
  * myQR24 Edge Tag Router
  *
- * Runtime secrets:
+ * Runtime secrets (versioned names only; unversioned legacy names are ignored):
  * - FEISTEL_SECRET_S01: Staging key material for the fixed 10-round Feistel permutation
  * - REDIRECT_SIGNING_SECRET_S01: Staging key material for short-lived signed redirect URLs
  *
  * Runtime bindings:
  * - TAG_CONFIG: Cloudflare KV namespace containing ranges, assignments and features
  * - SCAN_ENVIRONMENT: deployment-specific host allowlist selector
+ *
+ * Deploy-time configuration (Wrangler `[vars]`, never a per-request input):
+ * - RANGE_CHECK: `enforce` (default) | `tolerant` | `off`
+ * - RANGE_FALLBACK_GROUP_ID: group source for `RANGE_CHECK = "off"`
  */
 import {
   decodeTagId,
@@ -15,6 +19,11 @@ import {
   isTagLength,
   type TagLength,
 } from "./codec";
+import {
+  resolveAppBootstrapSecret,
+  resolveRedirectSigningSecret,
+  type SecretSource,
+} from "./secrets";
 
 export {
   base36LowerBound,
@@ -31,16 +40,82 @@ export {
   type TagLength,
 } from "./codec";
 
+export {
+  resolveAppBootstrapSecret,
+  resolveCodecApiKey,
+  resolveFeistelSecret,
+  resolveRedirectSigningSecret,
+  REQUIRED_SECRET_NAMES,
+  type SecretSource,
+} from "./secrets";
+
 export type ScanEnvironment = "staging" | "production";
 
 export interface Env {
   TAG_CONFIG: KVNamespace;
-  TAG_ROUTING: D1Database;
+  /**
+   * Optional D1 routing projection. The binding is only configured after the
+   * explicit D1 deployment gate; without it the worker keeps the KV projection
+   * path and answers fail-closed for internal routing records.
+   */
+  TAG_ROUTING?: D1Database;
   SCAN_ENVIRONMENT: ScanEnvironment;
-  FEISTEL_SECRET_S01: string;
-  REDIRECT_SIGNING_SECRET_S01: string;
-  APP_BOOTSTRAP_SECRET_S01: string;
+  /**
+   * Deploy-time range gate selector. Deployments set this in Wrangler `[vars]`;
+   * a scan request can never change it. Any value other than the exact tokens
+   * `tolerant` and `off` enforces the documented range contract.
+   */
+  RANGE_CHECK?: string;
+  /**
+   * Group that replaces the range as group source when `RANGE_CHECK = "off"`.
+   * Without a valid identifier the worker keeps enforcing (fail safe).
+   */
+  RANGE_FALLBACK_GROUP_ID?: string;
+  /**
+   * Versioned secret names. The unversioned legacy names of pre-versioning
+   * deployments are not read; a missing value fails the affected path closed.
+   */
+  FEISTEL_SECRET_S01?: string;
+  REDIRECT_SIGNING_SECRET_S01?: string;
+  APP_BOOTSTRAP_SECRET_S01?: string;
   PAGES_URL_TEMPLATE: string;
+}
+
+/**
+ * - `enforce`: an active, route-scoped range of the requested length is mandatory.
+ * - `tolerant`: the range stays the group source, but `active` and `routes` are
+ *   not evaluated. Structural index validation and `length` stay fail-closed.
+ * - `off`: the range index is not read at all; `RANGE_FALLBACK_GROUP_ID` supplies
+ *   the group and `range-rule:` assignments are skipped.
+ */
+export type RangeCheckMode = "enforce" | "tolerant" | "off";
+
+export interface ResolvePolicy {
+  mode: RangeCheckMode;
+  fallbackGroupId: string | null;
+}
+
+/**
+ * Normalises the deploy-time selector. Unknown values and a disabled check
+ * without a usable fallback group fall back to `enforce`, so a configuration
+ * typo can never open the public scan path.
+ */
+export function resolvePolicy(
+  env: Pick<Env, "RANGE_CHECK" | "RANGE_FALLBACK_GROUP_ID">,
+): ResolvePolicy {
+  const configured = env.RANGE_CHECK;
+  const mode: RangeCheckMode =
+    configured === "tolerant" || configured === "off" ? configured : "enforce";
+
+  if (mode !== "off") {
+    return { fallbackGroupId: null, mode };
+  }
+
+  const fallbackGroupId = env.RANGE_FALLBACK_GROUP_ID;
+
+  return isIdentifier(fallbackGroupId)
+    ? { fallbackGroupId, mode }
+    : { fallbackGroupId: null, mode: "enforce" };
 }
 
 export type AppProtectionMode = "public" | "pin_required" | "login_required" | "closed";
@@ -57,6 +132,15 @@ export interface AppRoutingRecord {
 
 export type RedirectStatus = 301 | 302 | 303 | 307 | 308;
 
+/**
+ * Scan route families served by the same decoder contract. The route segment
+ * is authoritative because a Worker cannot observe which route pattern matched
+ * the request at runtime.
+ */
+export type ScanRoute = "t" | "t1";
+
+export const SUPPORTED_SCAN_ROUTES: readonly ScanRoute[] = ["t", "t1"];
+
 export interface TagRange {
   id: string;
   start: string;
@@ -64,6 +148,13 @@ export interface TagRange {
   groupId: string;
   length: TagLength;
   active: boolean;
+  /**
+   * Scan route families this range applies to. An omitted field means "every
+   * supported route" so that older indexes keep their documented behaviour.
+   * Well-formed tokens the router does not support never match, which keeps a
+   * newer projection readable by an older worker.
+   */
+  routes?: string[];
 }
 
 export interface TagRangeIndex {
@@ -116,12 +207,19 @@ export interface ResolvedTag {
   id: string;
   length: TagLength;
   value: bigint;
-  range: TagRange;
+  /** `null` only while `RANGE_CHECK = "off"` skips the range index. */
+  range: TagRange | null;
   group: TagGroup;
   features: TagFeature[];
 }
 
-const RANGE_INDEX_KEY = "tag-range-index";
+/**
+ * Shared KV key of the routing projection. Exactly one writer at a time feeds
+ * this document — today the `wrangler kv key put` publish path
+ * (`test/20-test-staging/publish-range-index-staging.ps1`), later the TCP
+ * outbox. The public scan worker only reads it.
+ */
+export const RANGE_INDEX_KEY = "tag-range-index";
 const PLATFORM_HOME_URL = "https://www.myqr24.com/";
 const PLATFORM_HOME_HOST = "www.myqr24.com";
 const PLATFORM_HOME_HTML = `<!doctype html>
@@ -161,7 +259,8 @@ const PLATFORM_HOME_HTML = `<!doctype html>
   </body>
 </html>`;
 const TAG_ID_PATTERN = /^(?:[0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})$/i;
-const ROUTE_SEGMENTS = new Set(["t", "t1"]);
+const ROUTE_SEGMENTS = new Set<string>(SUPPORTED_SCAN_ROUTES);
+const RANGE_ROUTE_PATTERN = /^[a-z][a-z0-9]{0,7}$/;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const REDIRECT_STATUSES = new Set<RedirectStatus>([301, 302, 303, 307, 308]);
 const MIN_REDIRECT_TTL_SECONDS = 10;
@@ -178,6 +277,7 @@ const encoder = new TextEncoder();
 interface TagRequest {
   id: string;
   length: TagLength;
+  route: ScanRoute;
 }
 
 const SCAN_HOSTS: Record<
@@ -210,6 +310,10 @@ function isPlatformHomeHost(
   return environment === "production" && hostname === PLATFORM_HOME_HOST;
 }
 
+function isScanRoute(value: string): value is ScanRoute {
+  return ROUTE_SEGMENTS.has(value);
+}
+
 interface TemplateContext {
   tagId: string;
   decodedValue: string;
@@ -221,6 +325,7 @@ interface TemplateContext {
  * Extracts a tag ID only from the case-insensitive, route-based URL shapes
  * permitted for the deployment. Direct tag paths are deliberately rejected.
  * A staging Worker must never resolve production scan hosts and vice versa.
+ * The matched route family is returned because it scopes the range lookup.
  */
 export function extractTagRequest(
   url: URL,
@@ -236,13 +341,14 @@ export function extractTagRequest(
   const routeSegment = segments[0].toLowerCase();
   const tagId = segments[1];
 
-  if (!ROUTE_SEGMENTS.has(routeSegment) || !TAG_ID_PATTERN.test(tagId)) {
+  if (!isScanRoute(routeSegment) || !TAG_ID_PATTERN.test(tagId)) {
     return null;
   }
 
   return {
     id: tagId.toLowerCase(),
     length: tagId.length as TagLength,
+    route: routeSegment,
   };
 }
 
@@ -256,6 +362,39 @@ function isIdentifier(value: unknown): value is string {
 
 function parseRangeBoundary(value: unknown): bigint | null {
   return typeof value === "string" && /^\d+$/.test(value) ? BigInt(value) : null;
+}
+
+/**
+ * Validates the optional `routes` field of a range without allocating. A
+ * structurally invalid value neutralises the complete index, while well-formed
+ * tokens unknown to this worker are accepted and simply never match.
+ */
+function isValidRangeRoutes(value: unknown): boolean {
+  if (value === undefined) {
+    return true;
+  }
+
+  if (!Array.isArray(value) || value.length === 0) {
+    return false;
+  }
+
+  for (let index = 0; index < value.length; index += 1) {
+    const entry: unknown = value[index];
+
+    if (
+      typeof entry !== "string" ||
+      !RANGE_ROUTE_PATTERN.test(entry) ||
+      value.indexOf(entry) !== index
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function rangeAppliesToRoute(routes: string[] | undefined, route: ScanRoute): boolean {
+  return routes === undefined || routes.includes(route);
 }
 
 function isValidRange(range: unknown, previousEnd: bigint): range is TagRange {
@@ -275,7 +414,8 @@ function isValidRange(range: unknown, previousEnd: bigint): range is TagRange {
     start <= previousEnd ||
     !isIdentifier(candidate.groupId) ||
     !isTagLength(candidate.length) ||
-    typeof candidate.active !== "boolean"
+    typeof candidate.active !== "boolean" ||
+    !isValidRangeRoutes(candidate.routes)
   ) {
     return false;
   }
@@ -312,11 +452,17 @@ export function isValidRangeIndex(ranges: TagRange[]): boolean {
 /**
  * Finds an active range in a validated index. Length matching is explicit,
  * even though canonical spaces are disjoint, to fail closed on bad data.
+ * Route scoping is fail-closed as well: a numeric hit whose `routes` field
+ * does not contain the requested route behaves exactly like a missing range.
+ * `tolerant` (deploy-time `RANGE_CHECK = "tolerant"`) keeps the numeric and
+ * length contract but treats `active = false` and foreign route scopes as hits.
  */
 export function findRange(
   ranges: TagRange[],
   tagValue: bigint,
   length: TagLength,
+  route: ScanRoute,
+  tolerant = false,
 ): TagRange | null {
   if (!isValidRangeIndex(ranges)) {
     return null;
@@ -336,7 +482,10 @@ export function findRange(
     } else if (tagValue > end) {
       lower = index + 1;
     } else {
-      return range.length === length && range.active ? range : null;
+      return range.length === length &&
+        (tolerant || (range.active && rangeAppliesToRoute(range.routes, route)))
+        ? range
+        : null;
     }
   }
 
@@ -452,29 +601,52 @@ async function resolveFeatures(
 
 /**
  * Resolves a complete tag only after the caller has completed Feistel decoding.
- * A valid active range is mandatory before reading direct tag assignments or
- * features.
+ * In `enforce` mode a valid active range for the requested route is mandatory
+ * before reading direct tag assignments or features. `tolerant` keeps the range
+ * as group source but ignores `active` and `routes`; `off` skips the index and
+ * uses the deploy-time fallback group instead.
  */
 export async function resolveTag(
   tagValue: bigint,
   tagLength: TagLength,
+  route: ScanRoute,
   config: KVNamespace,
+  policy: ResolvePolicy = { fallbackGroupId: null, mode: "enforce" },
 ): Promise<Omit<ResolvedTag, "id"> | null> {
-  const rangeIndex = await config.get<unknown>(RANGE_INDEX_KEY, "json");
+  let range: TagRange | null = null;
+  let groupId: string;
 
-  if (!isTagRangeIndex(rangeIndex)) {
-    return null;
+  if (policy.mode === "off") {
+    if (!policy.fallbackGroupId) {
+      return null;
+    }
+
+    groupId = policy.fallbackGroupId;
+  } else {
+    const rangeIndex = await config.get<unknown>(RANGE_INDEX_KEY, "json");
+
+    if (!isTagRangeIndex(rangeIndex)) {
+      return null;
+    }
+
+    range = findRange(
+      rangeIndex.ranges,
+      tagValue,
+      tagLength,
+      route,
+      policy.mode === "tolerant",
+    );
+
+    if (!range) {
+      return null;
+    }
+
+    groupId = range.groupId;
   }
 
-  const range = findRange(rangeIndex.ranges, tagValue, tagLength);
+  const groupValue = await config.get<unknown>(`group:${groupId}`, "json");
 
-  if (!range) {
-    return null;
-  }
-
-  const groupValue = await config.get<unknown>(`group:${range.groupId}`, "json");
-
-  if (!isTagGroup(groupValue) || groupValue.id !== range.groupId) {
+  if (!isTagGroup(groupValue) || groupValue.id !== groupId) {
     return null;
   }
 
@@ -484,10 +656,9 @@ export async function resolveTag(
     return null;
   }
 
-  const rangeAssignment = await getAssignment(
-    config,
-    `range-rule:${range.id}`,
-  );
+  const rangeAssignment = range
+    ? await getAssignment(config, `range-rule:${range.id}`)
+    : null;
 
   if (rangeAssignment === "invalid") {
     return null;
@@ -745,6 +916,13 @@ function isAppRoutingRecord(value: unknown, tagId: string): value is AppRoutingR
 }
 
 async function resolveAppRoutingRecord(env: Env, tagId: string): Promise<AppRoutingRecord | null> {
+  // Staging environments may run without the D1 binding until the explicit D1
+  // gate. That is not an error: the KV projection stays authoritative and
+  // internal routing records simply do not exist yet.
+  if (!env.TAG_ROUTING) {
+    return null;
+  }
+
   const result = await env.TAG_ROUTING.prepare(
     "SELECT tag_id, status, target_type, external_url, protection_mode, access_version, content_revision FROM tag_routing WHERE tag_id = ?1 LIMIT 1",
   ).bind(tagId).first<unknown>();
@@ -834,7 +1012,13 @@ export const handleRequest: ExportedHandlerFetchHandler<Env> = async (
     return notFound();
   }
 
-  const resolved = await resolveTag(tagValue, tagRequest.length, env.TAG_CONFIG);
+  const resolved = await resolveTag(
+    tagValue,
+    tagRequest.length,
+    tagRequest.route,
+    env.TAG_CONFIG,
+    resolvePolicy(env),
+  );
 
   if (!resolved) {
     return notFound();
@@ -856,13 +1040,18 @@ export const handleRequest: ExportedHandlerFetchHandler<Env> = async (
         length: tagRequest.length.toString(),
         groupId: resolved.group.id,
       },
-      env.REDIRECT_SIGNING_SECRET_S01,
+      resolveRedirectSigningSecret(env),
     );
 
     return response ?? notFound();
   }
   if (appRouting?.target_type === "internal") {
-    return await toAppBootstrapRedirect(tagRequest.id, appRouting, env.PAGES_URL_TEMPLATE, env.APP_BOOTSTRAP_SECRET_S01) ?? notFound();
+    return await toAppBootstrapRedirect(
+      tagRequest.id,
+      appRouting,
+      env.PAGES_URL_TEMPLATE,
+      resolveAppBootstrapSecret(env),
+    ) ?? notFound();
   }
 
   // Legacy projection fallback: W3D publishes D1 records before enabling this
@@ -874,7 +1063,7 @@ export const handleRequest: ExportedHandlerFetchHandler<Env> = async (
     decodedValue: tagValue.toString(),
     length: tagRequest.length.toString(),
     groupId: resolved.group.id,
-  }, env.REDIRECT_SIGNING_SECRET_S01);
+  }, resolveRedirectSigningSecret(env));
   return response ?? notFound();
 };
 

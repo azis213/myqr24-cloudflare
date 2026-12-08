@@ -2,7 +2,6 @@
   "name": "edge-router-local",
   "environment": "local",
   "baseUrl": "http://127.0.0.1:8788",
-  "token": "",
   "requests": {
     "encode": {
       "length": 10,

@@ -22,14 +22,29 @@ alternativ steht `Invoke-WebRequest` als Transport zur Verfügung.
 - Der gemeinsame Loader liest `apps/tag-app/.dev.vars` und
   `apps/edge-router/.dev.vars` ein. Für die Tag-App werden automatisch
   `APP_LOCAL_SEED_KEY`, `APP_BOOTSTRAP_SECRET_S01`,
-  `APP_CONTENT_PUBLISH_KEY_S01` und `TAG_CONTENT_API_KEY_S01` verwendet; der
-  Codec-Bearer-Token kommt aus `TAG_CODEC_API_KEY_S01` in
-  `apps/edge-router/.dev.vars`. Weitere lokale Parameter können dort als
-  `MYQR_TAG_APP_API_BASE_URL`, `MYQR_CODEC_BASE_URL`, `MYQR_TAG_ID`,
-  `MYQR_TAG_NUMERIC_ID`, `MYQR_TAG_ELEMENT_ID`, `MYQR_TAG_ACCESS_VERSION` und
-  `MYQR_TAG_CONTENT_REVISION` gesetzt werden. Sie überschreiben die Defaults.
-  Die API-URL und TAG-Parameter kommen ansonsten aus dem jeweiligen
-  Environment-JSON.
+  `APP_CONTENT_PUBLISH_KEY_S01` und `TAG_CONTENT_API_KEY_S01` verwendet.
+  Die Edge-Router-Collections beziehen ihren Bearer-Token ausschließlich aus
+  `apps/edge-router/.dev.vars` und verwenden exakt die Namen aus
+  `apps/edge-router/.dev.vars.example`:
+
+  | Collection | `.dev.vars`-Key |
+  | --- | --- |
+  | `edge-router-local` (Codec) | `TAG_CODEC_API_KEY_S01` |
+
+  `FEISTEL_SECRET_S01` wird als `feistelSecret` geladen, aber von den Tests nie
+  gesendet. Die Environment-JSONs enthalten bewusst **keinen** `token`; fehlt der
+  jeweilige Key in `.dev.vars`, bricht der Loader mit einer Meldung ab, die den
+  erwarteten Variablennamen nennt.
+- Wrangler parst `.dev.vars` mit dotenv-Semantik: Ein **unquotiertes `#`** beginnt
+  einen Kommentar und schneidet den Wert ab. Solche Werte in einfache
+  Anführungszeichen setzen (`TAG_CODEC_API_KEY_S01='abc#def'`), sonst laufen Test
+  und Worker mit unterschiedlichen Tokens und die API antwortet `401`. Weitere
+  lokale Parameter können in
+  `.dev.vars` als `MYQR_TAG_APP_API_BASE_URL`, `MYQR_CODEC_BASE_URL`,
+  `MYQR_TAG_ID`, `MYQR_TAG_NUMERIC_ID`, `MYQR_TAG_ELEMENT_ID`,
+  `MYQR_TAG_ACCESS_VERSION` und `MYQR_TAG_CONTENT_REVISION` gesetzt werden. Sie
+  überschreiben die Defaults. Die API-URL und TAG-Parameter kommen ansonsten aus
+  dem jeweiligen Environment-JSON.
 - `apps/tag-app/.dev.vars.example` listet `APP_CONTENT_PUBLISH_KEY_S01`, aber
   falls diese Variable in der echten `.dev.vars` fehlt, kann der Publisher-Test
   nicht authentifizieren. Ergänze den Secret dort selbst; der Loader zeigt
@@ -66,6 +81,11 @@ Im Repository-Root:
 pwsh -NoProfile -File test/91-pwsh-api-unit-tests/Invoke-ApiUnitTests.ps1 -Collection edge-router-local
 pwsh -NoProfile -File test/91-pwsh-api-unit-tests/Invoke-ApiUnitTests.ps1 -Collection tag-content-local
 ```
+
+Der Bearer-Token der Edge-Router-Suite kommt aus `TAG_CODEC_API_KEY_S01` in
+`apps/edge-router/.dev.vars`; die Suite spricht den Codec-Worker auf Port `8788`
+an. Den Range-Index der Staging-Umgebung veröffentlicht dagegen
+`test/20-test-staging/publish-range-index-staging.ps1` (kein HTTP-Endpunkt).
 
 Staging nur bewusst und explizit starten:
 

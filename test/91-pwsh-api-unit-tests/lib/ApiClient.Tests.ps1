@@ -37,11 +37,20 @@ Describe 'API Client helpers' {
     It 'lädt verfügbare lokale Secrets aus apps/tag-app/.dev.vars und apps/edge-router/.dev.vars' {
         $environmentRoot = Join-Path $PSScriptRoot '..\environments'
         $tagApp = Get-ApiTestEnvironment (Join-Path $environmentRoot 'tag-content-local.json')
-        $codec = Get-ApiTestEnvironment (Join-Path $environmentRoot 'edge-router-local.json')
+        $codec = Get-ApiTestEnvironment -Path (Join-Path $environmentRoot 'edge-router-local.json') -Collection 'edge-router-local'
         Assert-ApiTrue (-not [string]::IsNullOrWhiteSpace([string]$tagApp.localSeedKey)) 'APP_LOCAL_SEED_KEY wurde nicht geladen.'
         Assert-ApiTrue (-not [string]::IsNullOrWhiteSpace([string]$tagApp.bootstrapSecret)) 'APP_BOOTSTRAP_SECRET_S01 wurde nicht geladen.'
         Assert-ApiTrue (-not [string]::IsNullOrWhiteSpace([string]$tagApp.contentApiKey)) 'TAG_CONTENT_API_KEY_S01 wurde nicht geladen.'
         Assert-ApiTrue (-not [string]::IsNullOrWhiteSpace([string]$codec.token)) 'TAG_CODEC_API_KEY_S01 wurde nicht geladen.'
+        Assert-ApiTrue (-not [string]::IsNullOrWhiteSpace([string]$codec.feistelSecret)) 'FEISTEL_SECRET_S01 wurde nicht geladen.'
+    }
+
+    It 'bezieht Edge-Router-Credentials ausschließlich aus apps/edge-router/.dev.vars' {
+        $environmentRoot = Join-Path $PSScriptRoot '..\environments'
+        foreach ($file in @('edge-router-local.json')) {
+            $environment = Get-Content -Raw -LiteralPath (Join-Path $environmentRoot $file) | ConvertFrom-Json -AsHashtable
+            Assert-ApiTrue (-not $environment.ContainsKey('token')) "$file darf keinen token enthalten; Quelle ist apps/edge-router/.dev.vars."
+        }
     }
 
     It 'definiert ein getrenntes, explizit als staging markiertes Environment' {

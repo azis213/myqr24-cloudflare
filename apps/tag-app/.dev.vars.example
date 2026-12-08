@@ -1,12 +1,17 @@
 # Local-only synthetic values. Never commit this file.
-APP_BOOTSTRAP_SECRET_S01=local-bootstrap-secret-change-me-000000000001
-APP_PIN_PEPPER_S01=local-pin-pepper-change-me-00000000000000002
-APP_MEDIA_SIGNER_KEY_S01=local-media-signer-key-change-me-000000003
-APP_LOCAL_SEED_KEY=local-seed-key-change-me-000000000000000004
+#
+# All values are single-quoted so the examples are dotenv-safe: Wrangler parses
+# `.dev.vars` with dotenv semantics where an unquoted `#` starts a comment and
+# truncates the value. Wrangler, the API test loader and the staging secret
+# import helper strip the surrounding quotes.
+APP_BOOTSTRAP_SECRET_S01='local-bootstrap-secret-change-me-000000000001'
+APP_PIN_PEPPER_S01='local-pin-pepper-change-me-00000000000000002'
+APP_MEDIA_SIGNER_KEY_S01='local-media-signer-key-change-me-000000003'
+APP_LOCAL_SEED_KEY='local-seed-key-change-me-000000000000000004'
 # Publisher-Secret für PUT /api/v1/tags/{tagId}/content (TAG-Content-Template-Upload).
-APP_CONTENT_PUBLISH_KEY_S01=local-content-publish-key-change-me-0000000005
+APP_CONTENT_PUBLISH_KEY_S01='local-content-publish-key-change-me-0000000005'
 # TAG-APP server-to-server content item upload/delete API key.
-TAG_CONTENT_API_KEY_S01=local-content-key-change-mee-00000000000006
+TAG_CONTENT_API_KEY_S01='local-content-key-change-mee-00000000000006'
 
-TAG-TEST-ADMIN-KEY-S01=local-test-admin-key-000000000000000007
-TAG_TEST_ADMIN_ENVIRONMENT=staging
+TAG_TEST_ADMIN_KEY_S01='local-test-admin-key-000000000000000007'
+TAG_TEST_ADMIN_ENVIRONMENT='staging'

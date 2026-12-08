@@ -12,10 +12,12 @@ import {
   isTagLength,
   type TagLength,
 } from "./codec";
+import { resolveCodecApiKey, type SecretSource } from "./secrets";
 
-export interface CodecEnv {
-  FEISTEL_SECRET_S01: string;
-  TAG_CODEC_API_KEY_S01: string;
+export interface CodecEnv extends SecretSource {
+  /** Versioned secret names only; the unversioned legacy names are not read. */
+  FEISTEL_SECRET_S01?: string;
+  TAG_CODEC_API_KEY_S01?: string;
 }
 
 interface EncodeRequest {
@@ -93,12 +95,13 @@ function constantTimeEquals(left: string, right: string): boolean {
 
 function hasValidAuthorization(request: Request, env: CodecEnv): boolean {
   const authorization = request.headers.get("authorization");
+  const apiKey = resolveCodecApiKey(env);
 
   return (
     authorization !== null &&
     authorization.startsWith("Bearer ") &&
-    env.TAG_CODEC_API_KEY_S01.length > 0 &&
-    constantTimeEquals(authorization.slice(7), env.TAG_CODEC_API_KEY_S01)
+    apiKey.length > 0 &&
+    constantTimeEquals(authorization.slice(7), apiKey)
   );
 }
 

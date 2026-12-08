@@ -22,8 +22,8 @@ elseif (-not [IO.Path]::IsPathRooted($Environment)) { $Environment = Join-Path $
 $environmentPath = (Resolve-Path -LiteralPath $Environment).Path
 $modulePath = Join-Path $root 'lib\ApiClient.psm1'
 Import-Module $modulePath -Force
-$config = Get-ApiTestEnvironment $environmentPath
 $testCollection = if ($Collection -like 'edge-router-*') { 'edge-router-local' } else { 'tag-content-local' }
+$config = Get-ApiTestEnvironment -Path $environmentPath -Collection $testCollection
 $config = Set-ApiEnvironmentOverrides -Environment $config -Collection $testCollection
 
 if ($testCollection -eq 'tag-content-local' -and $config.environment -eq 'staging') {

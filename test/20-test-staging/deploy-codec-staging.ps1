@@ -9,13 +9,15 @@ $ErrorActionPreference = 'Stop'
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $edgeRouterPath = Join-Path $repositoryRoot 'apps\edge-router'
 $codecConfigPath = Join-Path $edgeRouterPath 'wrangler.codec.toml'
+$modulePath = Join-Path $PSScriptRoot 'staging-deployment.ps1'
 $expectedWorkerName = 'myqr24-tag-codec-staging'
 $expectedCustomDomain = 'internal.s.myqr24.com'
 $expectedCodecRoute = 'internal.s.myqr24.com/api/v1/codec/*'
 
-if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {
-    throw 'npm wurde nicht gefunden. Bitte Node.js installieren und sicherstellen, dass npm in PATH verfügbar ist.'
+if (-not (Test-Path -LiteralPath $modulePath -PathType Leaf)) {
+    throw "Das gemeinsame Staging-Deployment-Modul fehlt: $modulePath"
 }
+. $modulePath
 
 if (-not (Test-Path -LiteralPath $codecConfigPath -PathType Leaf)) {
     throw "Die Codec-Worker-Konfiguration fehlt: $codecConfigPath"
@@ -31,13 +33,9 @@ if ($codecConfig -notmatch '(?m)^\[env\.staging\]\s*$' -or
     throw 'Die Codec-Wrangler-Konfiguration entspricht nicht den verifizierten Remote-Routen und Observability-Einstellungen.'
 }
 
-$npxExecutable = Get-Command npx.cmd -CommandType Application -ErrorAction SilentlyContinue |
-    Select-Object -First 1 -ExpandProperty Source
-if (-not $npxExecutable) {
-    throw 'Die echte npx.cmd-Anwendung wurde nicht gefunden.'
-}
+$npxExecutable = Get-StagingNpxExecutable
 
-$codecHost = 'internal.s.myqr24.com'
+$codecHost = $expectedCustomDomain
 try {
     $hostRecords = Resolve-DnsName -Name $codecHost -Type A -ErrorAction Stop |
         Where-Object Type -eq 'A'
@@ -54,26 +52,18 @@ Write-Host ''
 Write-Host 'Staging-Codec-Worker wird gebaut und nach Cloudflare deployt ...' -ForegroundColor Cyan
 Write-Host "Worker: $expectedWorkerName" -ForegroundColor Green
 Write-Host "Custom Domain: https://$codecHost (enabled; previews enabled)" -ForegroundColor Green
-Write-Host "Codec route: https://$codecHost/api/v1/codec/*" -ForegroundColor Green
+Write-Host "Codec route: https://$expectedCodecRoute" -ForegroundColor Green
+Write-Host 'Secrets werden ausschließlich geprüft, nie geschrieben oder rotiert.' -ForegroundColor Yellow
+Write-Host 'Gelesen werden nur die versionierten Namen FEISTEL_SECRET_S01 und TAG_CODEC_API_KEY_S01.' -ForegroundColor Yellow
 Write-Host ''
 
-Push-Location $edgeRouterPath
-try {
-    & $npxExecutable wrangler deploy --dry-run --config wrangler.codec.toml --env staging --strict
-    if ($LASTEXITCODE -ne 0) {
-        throw "Der Codec-Worker-Staging-Build ist fehlgeschlagen (Exit-Code $LASTEXITCODE)."
-    }
+Invoke-StagingWorkerDeploy -NpxExecutable $npxExecutable `
+    -WorkingDirectory $edgeRouterPath `
+    -ConfigPath 'wrangler.codec.toml' `
+    -WorkerName $expectedWorkerName `
+    -SecretGroups ([ordered]@{
+        feistel = @('FEISTEL_SECRET_S01')
+        apiKey  = @('TAG_CODEC_API_KEY_S01')
+    }) `
+    -DryRun:$DryRun
 
-    if ($DryRun) {
-        Write-Host 'Dry-Run abgeschlossen; es wurde nichts deployt.' -ForegroundColor Cyan
-        return
-    }
-
-    & $npxExecutable wrangler deploy --config wrangler.codec.toml --env staging --strict
-    if ($LASTEXITCODE -ne 0) {
-        throw "Der Codec-Worker konnte nicht nach Staging deployt werden (Exit-Code $LASTEXITCODE)."
-    }
-}
-finally {
-    Pop-Location
-}

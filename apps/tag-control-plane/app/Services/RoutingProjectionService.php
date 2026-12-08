@@ -42,6 +42,11 @@ final class RoutingProjectionService
             $documents['tag-range-index']['ranges'][] = [
                 'id' => $range->range_id, 'start' => $range->start_value, 'end' => $range->end_value,
                 'groupId' => $range->group_id, 'length' => $range->length, 'active' => $range->is_active,
+                // Scan route scope of the projection. The range model carries no
+                // route column yet, so the current default grants the canonical
+                // `/t/` family only; `/t1/` stays reserved until it gets its own
+                // decoder context.
+                'routes' => ['t'],
             ];
             $documents['group:'.$group->group_id] = ['id' => $group->group_id, 'featureIds' => array_values($group->feature_ids)];
         }

@@ -13,5 +13,5 @@ body:
 auth:
   type: bearer
   credentials:
-    token: Bearer {{token-api}}
+    token: "{{token-api}}"
 order: 1000

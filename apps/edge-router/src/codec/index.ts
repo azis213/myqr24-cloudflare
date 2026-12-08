@@ -6,7 +6,11 @@
  * this exact source code but receive only their respective least-privilege
  * secrets.
  */
+import { resolveFeistelSecret, type SecretSource } from "../secrets";
+
 export type TagLength = 6 | 8 | 10;
+
+export type { SecretSource };
 
 export interface PublicTagId {
   id: string;
@@ -49,12 +53,29 @@ export function isTagLength(value: unknown): value is TagLength {
   return value === 6 || value === 8 || value === 10;
 }
 
+/**
+ * Canonical bounds are precomputed per supported length. `isCanonicalValue`
+ * runs for every decoded TAG and twice per index range, so the repeated BigInt
+ * exponentiation was a measurable share of the scan CPU budget.
+ */
+const BASE36_LOWER_BOUNDS: Record<TagLength, bigint> = {
+  6: 36n ** 4n,
+  8: 36n ** 6n,
+  10: 36n ** 8n,
+};
+
+const BASE36_UPPER_BOUNDS: Record<TagLength, bigint> = {
+  6: 36n ** 6n,
+  8: 36n ** 8n,
+  10: 36n ** 10n,
+};
+
 export function base36UpperBound(length: TagLength): bigint {
-  return 36n ** BigInt(length);
+  return BASE36_UPPER_BOUNDS[length] ?? 36n ** BigInt(length);
 }
 
 export function base36LowerBound(length: TagLength): bigint {
-  return 36n ** BigInt(length - 2);
+  return BASE36_LOWER_BOUNDS[length] ?? 36n ** BigInt(length - 2);
 }
 
 export function isCanonicalValue(value: bigint, length: TagLength): boolean {
@@ -245,10 +266,12 @@ export async function encodeFeistel(
 
 /**
  * Decodes a public tag ID into its complete canonical integer value.
+ * Accepts the versioned secret name and falls back to the legacy name so a
+ * deployment without a secret rotation keeps decoding identical tag IDs.
  */
 export async function decodeTagId(
   tag: PublicTagId,
-  secrets: Pick<{ FEISTEL_SECRET_S01: string }, "FEISTEL_SECRET_S01">,
+  secrets: SecretSource,
 ): Promise<bigint | null> {
   const encryptedValue = parseBase36(tag.id);
 
@@ -259,7 +282,7 @@ export async function decodeTagId(
   return decodeFeistel(
     encryptedValue,
     tag.length,
-    secrets.FEISTEL_SECRET_S01,
+    resolveFeistelSecret(secrets),
   );
 }
 
@@ -269,12 +292,12 @@ export async function decodeTagId(
 export async function encodeTagId(
   decodedValue: bigint,
   length: TagLength,
-  secrets: Pick<{ FEISTEL_SECRET_S01: string }, "FEISTEL_SECRET_S01">,
+  secrets: SecretSource,
 ): Promise<{ tagId: string; decodedValue: bigint } | null> {
   const encryptedValue = await encodeFeistel(
     decodedValue,
     length,
-    secrets.FEISTEL_SECRET_S01,
+    resolveFeistelSecret(secrets),
   );
   const tagId =
     encryptedValue === null ? null : formatBase36(encryptedValue, length);

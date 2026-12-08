@@ -50,7 +50,7 @@ Die Komponente führt weder eine TAG-Verwaltungsdatenbank noch eine Content-, Ow
 
 | KV-Objekt | Key | Beziehung / Inhalt | Zulässige Attribute |
 | --- | --- | --- | --- |
-| Range Index | `tag-range-index` | globale Liste aller aktiven/inaktiven TAG-Ranges | Version, `rangeId`, dezimale `start`/`end`, `length`, `groupId`, `active` |
+| Range Index | `tag-range-index` | globale Liste aller aktiven/inaktiven TAG-Ranges | Version, `rangeId`, dezimale `start`/`end`, `length`, `groupId`, `active`, optional `routes` (Routenfamilien-Scope) |
 | Range Rule | `range-rule:{rangeId}` | Feature-Zuweisung einer Range | `featureIds` |
 | Group Rule | `group:{groupId}` | Standard-Feature-Zuweisung der Gruppe | `id`, `featureIds` |
 | Direct TAG Rule | `tag:{decodedValue}` | spezifische Feature-Zuweisung nach erfolgreicher Range-Bestätigung | `featureIds` |

@@ -11,6 +11,11 @@ import {
   handleRequest,
   isValidRangeIndex,
   parseBase36,
+  REQUIRED_SECRET_NAMES,
+  resolveAppBootstrapSecret,
+  resolveFeistelSecret,
+  resolvePolicy,
+  resolveRedirectSigningSecret,
   resolveTag,
   toPagesDefaultRedirect,
   toSafeRedirect,
@@ -18,6 +23,7 @@ import {
   type FeatureAssignment,
   type RedirectFeature,
   type ScanEnvironment,
+  type SecretSource,
   type TagLength,
   type TagRange,
 } from "../src/index";
@@ -40,12 +46,14 @@ function createEnv(
   entries: Record<string, unknown>,
   reads: string[] = [],
   environment: ScanEnvironment = "production",
+  vars: Pick<Env, "RANGE_CHECK" | "RANGE_FALLBACK_GROUP_ID"> = {},
 ): Env {
   const hasInternalFixture = Object.values(entries).some(
     (entry) => typeof entry === "object" && entry !== null && (entry as { type?: unknown }).type === "json",
   );
   return {
     ...secrets,
+    ...vars,
     SCAN_ENVIRONMENT: environment,
     PAGES_URL_TEMPLATE: "https://app.example.test/tag/{tagId}",
     TAG_CONFIG: createConfig(entries, reads),
@@ -74,8 +82,9 @@ function range(
   length: TagLength,
   groupId = "group-default",
   active = true,
+  routes?: string[],
 ): TagRange {
-  return {
+  const entry: TagRange = {
     id,
     start: value.toString(),
     end: value.toString(),
@@ -83,6 +92,8 @@ function range(
     length,
     active,
   };
+
+  return routes === undefined ? entry : { ...entry, routes };
 }
 
 function rangeIndex(ranges: TagRange[]): Record<string, unknown> {
@@ -141,10 +152,11 @@ async function workerResponse(
   entries: Record<string, unknown>,
   reads: string[] = [],
   environment: ScanEnvironment = "production",
+  vars: Pick<Env, "RANGE_CHECK" | "RANGE_FALLBACK_GROUP_ID"> = {},
 ): Promise<Response> {
   return handleRequest(
     request as Parameters<typeof handleRequest>[0],
-    createEnv(entries, reads, environment),
+    createEnv(entries, reads, environment, vars),
     {} as ExecutionContext,
   );
 }
@@ -166,37 +178,37 @@ describe("URL extraction", () => {
     [
       "https://p.qr4.uk/T/Ab12Cd",
       "production",
-      { id: "ab12cd", length: 6 },
+      { id: "ab12cd", length: 6, route: "t" },
     ],
     [
       "https://p.qr4.uk/T/Ab12Cd34",
       "production",
-      { id: "ab12cd34", length: 8 },
+      { id: "ab12cd34", length: 8, route: "t" },
     ],
     [
       "https://p.myqr24.com/t1/ab12cd34",
       "production",
-      { id: "ab12cd34", length: 8 },
+      { id: "ab12cd34", length: 8, route: "t1" },
     ],
     [
       "https://s.qr4.uk/t/Ab12Cd34",
       "staging",
-      { id: "ab12cd34", length: 8 },
+      { id: "ab12cd34", length: 8, route: "t" },
     ],
     [
       "https://s.myqr24.com/T1/Ab12Cd",
       "staging",
-      { id: "ab12cd", length: 6 },
+      { id: "ab12cd", length: 6, route: "t1" },
     ],
     [
       "https://s.myqr24.com/T1/ab12cd34",
       "staging",
-      { id: "ab12cd34", length: 8 },
+      { id: "ab12cd34", length: 8, route: "t1" },
     ],
     [
       "https://s.myqr24.com/T1/Ab12Cd34Ef",
       "staging",
-      { id: "ab12cd34ef", length: 10 },
+      { id: "ab12cd34ef", length: 10, route: "t1" },
     ],
   ])(
     "TC-URL-001/002 extracts an eight-character tag from a case-insensitive route",
@@ -354,7 +366,7 @@ describe("canonical ID primitives", () => {
     const tagId = formatBase36(36n ** 4n, 6)!;
     const request = extractTagRequest(new URL(`https://p.qr4.uk/t/${tagId}`));
 
-    expect(request).toEqual({ id: tagId, length: 6 });
+    expect(request).toEqual({ id: tagId, length: 6, route: "t" });
     await expect(decodeTagId(request!, secrets)).resolves.not.toBeNull();
   });
 
@@ -383,14 +395,16 @@ describe("range validation", () => {
     const tag = await sixTag();
     const ranges = [range("range-six", tag.value, 6)];
 
-    expect(findRange(ranges, tag.value, 6)?.id).toBe("range-six");
-    expect(findRange(ranges, tag.value, 8)).toBeNull();
+    expect(findRange(ranges, tag.value, 6, "t")?.id).toBe("range-six");
+    expect(findRange(ranges, tag.value, 8, "t")).toBeNull();
   });
 
   it("TC-RANGE-002 rejects an inactive matching range", async () => {
     const tag = await sixTag();
 
-    expect(findRange([range("range-six", tag.value, 6, "group-default", false)], tag.value, 6)).toBeNull();
+    expect(
+      findRange([range("range-six", tag.value, 6, "group-default", false)], tag.value, 6, "t"),
+    ).toBeNull();
   });
 
   it("TC-RANGE-004 rejects overlapping or malformed global indexes", () => {
@@ -453,6 +467,109 @@ describe("range validation", () => {
       ]),
     ).toBe(true);
   });
+
+  it("TC-RANGE-006 scopes a range to the scan route family it declares", async () => {
+    const tag = await sixTag();
+    const entries = {
+      ...rangeIndex([
+        range("range-six", tag.value, 6, "group-default", true, ["t"]),
+      ]),
+      "group:group-default": fixtures.groups["group-default"],
+      "feature:json-default": activeFeature("json-default"),
+    };
+
+    const taggedRoute = await workerResponse(
+      requestFor(tag.id, undefined, "p.qr4.uk", "t"),
+      entries,
+    );
+    const reservedRoute = await workerResponse(
+      requestFor(tag.id, undefined, "p.qr4.uk", "t1"),
+      entries,
+    );
+
+    expect(taggedRoute.status).toBe(302);
+    expect(reservedRoute.status).toBe(404);
+  });
+
+  it("TC-RANGE-007 keeps ranges without route scope valid on every supported route", async () => {
+    const tag = await sixTag();
+    const entries = {
+      ...rangeIndex([range("range-six", tag.value, 6)]),
+      "group:group-default": fixtures.groups["group-default"],
+      "feature:json-default": activeFeature("json-default"),
+    };
+
+    const taggedRoute = await workerResponse(
+      requestFor(tag.id, undefined, "p.qr4.uk", "t"),
+      entries,
+    );
+    const reservedRoute = await workerResponse(
+      requestFor(tag.id, undefined, "p.qr4.uk", "t1"),
+      entries,
+    );
+
+    expect(taggedRoute.status).toBe(302);
+    expect(reservedRoute.status).toBe(302);
+  });
+
+  it("TC-RANGE-008 rejects malformed route scopes and neutralises the index", async () => {
+    const tag = await sixTag();
+    const malformed: unknown[] = [
+      [],
+      "t",
+      ["t", "t"],
+      ["T"],
+      ["t1", ""],
+      [""],
+    ];
+
+    for (const routes of malformed) {
+      expect(
+        isValidRangeIndex([
+          range(
+            "range-six",
+            tag.value,
+            6,
+            "group-default",
+            true,
+            routes as string[],
+          ),
+        ]),
+      ).toBe(false);
+    }
+
+    expect(
+      isValidRangeIndex([
+        range("range-six", tag.value, 6, "group-default", true, ["t", "t1"]),
+      ]),
+    ).toBe(true);
+  });
+
+  it("TC-RANGE-009 keeps well-formed unknown route tokens readable but inert", async () => {
+    const tag = await sixTag();
+    const entries = {
+      ...rangeIndex([
+        range("range-six", tag.value, 6, "group-default", true, ["t9"]),
+      ]),
+      "group:group-default": fixtures.groups["group-default"],
+      "feature:json-default": activeFeature("json-default"),
+    };
+    const reads: string[] = [];
+
+    expect(
+      findRange(
+        [range("range-six", tag.value, 6, "group-default", true, ["t9"])],
+        tag.value,
+        6,
+        "t",
+      ),
+    ).toBeNull();
+
+    const response = await workerResponse(requestFor(tag.id), entries, reads);
+
+    expect(response.status).toBe(404);
+    expect(reads).toEqual(["tag-range-index"]);
+  });
 });
 
 describe("feature assignment priority", () => {
@@ -473,7 +590,7 @@ describe("feature assignment priority", () => {
       "feature:redirect-tag": activeFeature("redirect-tag"),
     };
 
-    const resolved = await resolveTag(tag.value, 6, createConfig(entries));
+    const resolved = await resolveTag(tag.value, 6, "t", createConfig(entries));
 
     expect(resolved?.features.map((feature) => feature.id)).toEqual([
       "redirect-tag",
@@ -494,7 +611,7 @@ describe("feature assignment priority", () => {
       "feature:redirect-range": activeFeature("redirect-range"),
     };
 
-    const resolved = await resolveTag(tag.value, 6, createConfig(entries));
+    const resolved = await resolveTag(tag.value, 6, "t", createConfig(entries));
 
     expect(resolved?.features.map((feature) => feature.id)).toEqual([
       "redirect-range",
@@ -510,7 +627,7 @@ describe("feature assignment priority", () => {
       "feature:json-default": activeFeature("json-default"),
     };
 
-    const resolved = await resolveTag(tag.value, 6, createConfig(entries));
+    const resolved = await resolveTag(tag.value, 6, "t", createConfig(entries));
 
     expect(resolved?.features.map((feature) => feature.id)).toEqual([
       "json-default",
@@ -544,7 +661,7 @@ describe("feature assignment priority", () => {
       [`tag:${tag.value}`]: { featureIds: ["not valid"] },
     };
 
-    await expect(resolveTag(tag.value, 6, createConfig(entries))).resolves.toBeNull();
+    await expect(resolveTag(tag.value, 6, "t", createConfig(entries))).resolves.toBeNull();
   });
 });
 
@@ -845,3 +962,478 @@ describe("eight- and ten-character edge integration", () => {
     expectBootstrapLocation(response.headers.get("location"), tag.id);
   });
 });
+
+describe("deploy-time range check mode", () => {
+  const fallbackGroup = {
+    id: "group-fallback",
+    featureIds: ["redirect-default"],
+  };
+  const offVars: Pick<Env, "RANGE_CHECK" | "RANGE_FALLBACK_GROUP_ID"> = {
+    RANGE_CHECK: "off",
+    RANGE_FALLBACK_GROUP_ID: "group-fallback",
+  };
+
+  it("TC-RANGE-CHECK-001 keeps enforcing when RANGE_CHECK is absent", async () => {
+    const tag = await sixTag();
+    const reads: string[] = [];
+    const response = await workerResponse(
+      requestFor(tag.id),
+      {
+        ...rangeIndex([]),
+        "group:group-fallback": fallbackGroup,
+        "feature:redirect-default": activeFeature("redirect-default"),
+      },
+      reads,
+    );
+
+    expect(response.status).toBe(404);
+    expect(reads).toEqual(["tag-range-index"]);
+  });
+
+  it("TC-RANGE-CHECK-002 treats every unknown selector value as enforce", async () => {
+    const tag = await sixTag();
+    const entries = {
+      ...rangeIndex([]),
+      "group:group-fallback": fallbackGroup,
+      "feature:redirect-default": activeFeature("redirect-default"),
+    };
+
+    for (const value of ["false", "true", "OFF", "Enforce", " tolerant", "", "enabled"]) {
+      const reads: string[] = [];
+      const response = await workerResponse(requestFor(tag.id), entries, reads, "production", {
+        RANGE_CHECK: value,
+        RANGE_FALLBACK_GROUP_ID: "group-fallback",
+      });
+
+      expect(response.status, value).toBe(404);
+      expect(reads, value).toEqual(["tag-range-index"]);
+    }
+  });
+
+  it("TC-RANGE-CHECK-003 keeps rejecting inactive ranges in enforce mode", async () => {
+    const tag = await sixTag();
+    const response = await workerResponse(requestFor(tag.id), {
+      ...rangeIndex([range("range-inactive", tag.value, 6, "group-default", false)]),
+      "group:group-default": fixtures.groups["group-default"],
+      "feature:json-default": activeFeature("json-default"),
+    });
+
+    expect(response.status).toBe(404);
+  });
+
+  it("TC-RANGE-CHECK-004 resolves inactive ranges in tolerant mode", async () => {
+    const tag = await sixTag();
+    const response = await workerResponse(
+      requestFor(tag.id),
+      {
+        ...rangeIndex([range("range-inactive", tag.value, 6, "group-default", false)]),
+        "group:group-default": fixtures.groups["group-default"],
+        "feature:json-default": activeFeature("json-default"),
+      },
+      [],
+      "production",
+      { RANGE_CHECK: "tolerant" },
+    );
+
+    expect(response.status).toBe(302);
+    expectBootstrapLocation(response.headers.get("location"), tag.id);
+  });
+
+  it("TC-RANGE-CHECK-005 ignores the route scope only in tolerant mode", async () => {
+    const tag = await sixTag();
+    const entries = {
+      ...rangeIndex([range("range-t1", tag.value, 6, "group-default", true, ["t1"])]),
+      "group:group-default": fixtures.groups["group-default"],
+      "feature:json-default": activeFeature("json-default"),
+    };
+
+    expect((await workerResponse(requestFor(tag.id), entries)).status).toBe(404);
+
+    const tolerant = await workerResponse(requestFor(tag.id), entries, [], "production", {
+      RANGE_CHECK: "tolerant",
+    });
+
+    expect(tolerant.status).toBe(302);
+    expectBootstrapLocation(tolerant.headers.get("location"), tag.id);
+  });
+
+
+  it("TC-RANGE-CHECK-006 still requires a range hit in tolerant mode", async () => {
+    const tag = await sixTag();
+    const other = await eightTag();
+    const response = await workerResponse(
+      requestFor(tag.id),
+      {
+        ...rangeIndex([range("range-eight", other.value, 8)]),
+        "group:group-default": fixtures.groups["group-default"],
+        "feature:json-default": activeFeature("json-default"),
+      },
+      [],
+      "production",
+      { RANGE_CHECK: "tolerant" },
+    );
+
+    expect(response.status).toBe(404);
+  });
+
+  it("TC-RANGE-CHECK-007 keeps failing closed for a malformed index in tolerant mode", async () => {
+    const tag = await sixTag();
+    const reads: string[] = [];
+    const response = await workerResponse(
+      requestFor(tag.id),
+      {
+        ...rangeIndex([
+          range("range-a", tag.value, 6),
+          range("range-b", tag.value, 6),
+        ]),
+        "group:group-default": fixtures.groups["group-default"],
+        "feature:json-default": activeFeature("json-default"),
+      },
+      reads,
+      "production",
+      { RANGE_CHECK: "tolerant" },
+    );
+
+    expect(response.status).toBe(404);
+    expect(reads).toEqual(["tag-range-index"]);
+  });
+
+  it("TC-RANGE-CHECK-008 resolves without a range index when RANGE_CHECK is off", async () => {
+    const tag = await sixTag();
+    const reads: string[] = [];
+    const response = await workerResponse(
+      requestFor(tag.id),
+      {
+        "group:group-fallback": fallbackGroup,
+        "feature:redirect-default": activeFeature("redirect-default"),
+      },
+      reads,
+      "production",
+      offVars,
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      "https://destination.example.test/fixed",
+    );
+    expect(reads).toEqual([
+      "group:group-fallback",
+      `tag:${tag.value}`,
+      "feature:redirect-default",
+    ]);
+  });
+
+  it("TC-RANGE-CHECK-009 falls back to enforce without a valid fallback group", async () => {
+    const tag = await sixTag();
+    const entries = {
+      "group:group-fallback": fallbackGroup,
+      "feature:redirect-default": activeFeature("redirect-default"),
+    };
+
+    for (const fallbackGroupId of [undefined, "", "bad id", " group-fallback"]) {
+      const reads: string[] = [];
+      const vars: Pick<Env, "RANGE_CHECK" | "RANGE_FALLBACK_GROUP_ID"> =
+        fallbackGroupId === undefined
+          ? { RANGE_CHECK: "off" }
+          : { RANGE_CHECK: "off", RANGE_FALLBACK_GROUP_ID: fallbackGroupId };
+      const response = await workerResponse(
+        requestFor(tag.id),
+        entries,
+        reads,
+        "production",
+        vars,
+      );
+
+      expect(response.status, String(fallbackGroupId)).toBe(404);
+      expect(reads, String(fallbackGroupId)).toEqual(["tag-range-index"]);
+    }
+  });
+
+
+  it("TC-RANGE-CHECK-010 skips range assignments when RANGE_CHECK is off", async () => {
+    const tag = await sixTag();
+    const reads: string[] = [];
+    const response = await workerResponse(
+      requestFor(tag.id),
+      {
+        ...rangeIndex([range("range-default", tag.value, 6)]),
+        "group:group-fallback": fallbackGroup,
+        "range-rule:range-default": { featureIds: ["redirect-tag"] },
+        "feature:redirect-default": activeFeature("redirect-default"),
+      },
+      reads,
+      "production",
+      offVars,
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      "https://destination.example.test/fixed",
+    );
+    expect(
+      reads.some((key) => key === "tag-range-index" || key.startsWith("range-rule:")),
+    ).toBe(false);
+  });
+
+  it("TC-RANGE-CHECK-011 signs redirects with the fallback group when RANGE_CHECK is off", async () => {
+    const tag = await sixTag();
+    const response = await workerResponse(
+      requestFor(tag.id),
+      {
+        ...rangeIndex([range("range-default", tag.value, 6)]),
+        "group:group-fallback": {
+          id: "group-fallback",
+          featureIds: ["redirect-signed"],
+        },
+        "feature:redirect-signed": activeFeature("redirect-signed"),
+      },
+      [],
+      "production",
+      offVars,
+    );
+
+    expect(response.status).toBe(302);
+
+    const location = new URL(response.headers.get("location") ?? "");
+    const expiresAt = Number(location.searchParams.get("exp"));
+    const destination = new URL(location.toString());
+    destination.searchParams.delete("exp");
+    destination.searchParams.delete("sig");
+
+    const expectedSignature = await calculateRedirectSignature(
+      "redirect-signed",
+      destination,
+      {
+        decodedValue: tag.value.toString(),
+        groupId: "group-fallback",
+        length: "6",
+        tagId: tag.id,
+      },
+      expiresAt,
+      secrets.REDIRECT_SIGNING_SECRET_S01,
+    );
+
+    expect(location.searchParams.get("sig")).toBe(expectedSignature);
+  });
+
+
+  it("TC-RANGE-CHECK-012 normalises the selector exactly like the deployment contract", () => {
+    expect(resolvePolicy({})).toEqual({ fallbackGroupId: null, mode: "enforce" });
+    expect(resolvePolicy({ RANGE_CHECK: "enforce" })).toEqual({
+      fallbackGroupId: null,
+      mode: "enforce",
+    });
+    expect(resolvePolicy({ RANGE_CHECK: "tolerant" })).toEqual({
+      fallbackGroupId: null,
+      mode: "tolerant",
+    });
+    expect(
+      resolvePolicy({ RANGE_CHECK: "tolerant", RANGE_FALLBACK_GROUP_ID: "group-x" }),
+    ).toEqual({ fallbackGroupId: null, mode: "tolerant" });
+    expect(resolvePolicy({ RANGE_CHECK: "off" })).toEqual({
+      fallbackGroupId: null,
+      mode: "enforce",
+    });
+    expect(
+      resolvePolicy({ RANGE_CHECK: "off", RANGE_FALLBACK_GROUP_ID: "bad id" }),
+    ).toEqual({ fallbackGroupId: null, mode: "enforce" });
+    expect(
+      resolvePolicy({ RANGE_CHECK: "off", RANGE_FALLBACK_GROUP_ID: "group-x" }),
+    ).toEqual({ fallbackGroupId: "group-x", mode: "off" });
+  });
+
+  it("TC-RANGE-CHECK-013 keeps the length invariant in tolerant lookups", () => {
+    const value = 36n ** 4n + 12345n;
+    const eightValue = 36n ** 6n + 65n;
+
+    expect(
+      findRange([range("range-t1", value, 6, "group-default", true, ["t1"])], value, 6, "t"),
+    ).toBeNull();
+    expect(
+      findRange(
+        [range("range-t1", value, 6, "group-default", true, ["t1"])],
+        value,
+        6,
+        "t",
+        true,
+      )?.id,
+    ).toBe("range-t1");
+    expect(
+      findRange([range("range-inactive", value, 6, "group-default", false)], value, 6, "t"),
+    ).toBeNull();
+    expect(
+      findRange(
+        [range("range-inactive", value, 6, "group-default", false)],
+        value,
+        6,
+        "t",
+        true,
+      )?.id,
+    ).toBe("range-inactive");
+    expect(
+      findRange([range("range-eight", eightValue, 8)], eightValue, 6, "t", true),
+    ).toBeNull();
+  });
+});
+
+
+describe("versioned secret names only and optional D1 binding", () => {
+  /**
+   * Pre-versioning environments hold the unversioned names. The worker must no
+   * longer read them, so the affected path stays fail-closed even though a
+   * value is present.
+   */
+  function legacyOnlyEnv(
+    entries: Record<string, unknown>,
+    legacy: Record<string, string>,
+  ): Env {
+    const env = createEnv(entries);
+    delete env.FEISTEL_SECRET_S01;
+    delete env.REDIRECT_SIGNING_SECRET_S01;
+    delete env.APP_BOOTSTRAP_SECRET_S01;
+
+    return { ...env, ...legacy } as unknown as Env;
+  }
+
+  it("TC-SECRET-001 ignores the unversioned legacy Feistel secret", async () => {
+    const tag = await sixTag();
+    const entries = {
+      ...rangeIndex([range("range-default", tag.value, 6)]),
+      "group:group-default": {
+        id: "group-default",
+        featureIds: ["redirect-default"],
+      },
+      "feature:redirect-default": activeFeature("redirect-default"),
+    };
+
+    const response = await handleRequest(
+      requestFor(tag.id) as unknown as Parameters<typeof handleRequest>[0],
+      legacyOnlyEnv(entries, { FEISTEL_SECRET: secrets.FEISTEL_SECRET_S01 }),
+      {} as ExecutionContext,
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  it("TC-SECRET-002 ignores the unversioned legacy redirect-signing secret", async () => {
+    const tag = await sixTag();
+    const entries = {
+      ...rangeIndex([range("range-default", tag.value, 6)]),
+      "group:group-default": {
+        id: "group-default",
+        featureIds: ["redirect-signed"],
+      },
+      "feature:redirect-signed": activeFeature("redirect-signed"),
+    };
+
+    const env = legacyOnlyEnv(entries, {
+      REDIRECT_SIGNING_SECRET: secrets.REDIRECT_SIGNING_SECRET_S01,
+    });
+    // The Feistel secret stays versioned, so only the signing secret is missing.
+    env.FEISTEL_SECRET_S01 = secrets.FEISTEL_SECRET_S01;
+
+    const response = await handleRequest(
+      requestFor(tag.id) as unknown as Parameters<typeof handleRequest>[0],
+      env,
+      {} as ExecutionContext,
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  it("TC-SECRET-003 fails closed when no secret name is present", async () => {
+    const tag = await sixTag();
+    const response = await handleRequest(
+      requestFor(tag.id) as unknown as Parameters<typeof handleRequest>[0],
+      legacyOnlyEnv({}, {}),
+      {} as ExecutionContext,
+    );
+
+    expect(response.status).toBe(404);
+  });
+
+  it("TC-SECRET-004 resolves with the versioned name and ignores a present legacy name", async () => {
+    const tag = await sixTag();
+    const entries = {
+      ...rangeIndex([range("range-default", tag.value, 6)]),
+      "group:group-default": {
+        id: "group-default",
+        featureIds: ["redirect-default"],
+      },
+      "feature:redirect-default": activeFeature("redirect-default"),
+    };
+
+    const env = {
+      ...createEnv(entries),
+      FEISTEL_SECRET: "other-key-material",
+    } as unknown as Env;
+
+    const response = await handleRequest(
+      requestFor(tag.id) as unknown as Parameters<typeof handleRequest>[0],
+      env,
+      {} as ExecutionContext,
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      "https://destination.example.test/fixed",
+    );
+  });
+
+
+  it("TC-SECRET-005 resolves through KV when the optional D1 binding is absent", async () => {
+    const tag = await sixTag();
+    const entries = {
+      ...rangeIndex([range("range-default", tag.value, 6)]),
+      "group:group-default": {
+        id: "group-default",
+        featureIds: ["redirect-default"],
+      },
+      "feature:redirect-default": activeFeature("redirect-default"),
+    };
+    const env = createEnv(entries);
+    delete env.TAG_ROUTING;
+
+    const response = await handleRequest(
+      requestFor(tag.id) as unknown as Parameters<typeof handleRequest>[0],
+      env,
+      {} as ExecutionContext,
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      "https://destination.example.test/fixed",
+    );
+  });
+
+  it("TC-SECRET-006 resolves only the documented versioned names", () => {
+    const legacySource = (entries: Record<string, string>) =>
+      entries as unknown as SecretSource;
+
+    expect(resolveFeistelSecret({ FEISTEL_SECRET_S01: "versioned" })).toBe("versioned");
+    expect(resolveFeistelSecret({})).toBe("");
+    expect(resolveFeistelSecret({ FEISTEL_SECRET_S01: "" })).toBe("");
+    expect(resolveFeistelSecret({ FEISTEL_SECRET_S01: 42 as unknown as string })).toBe("");
+    expect(resolveFeistelSecret(legacySource({ FEISTEL_SECRET: "legacy" }))).toBe("");
+
+    expect(
+      resolveRedirectSigningSecret(legacySource({ REDIRECT_SIGNING_SECRET: "legacy" })),
+    ).toBe("");
+    expect(resolveRedirectSigningSecret({ REDIRECT_SIGNING_SECRET_S01: "versioned" })).toBe(
+      "versioned",
+    );
+
+    expect(
+      resolveAppBootstrapSecret(legacySource({ APP_BOOTSTRAP_SECRET: "legacy" })),
+    ).toBe("");
+    expect(resolveAppBootstrapSecret({ APP_BOOTSTRAP_SECRET_S01: "versioned" })).toBe(
+      "versioned",
+    );
+
+    expect(REQUIRED_SECRET_NAMES.scan.feistel).toEqual(["FEISTEL_SECRET_S01"]);
+    expect(REQUIRED_SECRET_NAMES.codec.apiKey).toEqual(["TAG_CODEC_API_KEY_S01"]);
+  });
+});
+

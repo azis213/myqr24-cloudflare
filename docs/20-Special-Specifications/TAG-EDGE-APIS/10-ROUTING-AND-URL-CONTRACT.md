@@ -152,7 +152,11 @@ flowchart LR
 | `/t/{tagId}` | aktuelle kanonische Scan-Familie | `GET`, `HEAD` | Feature-Redirect oder Pages-Default-Redirect |
 | `/t1/{tagId}` | reservierte Scan-Familie für einen künftigen, explizit dokumentierten Decoder-/Secret-Kontext | `GET`, `HEAD` | bis Aktivierung dieselbe Decoderkonfiguration wie `/t/` |
 
+Beide Familien arbeiten heute gegen denselben globalen `tag-range-index`. Welche Range in welcher Familie auflösbar ist, steuert ausschließlich das additive Feld `routes` der Range (Schreibdefault der Control Plane: `["t"]`); eine Range ohne `routes` gilt weiterhin in allen Familien. Ein Range-Treffer ohne die angefragte Familie ist für den Scan nicht von einer fehlenden Range zu unterscheiden und liefert neutral `404`. Ein eigener KV-Key je Route ist damit nicht erforderlich – ein Scan bleibt bei genau einem KV-Read.
+
 Die vollständigen Validierungs-, Feistel-, Range- und Feature-Regeln stehen verbindlich in [`../../DOMAIN_RULES.md`](../../DOMAIN_RULES.md).
+
+Der Range-Check selbst ist eine Deploy-Zeit-Variable des Workers (`[vars]`: `RANGE_CHECK = "enforce" | "tolerant" | "off"`, Default `enforce`; `off` benötigt zusätzlich `RANGE_FALLBACK_GROUP_ID`). Sie ist ausschließlich auf Deployment-Ebene wirksam: kein Query-, Header- oder KV-Wert kann sie beeinflussen, und ein unbekannter Wert wird wie `enforce` behandelt. `tolerant` ignoriert `active` und `routes`, `off` überspringt den Range-Index vollständig. Die Modusmatrix und die fail-closed-Garantien stehen in [`../../DOMAIN_RULES.md`](../../DOMAIN_RULES.md#range-check-modus-range_check).
 
 ### 5.2 Scan-URL ist nicht gleich App-URL
 

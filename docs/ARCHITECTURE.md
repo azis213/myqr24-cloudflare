@@ -46,7 +46,7 @@ Die Parameter sind im Code fest definiert und dürfen nicht pro Request oder üb
 | Feistel-Block für 8 Zeichen | 42 Bit, zwei 21-Bit-Hälften |
 | Feistel-Block für 10 Zeichen | 52 Bit, zwei 26-Bit-Hälften |
 | Domain-Restriktion | Cycle-Walking auf den kanonischen Intervallraum `[36^(L-2), 36^L)`, maximal 128 Iterationen |
-| Feistel-Secret | Cloudflare Secret `FEISTEL_SECRET` |
+| Feistel-Secret | Cloudflare Secret `FEISTEL_SECRET_S01` |
 | Vergabe | vollständige lineare, aufeinanderfolgende Integer je Range |
 
 Die Feistel-Round-Funktion leitet pro Variante und Runde per SHA-256 aus Secret, Variantendomain, Rundennummer und rechter Hälfte einen Halbblock ab. Die Entschlüsselung verarbeitet die Runden in umgekehrter Reihenfolge.
@@ -77,17 +77,17 @@ Damit beginnen 8-stellige Werte bei `36^6`, direkt nach dem 6-stelligen Raum; 10
 
 ### Secrets
 
-Secrets werden nicht in `wrangler.toml` gespeichert und müssen für jede Umgebung getrennt gesetzt werden:
+Secrets werden nicht in `wrangler.toml` gespeichert und müssen für jede Umgebung getrennt gesetzt werden. Gelesen wird ausschließlich der versionierte Name; unversionierte Namen werden ignoriert:
 
 ```sh
-npx wrangler secret put FEISTEL_SECRET --env staging
-npx wrangler secret put REDIRECT_SIGNING_SECRET --env staging
+npx wrangler secret put FEISTEL_SECRET_S01 --env staging
+npx wrangler secret put REDIRECT_SIGNING_SECRET_S01 --env staging
 
-npx wrangler secret put FEISTEL_SECRET --env production
-npx wrangler secret put REDIRECT_SIGNING_SECRET --env production
+npx wrangler secret put FEISTEL_SECRET_S01 --env production
+npx wrangler secret put REDIRECT_SIGNING_SECRET_S01 --env production
 ```
 
-Staging und Produktion dürfen weder Feistel- noch Redirect-Signing-Secrets teilen.
+Staging und Produktion dürfen weder Feistel- noch Redirect-Signing-Secrets teilen. Secrets sind je Worker und je Environment gebunden; es gibt keine Vererbung zwischen Workern und keinen globalen Secret-Speicher.
 
 ### KV Namespaces und Worker-Routen
 
@@ -362,7 +362,7 @@ Unbekannte Platzhalter, fehlerhafte Template-Syntax oder ein nach dem Rendern un
 
 Ein Redirect kann mit `signing.ttlSeconds` (ganzzahlig von `10` bis `300`) aktiviert werden. Der Worker rendert zunächst das vollständige serverseitige Ziel und fügt anschließend `exp` als Unix-Ablaufzeit sowie `sig` als ungepolsterte Base64url-HMAC-SHA-256-Signatur hinzu. Die HMAC bindet Versionskennung, Feature-ID, Ziel-URL ohne `exp`/`sig`, Tag-ID, vollständigen decodierten Wert, Länge, Gruppen-ID und Ablaufzeit. `exp` oder `sig` dürfen nicht bereits in der konfigurierten Ziel-URL stehen.
 
-Das Ziel-Backend muss das gemeinsame Secret `REDIRECT_SIGNING_SECRET` verwenden, den Ablauf prüfen und die exakt kanonische HMAC-Nachricht neu bilden. Die Prüfung darf nie im Browser erfolgen. Dieses Modell verhindert Änderungen und eine Verwendung nach Ablauf, jedoch keine Wiederholung innerhalb der TTL. Echte Einmalverwendung erfordert beim Zielsystem zusätzlich einen zufälligen `jti` und atomaren Verbrauchsspeicher, beispielsweise dessen Datenbank oder Redis mit `SET NX EX`; Cloudflare KV ist dafür nicht ausreichend atomar.
+Das Ziel-Backend muss denselben Wert des Secrets `REDIRECT_SIGNING_SECRET_S01` verwenden, den Ablauf prüfen und die exakt kanonische HMAC-Nachricht neu bilden. Die Prüfung darf nie im Browser erfolgen. Dieses Modell verhindert Änderungen und eine Verwendung nach Ablauf, jedoch keine Wiederholung innerhalb der TTL. Echte Einmalverwendung erfordert beim Zielsystem zusätzlich einen zufälligen `jti` und atomaren Verbrauchsspeicher, beispielsweise dessen Datenbank oder Redis mit `SET NX EX`; Cloudflare KV ist dafür nicht ausreichend atomar.
 
 Ohne auflösbares Redirect-Feature liefert der Worker die aufgelösten Features als JSON-Aktionsdokument. Dadurch kann eine PWA die Tag-ID scannen, den Worker aufrufen und anschließend die passende clientseitige Funktion ausführen. Neue Feature-Typen werden durch neue Varianten ergänzt, ohne die Tag-, Range- oder Gruppenauflösung zu verändern.
 
@@ -375,6 +375,6 @@ Ohne auflösbares Redirect-Feature liefert der Worker die aufgelösten Features 
 - Alle kanonischen ID-Räume folgen für gerade Längen der Invariante `[36^(L-2), 36^L)` und sind dadurch für die unterstützten Längen 6, 8 und 10 disjunkt.
 - Der Range-Index ist global sortiert und nicht überlappend; daher kann ein Tag höchstens einer Gruppe zugeordnet werden.
 - Der vollständige Feistel-decodierte Wert bleibt unabhängig von der Länge der Range-Key; jede Range ist linear und enthält keine Slotlücken.
-- Signierte Redirects verwenden `REDIRECT_SIGNING_SECRET` und eine auf 10 bis 300 Sekunden begrenzte TTL; der Empfänger muss HMAC und Ablauf serverseitig prüfen.
+- Signierte Redirects verwenden `REDIRECT_SIGNING_SECRET_S01` und eine auf 10 bis 300 Sekunden begrenzte TTL; der Empfänger muss HMAC und Ablauf serverseitig prüfen.
 - Ablauf und HMAC ersetzen keinen atomaren Einmal-Token-Verbrauch beim Zielsystem.
 - Invalidität, fehlende Range und fehlende Gruppe führen ohne Detailinformationen zu `404`.

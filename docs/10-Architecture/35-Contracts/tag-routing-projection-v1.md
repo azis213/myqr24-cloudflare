@@ -57,7 +57,8 @@ Andere Schlüssel dürfen durch diesen Vertrag nicht geschrieben werden. `decode
       "end": "78364164195",
       "groupId": "grp_stg_default",
       "length": 8,
-      "active": true
+      "active": true,
+      "routes": ["t"]
     }
   ]
 }
@@ -72,8 +73,11 @@ Andere Schlüssel dürfen durch diesen Vertrag nicht geschrieben werden. `decode
 | `groupId` | gültiger Identifier; verweist auf `group:{groupId}` |
 | `length` | exakt `6`, `8` oder `10` |
 | `active` | Boolean; nur `true` darf aufgelöst werden |
+| `routes` | optional; nicht leeres Array eindeutiger Routenfamilien-Token `[a-z][a-z0-9]{0,7}`. Fehlt das Feld, gilt die Range auf jeder unterstützten Routenfamilie |
 
 Alle Ranges sind auch längenübergreifend nicht überlappend und streng aufsteigend. Anfang und Ende liegen im kanonischen Raum `I(length) = [36^(length-2), 36^length)` für eine gerade Länge `length ∈ {6, 8, 10}`. Öffentliche TAG-IDs haben exakt die konfigurierte Länge und dürfen führende Nullen enthalten. Slotgrenzen, HMAC-Nibbles, Bitmasken und verdeckte Zwischenräume sind unzulässig.
+
+`routes` macht die Routenfamilie zu einem Filterkriterium derselben Auflösung und ersetzt bewusst keinen eigenen Indexschlüssel: Der Worker berechnet die Familie aus dem Pfadsegment (`t`, `t1`) und wertet nur Ranges aus, die sie listen. Das Feld ist additiv; ein Index ohne `routes` bleibt vollständig kompatibel, sodass keine Migrationskopplung zwischen Worker-Deployment und Projektionsstand entsteht. Die TCP schreibt neue Ranges standardmäßig mit `["t"]`; eine spätere Freigabe für `/t1/` ist eine Projektionsänderung ohne Worker-Deployment. Strukturell ungültige Werte (kein nicht-leeres Array, doppelte Token, Zeichen außerhalb `[a-z0-9]`, Großbuchstaben) verwerfen den gesamten Index fail-closed. Wohlgeformte, dem Worker unbekannte Token werden nur ignoriert und treffen nie, damit ein neuerer Index keinen älteren Worker neutralisiert.
 
 Der Edge Router validiert das vollständige Dokument vor dem binären Lookup. Ungültige oder unsortierte Indexdaten neutralisieren die gesamte Routing-Auflösung (`404`).
 
@@ -123,8 +127,8 @@ Der TCP-Projektionsvalidator muss die strikteren Routerregeln vor Outbox-Erzeugu
 
 ## 5. Auflösungssemantik und Fehlerwirkung
 
-1. Der Edge Router decodiert die öffentliche `tagId` mit seinem geheimen Feistel-Contract.
-2. Er sucht den kanonischen `decodedValue` im validierten, aktiven Range-Index.
+1. Der Edge Router decodiert die öffentliche `tagId` mit seinem geheimen Feistel-Contract. Die aus dem Pfadsegment abgeleitete Routenfamilie (`t`, `t1`) ist Teil der Anfrage; ein Worker kann das getroffene Route-Pattern zur Laufzeit nicht beobachten.
+2. Er sucht den kanonischen `decodedValue` im validierten, aktiven Range-Index und akzeptiert dabei nur Ranges, die die angefragte Routenfamilie listen oder kein `routes`-Feld besitzen.
 3. Er lädt `group:{groupId}`.
 4. TCP materialisiert Einzel-TAG- und Poolzuweisungen als `tag:{decodedValue}`; Einzel-TAG überschreibt Pool. Pool-IDs und private Pooldaten werden nicht projiziert.
 5. Der Router bestimmt Feature-IDs mit Präzedenz `tag:{decodedValue}` → `range-rule:{rangeId}` → Gruppe. Die fachliche Gesamthierarchie lautet Einzel-TAG → Allocation Pool → Range → Gruppe → Pages-Default.
@@ -173,4 +177,5 @@ Unpublish neutralisiert zuerst `tag-range-index` mit einer leeren Range-Liste, e
 - `v1` ist kein Freigabemechanismus für Cloudflare KV und keine Freigabe für echte Staging- oder Production-Änderungen.
 - Die konkrete Umgebungszuordnung aus TCP-Publisher zu aktivem Worker/Namespace bleibt bis W3D ein Deployment-Gate.
 - Ein `tag-range-index.version`-Wert ist ein Dokumentformatwert. Eine monotone fachliche Projektionsrevision verbleibt autoritativ in TCP und der Outbox.
+- Ein Indexdokument bleibt bis **1.000 Ranges oder 256 KiB** die alleinige Auflösungsquelle (gemessener Scan-Aufwand bei 1.000 Ranges: ~154 KiB, ~1 ms Validierung plus ~0,7 ms Parsing auf V8, ein KV-Read). Oberhalb dieser Schwelle ist eine Verzeichnis-plus-Shard-Projektion oder die Bucket-Projektion aus `docs/00-Refinement/EDGE-ROUTING-BUCKET-PROJECTION.md` vorzubereiten; `routes` bleibt dabei unabhängig davon ein Feld der Range.
 - Neue Featuretypen werden erst nach Contract-, Router-, Sicherheits- und Kompatibilitätsprüfung eingeführt.

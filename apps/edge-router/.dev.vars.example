@@ -1,4 +1,16 @@
 # Local-only synthetic values for `npm run dev:codec`.
 # Copy this file to `.dev.vars`; never reuse Staging or Production values.
-FEISTEL_SECRET_S01=replace-with-at-least-32-random-local-bytes
-TAG_CODEC_API_KEY_S01=replace-with-a-random-local-service-key
+#
+# The scan worker (`npm run dev`) needs `FEISTEL_SECRET_S01`, the codec worker
+# additionally needs `TAG_CODEC_API_KEY_S01`.
+#
+# The range gate of the scan worker is deploy-time configuration and belongs in
+# the `[vars]` block of `wrangler.local.toml` (`RANGE_CHECK`, optionally
+# `RANGE_FALLBACK_GROUP_ID`), not in this file.
+#
+# All values are single-quoted so the examples are dotenv-safe. Wrangler parses
+# `.dev.vars` with dotenv semantics where an unquoted `#` starts a comment and
+# truncates the value; quoting keeps such values intact. Wrangler and the API
+# test loader strip the surrounding quotes.
+FEISTEL_SECRET_S01='replace-with-at-least-32-random-local-bytes'
+TAG_CODEC_API_KEY_S01='replace-with-a-random-local-service-key'

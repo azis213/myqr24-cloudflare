@@ -17,7 +17,7 @@ Die Staging-Hosts dürfen ausschließlich vom Staging-Worker und die Production-
 
 `qr4.uk` ohne Subdomain ist bis zu einer separaten Produktentscheidung für sehr kurze URLs kein zulässiger Scan-, API- oder Medienhost. Die abgelösten Hosts `qx4.uk` und `s.qx4.uk` sind ebenfalls nicht zulässig. Der exakte Root-Pfad `/` der vier zulässigen Scan-Hosts (`s.myqr24.com`, `s.qr4.uk`, `p.myqr24.com`, `p.qr4.uk`) liefert ausschließlich für `GET` und `HEAD` einen `302`-Redirect auf `https://www.myqr24.com/`, ohne Query-Parameter zu übernehmen. Route-lose TAG-URLs wie `/{TAG-ID}`, zusätzliche Pfadsegmente sowie alle sonstigen Hosts und Pfade liefern `404 Not Found`.
 
-`/t/` ist die aktuelle Standard-Routenfamilie. `/t1/` ist bereits als erlaubte Erweiterungsroute vorhanden und nutzt bis zu ihrer gesonderten Aktivierung dieselbe Decoder-Konfiguration wie `/t/`. Eine spätere Routenfamilie darf ausschließlich per fester serverseitiger Allowlist an eine neue Decoder-/Secret-Version gebunden werden; weder der URL-Pfad noch KV-Konfiguration dürfen einen frei wählbaren Secret-Namen oder Schlüsselinhalt bestimmen.
+`/t/` ist die aktuelle Standard-Routenfamilie. `/t1/` ist bereits als erlaubte Erweiterungsroute vorhanden und nutzt bis zu ihrer gesonderten Aktivierung dieselbe Decoder-Konfiguration wie `/t/`. Eine spätere Routenfamilie darf ausschließlich per fester serverseitiger Allowlist an eine neue Decoder-/Secret-Version gebunden werden; weder der URL-Pfad noch KV-Konfiguration dürfen einen frei wählbaren Secret-Namen oder Schlüsselinhalt bestimmen. Die Sichtbarkeit von Ranges je Routenfamilie steuert bis dahin ausschließlich das additive `routes`-Feld der Range im gemeinsamen `tag-range-index` (siehe *KV-Range-Mappings*); neue Ranges werden standardmäßig mit `["t"]` projiziert. Diese Auswertung gilt im Default `RANGE_CHECK = "enforce"`; die Modi `tolerant` und `off` sind in *Range-Check-Modus* definiert.
 
 ## Tag-ID-Spezifikation
 
@@ -72,12 +72,31 @@ Es gibt keine Prüfziffer, HMAC-Validierung, Bitmaskierung, Slot-Ausrichtung ode
 | Parameter | Festlegung |
 | --- | --- |
 | Feistel-Runden | 10 |
-| Feistel-Secret | Cloudflare Secret `FEISTEL_SECRET` |
-| Redirect-Signing-Secret | Cloudflare Secret `REDIRECT_SIGNING_SECRET`; ausschließlich für kurzlebige signierte Redirect-URLs |
+| Feistel-Secret | Cloudflare Secret `FEISTEL_SECRET_S01` (versionierter Name, kein Fallback) |
+| Redirect-Signing-Secret | Cloudflare Secret `REDIRECT_SIGNING_SECRET_S01` (versionierter Name, kein Fallback); ausschließlich für kurzlebige signierte Redirect-URLs |
 | Feistel-Round-Funktion | SHA-256 über Secret, Varianten-Domain, Rundennummer und rechte Blockhälfte |
 | Cycle-Walk-Limit | 128 Iterationen |
 
-`FEISTEL_SECRET` und `REDIRECT_SIGNING_SECRET` dürfen nie als Klartext in Git, `wrangler.toml`, KV oder Client-Code gespeichert werden. Sie werden ausschließlich per `wrangler secret put` gesetzt.
+Secrets dürfen nie als Klartext in Git, `wrangler.toml`, KV oder Client-Code gespeichert werden. Sie werden ausschließlich per `wrangler secret put` gesetzt.
+
+### Secret-Namen und Deployment-Regel
+
+Es gilt genau **ein** Name je Secret-Slot: der versionierte Name. Unversionierte Namen aus der Zeit vor der Versionierung (`FEISTEL_SECRET`, `REDIRECT_SIGNING_SECRET`, `APP_BOOTSTRAP_SECRET`, `TAG_CODEC_API_KEY`) werden **nicht** mehr gelesen; ein vorhandener Wert unter einem solchen Namen wird ignoriert. Fehlt der versionierte Name, arbeitet der betroffene Pfad fail-closed (`src/secrets.ts` liefert `""`).
+
+| Worker | Slot | Gelesener Name | Pflicht |
+| --- | --- | --- | --- |
+| Scan-/Edge-Router (`myqr24-edge-routing[-staging]`) | Feistel | `FEISTEL_SECRET_S01` | ja |
+| Scan-/Edge-Router | Redirect-Signatur | `REDIRECT_SIGNING_SECRET_S01` | ja, sobald signierte Redirects genutzt werden |
+| Scan-/Edge-Router | App-Bootstrap | `APP_BOOTSTRAP_SECRET_S01` | optional (interner D1-Pfad sonst fail-closed) |
+| Codec-Worker (`myqr24-tag-codec[-staging]`) | Feistel | `FEISTEL_SECRET_S01` | ja |
+| Codec-Worker | API-Schlüssel | `TAG_CODEC_API_KEY_S01` | ja |
+
+Es gibt **keine Vererbung zwischen Workern und keinen globalen Secret-Speicher.** Cloudflare bindet Secrets je Worker und je Environment. Ein fehlender Wert in einem Worker kann deshalb nie durch ein Secret eines anderen Workers ersetzt werden; „global“ ist ausschließlich die Namenskonvention `*_S01`.
+
+Eine **Umbenennung ist keine Rotation.** Der bestehende Wert wird unter den versionierten Namen übernommen (`wrangler secret put <NAME>_S01`), danach kann der alte Name gelöscht werden. Ein neuer **Wert** dagegen ist immer eine eigene Betriebsentscheidung. Beim Feistel-Secret entwertet ein neuer Wert **alle** bereits ausgegebenen TAG-IDs (die Permutation ist schlüsselabhängig); eine Teil-Rotation zwischen Scan-Worker, Codec-Worker und lokalen Tools ist deshalb nie zulässig.
+
+Damit gilt für Deployments: **Ein Deployment schreibt oder rotiert niemals Secrets.** Die Deploy-Skripte (`test/20-test-staging/deploy-*-staging.ps1`) prüfen nur lesend, dass jeder Slot unter seinem versionierten Namen existiert, zeigen den tatsächlich gelesenen Namen an, warnen bei ungenutzten unversionierten Restbeständen und brechen sonst mit einem Umbenennungshinweis ab — bevor deployt wird.
+
 
 ## KV-Range-Mappings
 
@@ -93,7 +112,8 @@ Der KV-Namespace `TAG_CONFIG` enthält einen **sortierten, nicht überlappenden*
       "end": "60467175",
       "groupId": "campaign-summer",
       "length": 6,
-      "active": true
+      "active": true,
+      "routes": ["t"]
     }
   ]
 }
@@ -105,17 +125,36 @@ Der KV-Namespace `TAG_CONFIG` enthält einen **sortierten, nicht überlappenden*
 | `start`, `end` | Nicht negative dezimale Integer als Strings innerhalb von `I(length)` |
 | `groupId` | `[A-Za-z0-9][A-Za-z0-9_-]{0,127}` |
 | `length` | Ausschließlich `6`, `8` oder `10`; muss zur Tag-Länge und zum kanonischen Range-Raum passen |
-| `active` | Boolean; nur `true` erlaubt die weitere Regelauflösung |
+| `active` | Boolean; nur `true` erlaubt die weitere Regelauflösung. Im Modus `RANGE_CHECK = "tolerant"` wirkungslos (siehe *Range-Check-Modus*) |
+| `routes` | Optional; nicht leeres Array eindeutiger Routenfamilien-Token `[a-z][a-z0-9]{0,7}`. Fehlt das Feld, gilt die Range für **alle** unterstützten Routenfamilien |
 | Reihenfolge | Strikt aufsteigend nach `start` |
 | Überlappung | Nicht zulässig |
 | Lookup-Key | Vollständiger Feistel-decodierter, kanonischer `BigInt`-Wert |
 | Fortschreibung | Alle Werte einer Range sind lineare vollständige kanonische Integer ohne Slotlücken |
 | Lookup | Binäre Suche gegen den kanonischen Range-Key |
-| Keine passende oder inaktive Range | `404 Not Found` |
+| Keine passende oder inaktive Range | `404 Not Found` (Modus `enforce`, dem Default) |
 
 Die Ranges sind über **alle Gruppen und ID-Längen global** sortiert und nicht überlappend. Für eine Gruppe dürfen mehrere disjunkte Ranges existieren; auch diese müssen Teil desselben globalen, nicht überlappenden Index sein. Eine Tag-ID kann dadurch höchstens genau einer Gruppe zugeordnet werden.
 
+Die Routenfamilie ist ein zusätzliches Filterkriterium derselben Auflösung: Enthält `routes` die angefragte Familie nicht, wirkt die Range wie eine fehlende Range (`404`); die Sichtbarkeit eines TAGs in `/t/` und `/t1/` ist damit unabhängig steuerbar. Strukturell ungültige `routes`-Werte verwerfen den **gesamten** Index fail-closed; wohlgeformte, dem Worker unbekannte Token werden dagegen nur ignoriert und treffen nie, damit ein neuerer Index einen älteren Worker nicht neutralisiert. Die Control Plane schreibt neue Ranges standardmäßig mit `["t"]`.
+
 Der Worker verwirft den vollständigen Index fail-closed, wenn ein Eintrag ungültig, nicht sortiert oder überlappend ist.
+
+### Range-Check-Modus (`RANGE_CHECK`)
+
+Der Range-Check ist über eine **Deploy-Zeit-Variable** des Workers steuerbar. Sie steht in `[vars]` der Wrangler-Konfiguration (`wrangler.toml`, `wrangler.local.toml`) und ist niemals Teil einer Scan-Anfrage, einer KV-Konfiguration oder eines Query-/Header-Parameters. Fehlt die Variable, gilt `enforce`. Jeder andere Wert als die exakten Token `tolerant` und `off` wird als `enforce` behandelt, damit ein Konfigurationstippfehler den öffentlichen Scanpfad nicht öffnet.
+
+| Wert | Range-Index | `active` | `routes` | Wert außerhalb jeder Range | `range-rule:` | `groupId`-Quelle |
+| --- | --- | --- | --- | --- | --- | --- |
+| `enforce` (Default) | wird gelesen | geprüft | geprüft | `404` | gelesen | Range |
+| `tolerant` | wird gelesen | ignoriert | ignoriert | `404` | gelesen | Range |
+| `off` | wird nicht gelesen | irrelevant | irrelevant | aufgelöst | wird nicht gelesen | `RANGE_FALLBACK_GROUP_ID` |
+
+In **allen** Modi unverändert fail-closed: Kanonik der Grenzen, aufsteigende Sortierung, Überlappungsfreiheit, Eindeutigkeit der `id` sowie die Bindung `length` = Tag-Länge. Ein strukturell ungültiger Index liefert weiterhin `404`, auch in `tolerant`; `tolerant` lockert ausschließlich die beiden Betriebsflags `active` und `routes`.
+
+`off` überspringt den Index vollständig und benötigt deshalb eine gültige Gruppe in `RANGE_FALLBACK_GROUP_ID`. Fehlt sie oder ist sie kein gültiger Identifier, fällt der Worker auf `enforce` zurück (fail-safe). Der Gruppenkontext stammt im Modus `off` ausschließlich aus dieser Variable und fließt unverändert in `{groupId}`-Templates und in die `group=`-Zeile der Redirect-Signatur ein; die Feature-Priorität reduziert sich auf `tag:{decodedValue}` vor `group:{groupId}`.
+
+Der Modus ist eine Betriebsfunktion für Migration und Notfälle (z. B. wenn die Range-Projektion einem D1-Routing-Record nachläuft) und keine dauerhafte Produktionskonfiguration. In Production darf er nur mit ausdrücklicher Freigabe vom Default abweichen.
 
 ## Edge-Auflösung und Regelpriorität
 
@@ -123,14 +162,14 @@ Die Edge-Auflösung folgt zwingend dieser Reihenfolge:
 
 1. Öffentliche URL validieren, das Routenpfadsegment sowie die Base36-Tag-ID normalisieren und ausschließlich die Routenfamilien `/t/` oder `/t1/` akzeptieren.
 2. Tag-ID per Feistel-Netz decodieren und in den kanonischen Längenraum zurückführen.
-3. Den vollständigen kanonischen `decodedValue` im globalen Range-Index suchen. Ohne passende **aktive** Range endet die Auflösung mit `404`.
+3. Den vollständigen kanonischen `decodedValue` im globalen Range-Index suchen; berücksichtigt werden ausschließlich Ranges, deren `routes` die angefragte Routenfamilie enthält oder die kein `routes`-Feld besitzen. Ohne passende **aktive** Range endet die Auflösung mit `404`. Das beschreibt den Default `RANGE_CHECK = "enforce"`; die Modi `tolerant` und `off` sind in *Range-Check-Modus* definiert.
 4. Ausschließlich innerhalb der bestätigten Range die erste verfügbare Regel dieser Priorität anwenden:
    1. direkte Tag-Regel,
    2. Range-Regel,
    3. Gruppen-Regel bzw. Gruppen-Features.
 5. Die aufgelöste Regel ausführen, z. B. als Redirect oder JSON-Aktionsdokument.
 
-Eine direkte Tag-Regel darf keine Werte außerhalb einer aktiven, gültigen Range aktivieren. Der vollständige kanonische Integer ist immer der Schlüssel für Lookup, Range-Zuordnung und Regelauflösung.
+Eine direkte Tag-Regel darf keine Werte außerhalb einer aktiven, gültigen Range aktivieren; im Modus `RANGE_CHECK = "off"` entfällt diese Bedingung (siehe *Range-Check-Modus*). Der vollständige kanonische Integer ist immer der Schlüssel für Lookup, Range-Zuordnung und Regelauflösung.
 
 ### Direkte Tag-Regeln
 
@@ -371,7 +410,7 @@ group={groupId}
 exp={exp}
 ```
 
-Die Zielanwendung muss dieselbe kanonische Nachricht mit `REDIRECT_SIGNING_SECRET` berechnen, `sig` konstantzeitnah vergleichen und `exp` vor Ausführung der Aktion auf eine Zeit in der Zukunft prüfen. Sie darf die Signatur oder Ablaufzeit nie im Browser validieren.
+Die Zielanwendung muss dieselbe kanonische Nachricht mit dem Wert des Secrets `REDIRECT_SIGNING_SECRET_S01` berechnen, `sig` konstantzeitnah vergleichen und `exp` vor Ausführung der Aktion auf eine Zeit in der Zukunft prüfen. Sie darf die Signatur oder Ablaufzeit nie im Browser validieren.
 
 Das Verfahren verhindert Manipulation der gebundenen Parameter und jede Verwendung **nach Ablauf**. Es verhindert keine mehrfache Verwendung derselben gültigen URL innerhalb ihres kurzen Zeitfensters. Eine echte Einmalverwendung benötigt zusätzlich einen kryptographisch zufälligen Token (`jti`) und einen atomaren „nur einmal speichern“-Vorgang beim Empfänger, etwa in dessen Datenbank oder Redis mit `SET NX EX`. Cloudflare KV ist dafür wegen fehlender atomarer Read-then-write-Garantie nicht geeignet.
 
@@ -385,12 +424,12 @@ AXX-Formate, Validierung und Mandanten-/Produktzuordnungen sind noch fachlich fe
 
 - Redirect-Ziele stammen ausschließlich aus geprüfter KV-Konfiguration.
 - Der Worker akzeptiert nur `GET` und `HEAD`; andere Methoden liefern `405 Method Not Allowed`.
-- Ungültige URL-Strukturen — insbesondere route-lose sechs-, acht- oder zehnstellige TAG-IDs und nicht erlaubte Routenpfadsegmente — sowie Feistel-/Cycle-Walk-Fehler, fehlende Ranges, fehlende Gruppen und ungültige Konfigurationen liefern einheitlich `404`.
+- Ungültige URL-Strukturen — insbesondere route-lose sechs-, acht- oder zehnstellige TAG-IDs und nicht erlaubte Routenpfadsegmente — sowie Feistel-/Cycle-Walk-Fehler, fehlende Ranges, fehlende Gruppen und ungültige Konfigurationen liefern einheitlich `404`. Die Bedingung „fehlende Ranges" gilt für den Default `RANGE_CHECK = "enforce"`; `tolerant` ignoriert `active`/`routes`, `off` überspringt den Index (siehe *Range-Check-Modus*).
 - Alle Tag-Werte und Range-Grenzen werden als `BigInt` verarbeitet.
 - Range-Keys sind vollständige kanonische Feistel-Ergebnisse und werden ohne weitere Transformation gesucht.
-- Direkte Tag-Regeln, Range-Regeln und Gruppen-Regeln werden erst nach erfolgreicher Range-Bestätigung in dieser Priorität aufgelöst: Tag vor Range vor Gruppe.
+- Direkte Tag-Regeln, Range-Regeln und Gruppen-Regeln werden erst nach erfolgreicher Range-Bestätigung in dieser Priorität aufgelöst: Tag vor Range vor Gruppe. Im Modus `RANGE_CHECK = "off"` gilt die Kette ohne Range-Stufe (Tag vor Gruppe).
 - Redirect-Templates stammen nur aus geprüfter serverseitiger Konfiguration und dürfen ausschließlich die dokumentierten Platzhalter verwenden.
-- Signierte Redirects verwenden `REDIRECT_SIGNING_SECRET`, eine auf 10 bis 300 Sekunden begrenzte TTL und binden Ziel, Feature und vollständigen Tag-Kontext per HMAC-SHA-256.
+- Signierte Redirects verwenden `REDIRECT_SIGNING_SECRET_S01`, eine auf 10 bis 300 Sekunden begrenzte TTL und binden Ziel, Feature und vollständigen Tag-Kontext per HMAC-SHA-256.
 - Ein HMAC mit Ablaufzeit verhindert keine Wiederholung innerhalb seines Gültigkeitsfensters; echte Einmalverwendung liegt in der Verantwortung eines atomar arbeitenden Ziel-Backends.
 - Die kanonischen Räume `I(L) = [36^(L-2), 36^L)` für die unterstützten geraden Längen sind global disjunkt; ein Tag darf daher in höchstens genau einer Range und einer Gruppe liegen.
 - Änderungen am kryptographischen Format benötigen eine explizite Migrationsstrategie, weil alte ausgegebene Tags weiterhin decodierbar bleiben müssen.

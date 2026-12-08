@@ -76,7 +76,7 @@
 3. Die Vergabe reserviert den nächsten freien linearen Integer der gewählten aktiven Range.
 4. Der vollständige kanonische `decodedValue` sowie die vom Codec zurückgelieferte öffentliche `tagId` werden gespeichert.
 5. Retry/Idempotenz erzeugt keine ungewollte zweite Reservierung oder zweite Codec-Wirkung.
-6. Die Control Plane besitzt niemals `FEISTEL_SECRET`; sie ruft ausschließlich den authentisierten Encode-Vertrag [`tag-codec-internal-v1`](../../10-Architecture/35-Contracts/tag-codec-internal-v1.md) auf.
+6. Die Control Plane besitzt niemals `FEISTEL_SECRET_S01`; sie ruft ausschließlich den authentisierten Encode-Vertrag [`tag-codec-internal-v1`](../../10-Architecture/35-Contracts/tag-codec-internal-v1.md) auf.
 
 ### CP-US-012 – TAG-Lebenszyklus serverseitig steuern
 

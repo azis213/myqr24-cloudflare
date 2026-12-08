@@ -3,10 +3,10 @@
 | Story | Akzeptanzschwerpunkt | Testfälle | Testdaten | Zielcode | Status |
 | --- | --- | --- | --- | --- | --- |
 | US-001 | Zulässige öffentliche URLs und Normalisierung | TC-URL-001 bis TC-URL-004, TC-HOME-001, TC-HOME-003 bis TC-HOME-005 | `edge-routing.json` | `extractTagRequest`, `isScanHost`, `isPlatformHomeHost`, `handleRequest` | verified |
-| US-002 | Einheitlich fail-closed, HTTP-Methoden und HEAD | TC-URL-004, TC-HOME-001 bis TC-HOME-005, TC-HTTP-001, TC-HTTP-002, TC-RESPONSE-004 | In-Memory-KV mit Fehlerfällen | `handleRequest`, `platformHomeRedirect`, `platformHomeResponse`, `notFound` | verified |
+| US-002 | Einheitlich fail-closed, HTTP-Methoden und HEAD | TC-URL-004, TC-HOME-001 bis TC-HOME-005, TC-HTTP-001, TC-HTTP-002, TC-RESPONSE-004, TC-SECRET-001 bis TC-SECRET-006 | In-Memory-KV mit Fehlerfällen, Env ausschließlich mit versionierten Secret-Namen sowie Negativfällen mit unversionierten Namen | `handleRequest`, `platformHomeRedirect`, `platformHomeResponse`, `notFound`, `src/secrets.ts` | verified |
 | US-003 | Kanonische Längenräume und `BigInt` | TC-CRYPTO-001 bis TC-CRYPTO-005 | deterministische Testsecrets und Vektoren | `src/codec/index.ts`: `parseBase36`, `decodeFeistel`, `formatBase36` | verified |
 | US-004 | HMAC-freie vollständige lineare Range- und Regel-Keys | TC-ID-001 bis TC-ID-004 | 6-/8-/10-Stellenvektoren, KV-Spy | `src/codec/index.ts`: `decodeTagId` | verified |
-| US-005 | Aktive, length-gebundene, nicht überlappende Ranges | TC-RANGE-001 bis TC-RANGE-005 | valide und fehlerhafte Range-Indizes | `isValidRangeIndex`, `findRange` | verified |
+| US-005 | Aktive, length-gebundene, nicht überlappende Ranges | TC-RANGE-001 bis TC-RANGE-009, TC-RANGE-CHECK-001 bis TC-RANGE-CHECK-013 | valide und fehlerhafte Range-Indizes, Env-Overrides für `RANGE_CHECK`/`RANGE_FALLBACK_GROUP_ID` | `isValidRangeIndex`, `findRange`, `resolveTag`, `resolvePolicy` | verified |
 | US-006 | Priorität materialisiertes TAG → Range → Gruppe; TCP-Poolebene ohne Pool-KV-Key | TC-RULE-001 bis TC-RULE-006 | Tag-, Range- und Gruppen-Zuweisungen | `resolveTag`; TCP `RoutingProjectionService` für Poolmaterialisierung | verified |
 | US-007 | Wiederverwendbare `feature:{featureId}`-Dokumente | TC-FEATURE-001 bis TC-FEATURE-005 | Feature-Fixtures | `resolveFeatures`, `isTagFeature` | verified |
 | US-008 | Sichere Redirect-Templates | TC-TEMPLATE-001 bis TC-TEMPLATE-006 | Redirect- und Fehlerfixtures | `renderTemplate`, `toSafeRedirect` | verified |

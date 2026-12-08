@@ -54,8 +54,10 @@ Staging und Production müssen vollständig getrennt sein:
 
 - eigene Worker;
 - eigene `TAG_CONFIG`-KV-Namespaces;
-- Staging: eigene versionierte `FEISTEL_SECRET_S01`-, `TAG_HMAC_SECRET_S01`- und `REDIRECT_SIGNING_SECRET_S01`-Secrets;
+- Staging: eigene versionierte `FEISTEL_SECRET_S01`- und `REDIRECT_SIGNING_SECRET_S01`-Secrets (ein `TAG_HMAC_SECRET[_S01]` ist für den linearen 6/8/10-Vertrag nicht erforderlich);
 - Production: eigene versionierte Secret-Bindings, deren erste Kennung erst vor dem Production-Gate festgelegt wird.
+
+Secret-Regeln: Secrets sind je Worker und je Environment gebunden; es gibt keine Vererbung zwischen Workern und keinen globalen Secret-Speicher. Je Slot wird ausschließlich der versionierte Name (`*_S01`) gelesen; unversionierte Legacy-Namen werden ignoriert und der Pfad antwortet fail-closed. Eine Umbenennung übernimmt den bestehenden Wert und ist keine Rotation; ein neuer Wert ist immer eine separate Betriebsentscheidung (beim Feistel-Secret entwertet er alle bereits ausgegebenen TAG-IDs). Deployments prüfen Secrets nur lesend, niemals schreibend.
 
 Die Zuordnung erfolgt über `SCAN_ENVIRONMENT` in `wrangler.toml`:
 
