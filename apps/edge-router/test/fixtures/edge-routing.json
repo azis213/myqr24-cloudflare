@@ -1,8 +1,10 @@
 {
   "version": 1,
   "secrets": {
-    "FEISTEL_SECRET_S01": "test-feistel-secret",
-    "REDIRECT_SIGNING_SECRET_S01": "test-redirect-signing-secret"
+    "FEISTEL_SECRET": "test-feistel-secret",
+    "REDIRECT_SIGNING_SECRET": "test-redirect-signing-secret",
+    "APP_BOOTSTRAP_SECRET": "test-bootstrap-secret",
+    "TAG_CODEC_API_KEY": "test-codec-api-key"
   },
   "groups": {
     "group-default": {

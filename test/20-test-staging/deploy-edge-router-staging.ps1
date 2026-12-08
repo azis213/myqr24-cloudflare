@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
-    [switch]$DryRun
+    [switch]$DryRun,
+
+    [switch]$AllowConfigOverride
 )
 
 Set-StrictMode -Version Latest
@@ -36,6 +38,12 @@ if ($config -notmatch '(?m)^RANGE_CHECK\s*=\s*"(?:enforce|tolerant|off)"\s*$') {
     throw 'RANGE_CHECK fehlt in [env.staging.vars] oder enthält keinen der dokumentierten Werte (enforce, tolerant, off).'
 }
 
+foreach ($requiredBinding in 'FEISTEL_SECRET', 'REDIRECT_SIGNING_SECRET', 'APP_BOOTSTRAP_SECRET') {
+    if ($config -notmatch ('(?m)^binding\s*=\s*"' + [regex]::Escape($requiredBinding) + '"\s*$')) {
+        throw "Die Staging-Konfiguration bindet kein Secrets-Store-Secret auf $requiredBinding."
+    }
+}
+
 try {
     $hostRecords = Resolve-DnsName -Name $stagingHost -Type A -ErrorAction Stop |
         Where-Object Type -eq 'A'
@@ -57,8 +65,8 @@ Write-Host "Konfiguration: apps/edge-router/$configPath · Environment: staging"
 Write-Host "Scan-Hosts: https://$stagingHost/t/*, https://$stagingHost/t1/*" -ForegroundColor Green
 Write-Host 'RANGE_CHECK (Deploy-Zeit-Variable) wird aus [env.staging.vars] übernommen.' -ForegroundColor Green
 Write-Host 'Secrets werden ausschließlich geprüft, nie geschrieben oder rotiert.' -ForegroundColor Yellow
-Write-Host 'Gelesen werden nur die versionierten Namen FEISTEL_SECRET_S01 und REDIRECT_SIGNING_SECRET_S01.' -ForegroundColor Yellow
-Write-Host 'APP_BOOTSTRAP_SECRET_S01 bleibt optional: ohne Wert antwortet der interne D1-Routing-Zweig fail-closed.' -ForegroundColor Yellow
+Write-Host 'Gebunden werden die Secrets-Store-Einträge FEISTEL_SECRET_S01, REDIRECT_SIGNING_SECRET_S01 und APP_BOOTSTRAP_SECRET_S01 (open beta).' -ForegroundColor Yellow
+Write-Host 'Der Preflight prüft, dass jeder deklarierte Store-Eintrag im Konto existiert; APP_BOOTSTRAP_SECRET bleibt im Betrieb optional.' -ForegroundColor Yellow
 Write-Host 'Die D1-Bindung TAG_ROUTING bleibt Aufgabe des separaten D1-Gates und ist hier nicht aktiv.' -ForegroundColor Yellow
 Write-Host ''
 
@@ -66,11 +74,9 @@ Invoke-StagingWorkerDeploy -NpxExecutable $npxExecutable `
     -WorkingDirectory $edgeRouterPath `
     -ConfigPath $configPath `
     -WorkerName $expectedWorkerName `
-    -SecretGroups ([ordered]@{
-        feistel         = @('FEISTEL_SECRET_S01')
-        redirectSigning = @('REDIRECT_SIGNING_SECRET_S01')
-    }) `
-    -DryRun:$DryRun
+    -StoreBound `
+    -DryRun:$DryRun `
+    -AllowConfigOverride:$AllowConfigOverride
 
 Write-Host ''
 Write-Host 'Beleg nach dem Deployment: https://s.myqr24.com/ muss 302 auf https://www.myqr24.com/ antworten.' -ForegroundColor Cyan

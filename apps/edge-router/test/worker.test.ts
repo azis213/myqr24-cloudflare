@@ -11,7 +11,6 @@ import {
   handleRequest,
   isValidRangeIndex,
   parseBase36,
-  REQUIRED_SECRET_NAMES,
   resolveAppBootstrapSecret,
   resolveFeistelSecret,
   resolvePolicy,
@@ -72,7 +71,6 @@ function createEnv(
         }),
       }),
     } as unknown as D1Database,
-    APP_BOOTSTRAP_SECRET_S01: "test-bootstrap-secret",
   };
 }
 
@@ -116,7 +114,7 @@ async function publicTag(
   const encrypted = await encodeFeistel(
     decodedValue,
     length,
-    secrets.FEISTEL_SECRET_S01,
+    secrets.FEISTEL_SECRET,
   );
   expect(encrypted).not.toBeNull();
 
@@ -759,7 +757,7 @@ describe("features, templates and worker responses", () => {
           length: "6",
           groupId: "group-default",
         },
-        secrets.REDIRECT_SIGNING_SECRET_S01,
+        secrets.REDIRECT_SIGNING_SECRET,
       ),
     ).resolves.toBeNull();
   });
@@ -776,7 +774,7 @@ describe("features, templates and worker responses", () => {
     const response = await toSafeRedirect(
       feature,
       context,
-      secrets.REDIRECT_SIGNING_SECRET_S01,
+      secrets.REDIRECT_SIGNING_SECRET,
       now,
     );
 
@@ -797,7 +795,7 @@ describe("features, templates and worker responses", () => {
       unsignedDestination,
       context,
       1_790_786_060,
-      secrets.REDIRECT_SIGNING_SECRET_S01,
+      secrets.REDIRECT_SIGNING_SECRET,
     );
 
     expect(location.searchParams.get("sig")).toBe(expectedSignature);
@@ -820,14 +818,14 @@ describe("features, templates and worker responses", () => {
       destination,
       context,
       expiresAt,
-      secrets.REDIRECT_SIGNING_SECRET_S01,
+      secrets.REDIRECT_SIGNING_SECRET,
     );
     const tamperedSignature = await calculateRedirectSignature(
       "redirect-signed",
       new URL("https://app.example.test/one-time?tag=abc123&id=60478522"),
       context,
       expiresAt,
-      secrets.REDIRECT_SIGNING_SECRET_S01,
+      secrets.REDIRECT_SIGNING_SECRET,
     );
 
     expect(signature).not.toBe(tamperedSignature);
@@ -853,7 +851,7 @@ describe("features, templates and worker responses", () => {
       toSafeRedirect(
         reservedParameterFeature,
         context,
-        secrets.REDIRECT_SIGNING_SECRET_S01,
+        secrets.REDIRECT_SIGNING_SECRET,
         1_790_786_000_000,
       ),
     ).resolves.toBeNull();
@@ -1210,7 +1208,7 @@ describe("deploy-time range check mode", () => {
         tagId: tag.id,
       },
       expiresAt,
-      secrets.REDIRECT_SIGNING_SECRET_S01,
+      secrets.REDIRECT_SIGNING_SECRET,
     );
 
     expect(location.searchParams.get("sig")).toBe(expectedSignature);
@@ -1276,164 +1274,182 @@ describe("deploy-time range check mode", () => {
   });
 });
 
+describe("Secrets Store bindings and optional D1 binding", () => {
+  type FixtureFeatureId = keyof typeof fixtures.features;
 
-describe("versioned secret names only and optional D1 binding", () => {
   /**
-   * Pre-versioning environments hold the unversioned names. The worker must no
-   * longer read them, so the affected path stays fail-closed even though a
-   * value is present.
+   * A deployed binding is an object with an asynchronous `get()`. Local
+   * development and unit tests bind the same name to a plain string, so the
+   * resolver has to accept both shapes.
    */
-  function legacyOnlyEnv(
-    entries: Record<string, unknown>,
-    legacy: Record<string, string>,
-  ): Env {
-    const env = createEnv(entries);
-    delete env.FEISTEL_SECRET_S01;
-    delete env.REDIRECT_SIGNING_SECRET_S01;
-    delete env.APP_BOOTSTRAP_SECRET_S01;
-
-    return { ...env, ...legacy } as unknown as Env;
+  function storeBinding(value: string): { get: () => Promise<string> } {
+    return { get: async () => value };
   }
 
-  it("TC-SECRET-001 ignores the unversioned legacy Feistel secret", async () => {
-    const tag = await sixTag();
-    const entries = {
-      ...rangeIndex([range("range-default", tag.value, 6)]),
+  function failingBinding(): { get: () => Promise<string> } {
+    return {
+      get: async () => {
+        throw new Error("secrets store unavailable");
+      },
+    };
+  }
+
+  /** Replaces the fixture secrets with the given bindings. */
+  function envWithSecrets(
+    entries: Record<string, unknown>,
+    overrides: Record<string, unknown>,
+  ): Env {
+    const env = createEnv(entries) as unknown as Record<string, unknown>;
+
+    for (const name of [
+      "FEISTEL_SECRET",
+      "REDIRECT_SIGNING_SECRET",
+      "APP_BOOTSTRAP_SECRET",
+      "TAG_CODEC_API_KEY",
+    ]) {
+      delete env[name];
+    }
+
+    return { ...env, ...overrides } as unknown as Env;
+  }
+
+  function entriesFor(
+    featureId: FixtureFeatureId,
+    tagValue: bigint,
+  ): Record<string, unknown> {
+    return {
+      ...rangeIndex([range("range-default", tagValue, 6)]),
       "group:group-default": {
         id: "group-default",
-        featureIds: ["redirect-default"],
+        featureIds: [featureId],
       },
-      "feature:redirect-default": activeFeature("redirect-default"),
+      [`feature:${featureId}`]: activeFeature(featureId),
     };
+  }
 
-    const response = await handleRequest(
-      requestFor(tag.id) as unknown as Parameters<typeof handleRequest>[0],
-      legacyOnlyEnv(entries, { FEISTEL_SECRET: secrets.FEISTEL_SECRET_S01 }),
+  async function callWorker(env: Env, tagId: string): Promise<Response> {
+    return handleRequest(
+      requestFor(tagId) as unknown as Parameters<typeof handleRequest>[0],
+      env,
       {} as ExecutionContext,
     );
+  }
 
-    expect(response.status).toBe(404);
-    expect(response.headers.get("location")).toBeNull();
-  });
-
-  it("TC-SECRET-002 ignores the unversioned legacy redirect-signing secret", async () => {
+  it("TC-SECRET-001 reads the Feistel key from its Secrets Store binding", async () => {
     const tag = await sixTag();
-    const entries = {
-      ...rangeIndex([range("range-default", tag.value, 6)]),
-      "group:group-default": {
-        id: "group-default",
-        featureIds: ["redirect-signed"],
-      },
-      "feature:redirect-signed": activeFeature("redirect-signed"),
-    };
-
-    const env = legacyOnlyEnv(entries, {
-      REDIRECT_SIGNING_SECRET: secrets.REDIRECT_SIGNING_SECRET_S01,
+    const env = envWithSecrets(entriesFor("redirect-default", tag.value), {
+      FEISTEL_SECRET: storeBinding(secrets.FEISTEL_SECRET),
+      REDIRECT_SIGNING_SECRET: storeBinding(secrets.REDIRECT_SIGNING_SECRET),
+      APP_BOOTSTRAP_SECRET: storeBinding(secrets.APP_BOOTSTRAP_SECRET),
     });
-    // The Feistel secret stays versioned, so only the signing secret is missing.
-    env.FEISTEL_SECRET_S01 = secrets.FEISTEL_SECRET_S01;
 
-    const response = await handleRequest(
-      requestFor(tag.id) as unknown as Parameters<typeof handleRequest>[0],
-      env,
-      {} as ExecutionContext,
-    );
-
-    expect(response.status).toBe(404);
-    expect(response.headers.get("location")).toBeNull();
-  });
-
-  it("TC-SECRET-003 fails closed when no secret name is present", async () => {
-    const tag = await sixTag();
-    const response = await handleRequest(
-      requestFor(tag.id) as unknown as Parameters<typeof handleRequest>[0],
-      legacyOnlyEnv({}, {}),
-      {} as ExecutionContext,
-    );
-
-    expect(response.status).toBe(404);
-  });
-
-  it("TC-SECRET-004 resolves with the versioned name and ignores a present legacy name", async () => {
-    const tag = await sixTag();
-    const entries = {
-      ...rangeIndex([range("range-default", tag.value, 6)]),
-      "group:group-default": {
-        id: "group-default",
-        featureIds: ["redirect-default"],
-      },
-      "feature:redirect-default": activeFeature("redirect-default"),
-    };
-
-    const env = {
-      ...createEnv(entries),
-      FEISTEL_SECRET: "other-key-material",
-    } as unknown as Env;
-
-    const response = await handleRequest(
-      requestFor(tag.id) as unknown as Parameters<typeof handleRequest>[0],
-      env,
-      {} as ExecutionContext,
-    );
+    const response = await callWorker(env, tag.id);
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(
       "https://destination.example.test/fixed",
     );
   });
+  it("TC-SECRET-002 fails closed when the Feistel binding is not deployed", async () => {
+    const tag = await sixTag();
+    const response = await callWorker(
+      envWithSecrets(entriesFor("redirect-default", tag.value), {}),
+      tag.id,
+    );
 
+    expect(response.status).toBe(404);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  it("TC-SECRET-003 fails closed when the store lookup throws", async () => {
+    const tag = await sixTag();
+    const response = await callWorker(
+      envWithSecrets(entriesFor("redirect-default", tag.value), {
+        FEISTEL_SECRET: failingBinding(),
+      }),
+      tag.id,
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  it("TC-SECRET-004 refuses to sign when the signing binding resolves empty", async () => {
+    const tag = await sixTag();
+    const response = await callWorker(
+      envWithSecrets(entriesFor("redirect-signed", tag.value), {
+        FEISTEL_SECRET: storeBinding(secrets.FEISTEL_SECRET),
+        REDIRECT_SIGNING_SECRET: storeBinding(""),
+      }),
+      tag.id,
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("location")).toBeNull();
+  });
 
   it("TC-SECRET-005 resolves through KV when the optional D1 binding is absent", async () => {
     const tag = await sixTag();
-    const entries = {
-      ...rangeIndex([range("range-default", tag.value, 6)]),
-      "group:group-default": {
-        id: "group-default",
-        featureIds: ["redirect-default"],
-      },
-      "feature:redirect-default": activeFeature("redirect-default"),
-    };
-    const env = createEnv(entries);
+    const env = createEnv(entriesFor("redirect-default", tag.value));
     delete env.TAG_ROUTING;
 
-    const response = await handleRequest(
-      requestFor(tag.id) as unknown as Parameters<typeof handleRequest>[0],
-      env,
-      {} as ExecutionContext,
-    );
+    const response = await callWorker(env, tag.id);
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(
       "https://destination.example.test/fixed",
     );
   });
+  it("TC-SECRET-006 resolves the binding shape and the local plain-value shape", async () => {
+    const source = (entries: Record<string, unknown>) => entries as SecretSource;
 
-  it("TC-SECRET-006 resolves only the documented versioned names", () => {
-    const legacySource = (entries: Record<string, string>) =>
-      entries as unknown as SecretSource;
+    await expect(
+      resolveFeistelSecret(source({ FEISTEL_SECRET: storeBinding("bound-value") })),
+    ).resolves.toBe("bound-value");
+    await expect(
+      resolveFeistelSecret(source({ FEISTEL_SECRET: "local-value" })),
+    ).resolves.toBe("local-value");
+    await expect(
+      resolveRedirectSigningSecret(
+        source({ REDIRECT_SIGNING_SECRET: storeBinding("signing-value") }),
+      ),
+    ).resolves.toBe("signing-value");
+    await expect(
+      resolveAppBootstrapSecret(
+        source({ APP_BOOTSTRAP_SECRET: storeBinding("bootstrap-value") }),
+      ),
+    ).resolves.toBe("bootstrap-value");
+  });
 
-    expect(resolveFeistelSecret({ FEISTEL_SECRET_S01: "versioned" })).toBe("versioned");
-    expect(resolveFeistelSecret({})).toBe("");
-    expect(resolveFeistelSecret({ FEISTEL_SECRET_S01: "" })).toBe("");
-    expect(resolveFeistelSecret({ FEISTEL_SECRET_S01: 42 as unknown as string })).toBe("");
-    expect(resolveFeistelSecret(legacySource({ FEISTEL_SECRET: "legacy" }))).toBe("");
+  it("TC-SECRET-007 treats every unusable binding as no secret at all", async () => {
+    const source = (entries: Record<string, unknown>) => entries as SecretSource;
 
-    expect(
-      resolveRedirectSigningSecret(legacySource({ REDIRECT_SIGNING_SECRET: "legacy" })),
-    ).toBe("");
-    expect(resolveRedirectSigningSecret({ REDIRECT_SIGNING_SECRET_S01: "versioned" })).toBe(
-      "versioned",
-    );
+    for (const entries of [
+      {},
+      { FEISTEL_SECRET: undefined },
+      { FEISTEL_SECRET: storeBinding("") },
+      { FEISTEL_SECRET: failingBinding() },
+      { FEISTEL_SECRET: { value: "not-a-binding" } },
+      { FEISTEL_SECRET: 42 },
+      { FEISTEL_SECRET: null },
+    ]) {
+      await expect(resolveFeistelSecret(source(entries))).resolves.toBe("");
+    }
+  });
 
-    expect(
-      resolveAppBootstrapSecret(legacySource({ APP_BOOTSTRAP_SECRET: "legacy" })),
-    ).toBe("");
-    expect(resolveAppBootstrapSecret({ APP_BOOTSTRAP_SECRET_S01: "versioned" })).toBe(
-      "versioned",
-    );
+  it("TC-SECRET-008 looks the account secret up once per isolate", async () => {
+    let lookups = 0;
+    const binding = {
+      get: async () => {
+        lookups += 1;
+        return "cached-value";
+      },
+    };
+    const source = { FEISTEL_SECRET: binding } as unknown as SecretSource;
 
-    expect(REQUIRED_SECRET_NAMES.scan.feistel).toEqual(["FEISTEL_SECRET_S01"]);
-    expect(REQUIRED_SECRET_NAMES.codec.apiKey).toEqual(["TAG_CODEC_API_KEY_S01"]);
+    await expect(resolveFeistelSecret(source)).resolves.toBe("cached-value");
+    await expect(resolveFeistelSecret(source)).resolves.toBe("cached-value");
+    expect(lookups).toBe(1);
   });
 });
 

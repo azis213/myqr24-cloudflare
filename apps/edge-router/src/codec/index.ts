@@ -266,7 +266,8 @@ export async function encodeFeistel(
 
 /**
  * Decodes a public tag ID into its complete canonical integer value.
- * Accepts the versioned secret name and falls back to the legacy name so a
+ * The Feistel key is the Secrets Store secret bound to this environment; an
+ * unreadable binding yields no key, so decoding fails closed.
  * deployment without a secret rotation keeps decoding identical tag IDs.
  */
 export async function decodeTagId(
@@ -282,7 +283,7 @@ export async function decodeTagId(
   return decodeFeistel(
     encryptedValue,
     tag.length,
-    resolveFeistelSecret(secrets),
+    await resolveFeistelSecret(secrets),
   );
 }
 
@@ -297,7 +298,7 @@ export async function encodeTagId(
   const encryptedValue = await encodeFeistel(
     decodedValue,
     length,
-    resolveFeistelSecret(secrets),
+    await resolveFeistelSecret(secrets),
   );
   const tagId =
     encryptedValue === null ? null : formatBase36(encryptedValue, length);

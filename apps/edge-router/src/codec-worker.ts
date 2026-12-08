@@ -12,13 +12,14 @@ import {
   isTagLength,
   type TagLength,
 } from "./codec";
-import { resolveCodecApiKey, type SecretSource } from "./secrets";
+import { resolveCodecApiKey, resolveFeistelSecret, type SecretSource } from "./secrets";
 
-export interface CodecEnv extends SecretSource {
-  /** Versioned secret names only; the unversioned legacy names are not read. */
-  FEISTEL_SECRET_S01?: string;
-  TAG_CODEC_API_KEY_S01?: string;
-}
+/**
+ * The codec worker binds its two slots (`FEISTEL_SECRET`, `TAG_CODEC_API_KEY`)
+ * from the Secrets Store, exactly like the scan worker. It has no KV binding
+ * and no redirect-signing secret.
+ */
+export type CodecEnv = SecretSource;
 
 interface EncodeRequest {
   length: TagLength;
@@ -35,10 +36,15 @@ interface DecodeRequest {
 }
 
 const API_PREFIX = "/api/v1/codec/";
+
+/**
+ * Generation label reported by every successful codec response. It names the
+ * codec algorithm generation, not the environment of the bound secret.
+ */
+const CODEC_VERSION = "S01";
 const MAX_SINGLE_BODY_BYTES = 1_024;
 const MAX_BATCH_BODY_BYTES = 262_144;
 const MAX_BATCH_VALUES = 1_000;
-const CODEC_VERSION = "S01";
 const JSON_CONTENT_TYPE = "application/json";
 
 function apiResponse(
@@ -93,9 +99,12 @@ function constantTimeEquals(left: string, right: string): boolean {
   return difference === 0;
 }
 
-function hasValidAuthorization(request: Request, env: CodecEnv): boolean {
+async function hasValidAuthorization(
+  request: Request,
+  env: CodecEnv,
+): Promise<boolean> {
   const authorization = request.headers.get("authorization");
-  const apiKey = resolveCodecApiKey(env);
+  const apiKey = await resolveCodecApiKey(env);
 
   return (
     authorization !== null &&
@@ -184,6 +193,7 @@ async function readJsonBody(
 async function handleEncode(
   request: Request,
   env: CodecEnv,
+  codecVersion: string,
 ): Promise<Response> {
   const body = await readJsonBody(request, MAX_SINGLE_BODY_BYTES);
 
@@ -206,7 +216,7 @@ async function handleEncode(
           length: body.length,
           value: encoded.decodedValue.toString(),
         },
-        codecVersion: CODEC_VERSION,
+        codecVersion,
       })
     : apiError(500, "codec_unavailable");
 }
@@ -214,6 +224,7 @@ async function handleEncode(
 async function handleEncodeBatch(
   request: Request,
   env: CodecEnv,
+  codecVersion: string,
 ): Promise<Response> {
   const body = await readJsonBody(request, MAX_BATCH_BODY_BYTES);
 
@@ -245,12 +256,13 @@ async function handleEncodeBatch(
 
   return tags === null
     ? apiError(500, "codec_unavailable")
-    : apiResponse({ tags, codecVersion: CODEC_VERSION });
+    : apiResponse({ tags, codecVersion });
 }
 
 async function handleDecode(
   request: Request,
   env: CodecEnv,
+  codecVersion: string,
 ): Promise<Response> {
   const body = await readJsonBody(request, MAX_SINGLE_BODY_BYTES);
 
@@ -258,6 +270,12 @@ async function handleDecode(
     return invalidRequest();
   }
 
+
+  /* Without key material the input cannot be judged, so the answer is a
+   * server-side `codec_unavailable` rather than `invalid_request`. */
+  if (!(await resolveFeistelSecret(env))) {
+    return apiError(500, "codec_unavailable");
+  }
   const tagId = body.tagId.toLowerCase();
   const decodedValue = await decodeTagId(
     { id: tagId, length: tagId.length as TagLength },
@@ -272,7 +290,7 @@ async function handleDecode(
           length: tagId.length,
           value: decodedValue.toString(),
         },
-        codecVersion: CODEC_VERSION,
+        codecVersion,
       });
 }
 
@@ -294,17 +312,25 @@ export const handleCodecRequest: ExportedHandlerFetchHandler<CodecEnv> = async (
     return methodNotAllowed();
   }
 
-  if (!hasValidAuthorization(request, env)) {
+  if (!(await hasValidAuthorization(request, env))) {
     return unauthorized();
   }
 
+  /*
+   * The codec reports a fixed generation label. It is deliberately not derived
+   * from the bound secret, so an unreadable store binding surfaces as
+   * `codec_unavailable` where the key is actually needed instead of failing
+   * every request of the worker.
+   */
+  const codecVersion = CODEC_VERSION;
+
   if (pathname === `${API_PREFIX}encode`) {
-    return handleEncode(request, env);
+    return handleEncode(request, env, codecVersion);
   }
 
   return pathname === `${API_PREFIX}encode-batch`
-    ? handleEncodeBatch(request, env)
-    : handleDecode(request, env);
+    ? handleEncodeBatch(request, env, codecVersion)
+    : handleDecode(request, env, codecVersion);
 };
 
 const worker: ExportedHandler<CodecEnv> = {

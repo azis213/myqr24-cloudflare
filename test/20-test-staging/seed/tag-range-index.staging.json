@@ -8,6 +8,15 @@
       "groupId": "staging-test",
       "length": 6,
       "active": true
+    },
+    {
+      "id": "staging-test-10-001",
+      "start": "2821109907456",
+      "end": "2821109907856",
+      "groupId": "staging-test",
+      "length": 10,
+      "active": true,
+      "routes": ["t"]
     }
   ]
 }

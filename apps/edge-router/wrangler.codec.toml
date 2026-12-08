@@ -9,18 +9,37 @@ main = "src/codec-worker.ts"
 compatibility_date = "2026-09-30"
 workers_dev = false
 
-# Required local-only values belong in the ignored `.dev.vars` file:
-#   FEISTEL_SECRET_S01=<synthetic local test secret>
-#   TAG_CODEC_API_KEY_S01=<synthetic local service key>
+# Secrets come from the Cloudflare Secrets Store. The binding names are the same
+# in every environment; each environment points them at its own account secret,
+# so Staging (`*_S01`) and Production (`*_P01`) differ only in this file:
 #
-# Required Staging secrets are set only through Cloudflare's secret store:
-#   npx wrangler secret put FEISTEL_SECRET_S01 --config wrangler.codec.toml --env staging
-#   npx wrangler secret put TAG_CODEC_API_KEY_S01 --config wrangler.codec.toml --env staging
+#   [[env.staging.secrets_store_secrets]]
+#   binding     = "FEISTEL_SECRET"
+#   store_id    = "<account secrets store id>"
+#   secret_name = "FEISTEL_SECRET_S01"
+#
+# The codec worker binds the *same* account secret as the scan worker, which is
+# what makes key parity structural: both workers read `FEISTEL_SECRET_S01` from
+# the store instead of each holding a copy.
+#
+# Local development (`wrangler dev`, `npm run dev:codec`) binds no store secret;
+# the ignored `.dev.vars` file supplies plain values under the same names:
+#   FEISTEL_SECRET=<synthetic local test secret>
+#   TAG_CODEC_API_KEY=<synthetic local service key>
+#
+# The `codecVersion` the API reports is a fixed generation label of the codec
+# (`S01`); it is not derived from a secret name. A missing key answers
+# `500 codec_unavailable`.
 #
 # The staging route is restricted to the codec API path. Ensure the DNS record
 # is proxied and configure route-specific WAF/rate limits before deployment.
 #
 # API authentication remains mandatory: Authorization: Bearer <service key>.
+
+# Local development profile for `npm run dev:codec`. It binds no store secret and
+# claims no route, so a local start can never reach a public hostname.
+[env.local]
+name = "myqr24-tag-codec-local"
 
 [env.staging]
 name = "myqr24-tag-codec-staging"
@@ -28,9 +47,19 @@ name = "myqr24-tag-codec-staging"
 # do not remove it. The TAG-App API has the more-specific /api/* route on the
 # same host; the codec path remains explicitly routed to this Worker.
 routes = [
-  { pattern = "internal.s.myqr24.com", custom_domain = true, enabled = true, previews_enabled = true },
+  { pattern = "internal.s.myqr24.com", zone_name = "myqr24.com", custom_domain = true, enabled = true, previews_enabled = true },
   { pattern = "internal.s.myqr24.com/api/v1/codec/*", zone_name = "myqr24.com" },
 ]
+
+[[env.staging.secrets_store_secrets]]
+binding = "FEISTEL_SECRET"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "FEISTEL_SECRET_S01"
+
+[[env.staging.secrets_store_secrets]]
+binding = "TAG_CODEC_API_KEY"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "TAG_CODEC_API_KEY_S01"
 
 [env.staging.observability.logs]
 enabled = true
@@ -41,5 +70,17 @@ enabled = true
 [env.production]
 name = "myqr24-tag-codec"
 
-# Production secret-version names and private API routing are intentionally
-# deferred. Never reuse Staging secret values in Production.
+# The `*_P01` account secrets must exist in the store before a production
+# deploy; until then the deploy fails instead of starting without key material.
+[[env.production.secrets_store_secrets]]
+binding = "FEISTEL_SECRET"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "FEISTEL_SECRET_P01"
+
+[[env.production.secrets_store_secrets]]
+binding = "TAG_CODEC_API_KEY"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "TAG_CODEC_API_KEY_P01"
+
+# Production private API routing is intentionally deferred. Never reuse Staging
+# secret values in Production.

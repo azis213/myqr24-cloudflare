@@ -72,30 +72,43 @@ Es gibt keine Prüfziffer, HMAC-Validierung, Bitmaskierung, Slot-Ausrichtung ode
 | Parameter | Festlegung |
 | --- | --- |
 | Feistel-Runden | 10 |
-| Feistel-Secret | Cloudflare Secret `FEISTEL_SECRET_S01` (versionierter Name, kein Fallback) |
-| Redirect-Signing-Secret | Cloudflare Secret `REDIRECT_SIGNING_SECRET_S01` (versionierter Name, kein Fallback); ausschließlich für kurzlebige signierte Redirect-URLs |
+| Feistel-Secret | Secrets-Store-Eintrag `FEISTEL_SECRET_S01` (Staging) bzw. `FEISTEL_SECRET_P01` (Produktion), gebunden als `FEISTEL_SECRET` |
+| Redirect-Signing-Secret | Secrets-Store-Eintrag `REDIRECT_SIGNING_SECRET_S01` bzw. `_P01`, gebunden als `REDIRECT_SIGNING_SECRET`; ausschließlich für kurzlebige signierte Redirect-URLs |
 | Feistel-Round-Funktion | SHA-256 über Secret, Varianten-Domain, Rundennummer und rechte Blockhälfte |
 | Cycle-Walk-Limit | 128 Iterationen |
 
-Secrets dürfen nie als Klartext in Git, `wrangler.toml`, KV oder Client-Code gespeichert werden. Sie werden ausschließlich per `wrangler secret put` gesetzt.
+Secrets dürfen nie als Klartext in Git, `wrangler.toml`, KV oder Client-Code gespeichert werden. Sie liegen im Cloudflare Secrets Store; angelegt und aktualisiert wird ausschließlich dort (`wrangler secrets-store secret create|update ... --remote`). Die Wrangler-Konfiguration enthält nur den Verweis auf den Store-Eintrag.
 
-### Secret-Namen und Deployment-Regel
+### Secret-Bindings und Deployment-Regel
 
-Es gilt genau **ein** Name je Secret-Slot: der versionierte Name. Unversionierte Namen aus der Zeit vor der Versionierung (`FEISTEL_SECRET`, `REDIRECT_SIGNING_SECRET`, `APP_BOOTSTRAP_SECRET`, `TAG_CODEC_API_KEY`) werden **nicht** mehr gelesen; ein vorhandener Wert unter einem solchen Namen wird ignoriert. Fehlt der versionierte Name, arbeitet der betroffene Pfad fail-closed (`src/secrets.ts` liefert `""`).
+Jeder Worker liest Secrets über einen **environment-unabhängigen Binding-Namen** (`FEISTEL_SECRET`, `REDIRECT_SIGNING_SECRET`, `APP_BOOTSTRAP_SECRET`, `TAG_CODEC_API_KEY`). Welcher Konto-Eintrag dahinter liegt, ist reine Deployment-Konfiguration in der Wrangler-Datei:
 
-| Worker | Slot | Gelesener Name | Pflicht |
+```toml
+[[env.staging.secrets_store_secrets]]
+binding     = "FEISTEL_SECRET"
+store_id    = "<store-id des Kontos>"
+secret_name = "FEISTEL_SECRET_S01"
+```
+
+Der Code ist dadurch für alle Umgebungen identisch: Staging (`*_S01`) und Produktion (`*_P01`) unterscheiden sich ausschließlich in dieser Datei. Der Zugriff ist asynchron (`await env.FEISTEL_SECRET.get()`); `wrangler` cached den Wert je Isolate in `src/secrets.ts`. Secrets Store ist Cloudflare-seitig Open Beta.
+
+| Worker | Binding | Konto-Eintrag (Staging) | Pflicht |
 | --- | --- | --- | --- |
-| Scan-/Edge-Router (`myqr24-edge-routing[-staging]`) | Feistel | `FEISTEL_SECRET_S01` | ja |
-| Scan-/Edge-Router | Redirect-Signatur | `REDIRECT_SIGNING_SECRET_S01` | ja, sobald signierte Redirects genutzt werden |
-| Scan-/Edge-Router | App-Bootstrap | `APP_BOOTSTRAP_SECRET_S01` | optional (interner D1-Pfad sonst fail-closed) |
-| Codec-Worker (`myqr24-tag-codec[-staging]`) | Feistel | `FEISTEL_SECRET_S01` | ja |
-| Codec-Worker | API-Schlüssel | `TAG_CODEC_API_KEY_S01` | ja |
+| Scan-/Edge-Router (`myqr24-edge-routing[-staging]`) | `FEISTEL_SECRET` | `FEISTEL_SECRET_S01` | ja |
+| Scan-/Edge-Router | `REDIRECT_SIGNING_SECRET` | `REDIRECT_SIGNING_SECRET_S01` | ja, sobald signierte Redirects genutzt werden |
+| Scan-/Edge-Router | `APP_BOOTSTRAP_SECRET` | `APP_BOOTSTRAP_SECRET_S01` | optional (interner D1-Pfad sonst fail-closed) |
+| Codec-Worker (`myqr24-tag-codec[-staging]`) | `FEISTEL_SECRET` | `FEISTEL_SECRET_S01` | ja |
+| Codec-Worker | `TAG_CODEC_API_KEY` | `TAG_CODEC_API_KEY_S01` | ja |
 
-Es gibt **keine Vererbung zwischen Workern und keinen globalen Secret-Speicher.** Cloudflare bindet Secrets je Worker und je Environment. Ein fehlender Wert in einem Worker kann deshalb nie durch ein Secret eines anderen Workers ersetzt werden; „global“ ist ausschließlich die Namenskonvention `*_S01`.
+Unversionierte Altnamen sind **kein** Binding und werden deshalb nie gelesen: `src/secrets.ts` liefert für jedes fehlende, leere oder werfende Binding `""` (fail-closed). Ein klassisches Worker-Secret gleichen Namens steht der Umstellung im Weg und muss vor dem Deploy gelöscht werden, weil Cloudflare Binding und Secret nicht parallel unter demselben Namen zulässt.
 
-Eine **Umbenennung ist keine Rotation.** Der bestehende Wert wird unter den versionierten Namen übernommen (`wrangler secret put <NAME>_S01`), danach kann der alte Name gelöscht werden. Ein neuer **Wert** dagegen ist immer eine eigene Betriebsentscheidung. Beim Feistel-Secret entwertet ein neuer Wert **alle** bereits ausgegebenen TAG-IDs (die Permutation ist schlüsselabhängig); eine Teil-Rotation zwischen Scan-Worker, Codec-Worker und lokalen Tools ist deshalb nie zulässig.
+Scan- und Codec-Worker binden **denselben** Konto-Eintrag. Damit ist die Feistel-Parität strukturell: ein abweichender Wert in einem der beiden Worker ist über die Konfiguration nicht mehr darstellbar. Lokal (`wrangler dev --env local`, Docker-Stack) gibt es kein Store-Binding; dort stehen die Werte unter denselben Binding-Namen in der ignorierten `.dev.vars`.
 
-Damit gilt für Deployments: **Ein Deployment schreibt oder rotiert niemals Secrets.** Die Deploy-Skripte (`test/20-test-staging/deploy-*-staging.ps1`) prüfen nur lesend, dass jeder Slot unter seinem versionierten Namen existiert, zeigen den tatsächlich gelesenen Namen an, warnen bei ungenutzten unversionierten Restbeständen und brechen sonst mit einem Umbenennungshinweis ab — bevor deployt wird.
+Es gibt **keine Vererbung zwischen Workern.** Ein Binding gilt genau für den Worker und die Umgebung, die es deklariert; ein fehlender Store-Eintrag kann deshalb nie durch das Secret eines anderen Workers ersetzt werden.
+
+Eine **Rotation ist eine Store-Schreiboperation** und braucht kein Deployment (`wrangler secrets-store secret update <store-id> --name FEISTEL_SECRET_S01 --scopes workers --remote`). Ein neuer **Wert** ist immer eine eigene Betriebsentscheidung: Beim Feistel-Secret entwertet er **alle** bereits ausgegebenen TAG-IDs (die Permutation ist schlüsselabhängig); eine Teil-Rotation zwischen Scan-Worker, Codec-Worker und lokalen Tools ist deshalb nie zulässig.
+
+Damit gilt für Deployments: **Ein Deployment schreibt oder rotiert niemals Secrets.** Die Deploy-Skripte (`test/20-test-staging/deploy-*-staging.ps1`) lesen für Edge-Router und Codec die deklarierten `secrets_store_secrets`-Bindings, prüfen lesend, dass jeder `secret_name` im Store existiert, zeigen die Zuordnung an und brechen sonst ab — bevor deployt wird. TAG-App-Worker prüfen weiterhin ihre klassischen `*_S01`-Secrets.
 
 
 ## KV-Range-Mappings

@@ -46,7 +46,7 @@ Die Parameter sind im Code fest definiert und dürfen nicht pro Request oder üb
 | Feistel-Block für 8 Zeichen | 42 Bit, zwei 21-Bit-Hälften |
 | Feistel-Block für 10 Zeichen | 52 Bit, zwei 26-Bit-Hälften |
 | Domain-Restriktion | Cycle-Walking auf den kanonischen Intervallraum `[36^(L-2), 36^L)`, maximal 128 Iterationen |
-| Feistel-Secret | Cloudflare Secret `FEISTEL_SECRET_S01` |
+| Feistel-Secret | Secrets-Store-Eintrag `FEISTEL_SECRET_S01` (Staging) / `FEISTEL_SECRET_P01` (Produktion), gebunden als `FEISTEL_SECRET` |
 | Vergabe | vollständige lineare, aufeinanderfolgende Integer je Range |
 
 Die Feistel-Round-Funktion leitet pro Variante und Runde per SHA-256 aus Secret, Variantendomain, Rundennummer und rechter Hälfte einen Halbblock ab. Die Entschlüsselung verarbeitet die Runden in umgekehrter Reihenfolge.
@@ -77,17 +77,25 @@ Damit beginnen 8-stellige Werte bei `36^6`, direkt nach dem 6-stelligen Raum; 10
 
 ### Secrets
 
-Secrets werden nicht in `wrangler.toml` gespeichert und müssen für jede Umgebung getrennt gesetzt werden. Gelesen wird ausschließlich der versionierte Name; unversionierte Namen werden ignoriert:
+Secrets liegen im Cloudflare Secrets Store. Die Wrangler-Konfiguration enthält keinen Wert, sondern nur die Zuordnung von Binding-Name zu Konto-Eintrag; dadurch ist der Code für alle Umgebungen identisch:
 
-```sh
-npx wrangler secret put FEISTEL_SECRET_S01 --env staging
-npx wrangler secret put REDIRECT_SIGNING_SECRET_S01 --env staging
-
-npx wrangler secret put FEISTEL_SECRET_S01 --env production
-npx wrangler secret put REDIRECT_SIGNING_SECRET_S01 --env production
+```toml
+[[env.staging.secrets_store_secrets]]
+binding     = "FEISTEL_SECRET"
+store_id    = "<store-id des Kontos>"
+secret_name = "FEISTEL_SECRET_S01"
 ```
 
-Staging und Produktion dürfen weder Feistel- noch Redirect-Signing-Secrets teilen. Secrets sind je Worker und je Environment gebunden; es gibt keine Vererbung zwischen Workern und keinen globalen Secret-Speicher.
+Der Worker liest den Wert asynchron (`await env.FEISTEL_SECRET.get()`); der Wert wird je Isolate gecacht (`src/secrets.ts`). Staging und Produktion teilen weder Feistel- noch Redirect-Signing-Secrets, sie unterscheiden sich ausschließlich im `secret_name` (`*_S01` bzw. `*_P01`). Lokal (`wrangler dev --env local`, Docker-Stack) gibt es kein Store-Binding: dort stehen die Werte unter denselben Binding-Namen in der ignorierten `.dev.vars`.
+
+Angelegt und aktualisiert wird ausschließlich im Store, nie per Deployment:
+
+```sh
+npx wrangler secrets-store secret create <store-id> --name FEISTEL_SECRET_S01 --scopes workers --remote
+npx wrangler secrets-store secret update <store-id> --name FEISTEL_SECRET_S01 --scopes workers --remote
+```
+
+Scan- und Codec-Worker binden denselben Konto-Eintrag; ein abweichender Feistel-Wert zwischen beiden Workern ist damit nicht mehr möglich.
 
 ### KV Namespaces und Worker-Routen
 

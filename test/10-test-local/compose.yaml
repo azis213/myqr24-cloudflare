@@ -87,13 +87,13 @@ services:
       dockerfile: Dockerfile.codec
     working_dir: /workspace/edge-router
     environment:
-      FEISTEL_SECRET_S01: ${LOCAL_CODEC_FEISTEL_SECRET:?Set LOCAL_CODEC_FEISTEL_SECRET in .env.local}
-      TAG_CODEC_API_KEY_S01: ${LOCAL_CODEC_API_KEY:?Set LOCAL_CODEC_API_KEY in .env.local}
+      FEISTEL_SECRET: ${LOCAL_CODEC_FEISTEL_SECRET:?Set LOCAL_CODEC_FEISTEL_SECRET in .env.local}
+      TAG_CODEC_API_KEY: ${LOCAL_CODEC_API_KEY:?Set LOCAL_CODEC_API_KEY in .env.local}
     command:
       [
         "sh",
         "-c",
-        "npm install --no-audit --no-fund --package-lock=false && printf 'FEISTEL_SECRET_S01=%s\\nTAG_CODEC_API_KEY_S01=%s\\n' \"$$FEISTEL_SECRET_S01\" \"$$TAG_CODEC_API_KEY_S01\" > .dev.vars && npx wrangler dev --local --persist-to /tmp/wrangler --config wrangler.codec.toml --ip 0.0.0.0 --port 8788",
+        "npm install --no-audit --no-fund --package-lock=false && printf 'FEISTEL_SECRET=%s\\nTAG_CODEC_API_KEY=%s\\n' \"$$FEISTEL_SECRET\" \"$$TAG_CODEC_API_KEY\" > .dev.vars && npx wrangler dev --local --persist-to /tmp/wrangler --config wrangler.codec.toml --ip 0.0.0.0 --port 8788",
       ]
     networks:
       - local_test

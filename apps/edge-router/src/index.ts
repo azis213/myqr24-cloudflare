@@ -1,9 +1,11 @@
 /**
  * myQR24 Edge Tag Router
  *
- * Runtime secrets (versioned names only; unversioned legacy names are ignored):
- * - FEISTEL_SECRET_S01: Staging key material for the fixed 10-round Feistel permutation
- * - REDIRECT_SIGNING_SECRET_S01: Staging key material for short-lived signed redirect URLs
+ * Runtime secrets are bound per worker and per environment. The code never
+ * hard-codes a secret name: each slot has a mapping variable in the Wrangler
+ * `[env.<name>.vars]` block, and its value names the bound secret.
+ * - FEISTEL_SECRET          -> e.g. "FEISTEL_SECRET_S01"
+ * - REDIRECT_SIGNING_SECRET -> e.g. "REDIRECT_SIGNING_SECRET_S01"
  *
  * Runtime bindings:
  * - TAG_CONFIG: Cloudflare KV namespace containing ranges, assignments and features
@@ -45,13 +47,12 @@ export {
   resolveCodecApiKey,
   resolveFeistelSecret,
   resolveRedirectSigningSecret,
-  REQUIRED_SECRET_NAMES,
   type SecretSource,
 } from "./secrets";
 
 export type ScanEnvironment = "staging" | "production";
 
-export interface Env {
+export interface Env extends SecretSource {
   TAG_CONFIG: KVNamespace;
   /**
    * Optional D1 routing projection. The binding is only configured after the
@@ -72,12 +73,11 @@ export interface Env {
    */
   RANGE_FALLBACK_GROUP_ID?: string;
   /**
-   * Versioned secret names. The unversioned legacy names of pre-versioning
-   * deployments are not read; a missing value fails the affected path closed.
+   * The secret slots are reached through their mapping variables (see
+   * `SecretSource`). The unversioned legacy names of pre-versioning deployments
+   * are not read; a missing mapping or a mapped name that is not bound fails the
+   * affected path closed.
    */
-  FEISTEL_SECRET_S01?: string;
-  REDIRECT_SIGNING_SECRET_S01?: string;
-  APP_BOOTSTRAP_SECRET_S01?: string;
   PAGES_URL_TEMPLATE: string;
 }
 
@@ -139,7 +139,7 @@ export type RedirectStatus = 301 | 302 | 303 | 307 | 308;
  */
 export type ScanRoute = "t" | "t1";
 
-export const SUPPORTED_SCAN_ROUTES: readonly ScanRoute[] = ["t", "t1"];
+const SUPPORTED_SCAN_ROUTES: readonly ScanRoute[] = ["t", "t1"];
 
 export interface TagRange {
   id: string;
@@ -219,7 +219,7 @@ export interface ResolvedTag {
  * (`test/20-test-staging/publish-range-index-staging.ps1`), later the TCP
  * outbox. The public scan worker only reads it.
  */
-export const RANGE_INDEX_KEY = "tag-range-index";
+const RANGE_INDEX_KEY = "tag-range-index";
 const PLATFORM_HOME_URL = "https://www.myqr24.com/";
 const PLATFORM_HOME_HOST = "www.myqr24.com";
 const PLATFORM_HOME_HTML = `<!doctype html>
@@ -1040,7 +1040,7 @@ export const handleRequest: ExportedHandlerFetchHandler<Env> = async (
         length: tagRequest.length.toString(),
         groupId: resolved.group.id,
       },
-      resolveRedirectSigningSecret(env),
+      await resolveRedirectSigningSecret(env),
     );
 
     return response ?? notFound();
@@ -1050,7 +1050,7 @@ export const handleRequest: ExportedHandlerFetchHandler<Env> = async (
       tagRequest.id,
       appRouting,
       env.PAGES_URL_TEMPLATE,
-      resolveAppBootstrapSecret(env),
+      await resolveAppBootstrapSecret(env),
     ) ?? notFound();
   }
 
@@ -1063,7 +1063,7 @@ export const handleRequest: ExportedHandlerFetchHandler<Env> = async (
     decodedValue: tagValue.toString(),
     length: tagRequest.length.toString(),
     groupId: resolved.group.id,
-  }, resolveRedirectSigningSecret(env));
+  }, await resolveRedirectSigningSecret(env));
   return response ?? notFound();
 };
 

@@ -1,16 +1,31 @@
-# Local-only synthetic values for `npm run dev:codec`.
+# Local-only synthetic values for `npm run dev` and `npm run dev:codec`.
 # Copy this file to `.dev.vars`; never reuse Staging or Production values.
 #
-# The scan worker (`npm run dev`) needs `FEISTEL_SECRET_S01`, the codec worker
-# additionally needs `TAG_CODEC_API_KEY_S01`.
+# The keys below are the Secrets Store *binding names* the workers read, not
+# account secret names. A deployed environment points each binding at its own
+# store entry in the Wrangler configuration:
+#
+#   [[env.staging.secrets_store_secrets]]
+#   binding     = "FEISTEL_SECRET"
+#   store_id    = "<account secrets store id>"
+#   secret_name = "FEISTEL_SECRET_S01"
+#
+# Locally there is no store binding (`wrangler dev --env local` and the Docker
+# stack), so the same names carry the plain value in this file.
+#
+# The scan worker (`npm run dev`) reads FEISTEL_SECRET, REDIRECT_SIGNING_SECRET and
+# APP_BOOTSTRAP_SECRET; the codec worker (`npm run dev:codec`) reads
+# FEISTEL_SECRET and TAG_CODEC_API_KEY.
 #
 # The range gate of the scan worker is deploy-time configuration and belongs in
-# the `[vars]` block of `wrangler.local.toml` (`RANGE_CHECK`, optionally
+# the `[vars]` block of `wrangler.toml` (`RANGE_CHECK`, optionally
 # `RANGE_FALLBACK_GROUP_ID`), not in this file.
 #
 # All values are single-quoted so the examples are dotenv-safe. Wrangler parses
 # `.dev.vars` with dotenv semantics where an unquoted `#` starts a comment and
-# truncates the value; quoting keeps such values intact. Wrangler and the API
-# test loader strip the surrounding quotes.
-FEISTEL_SECRET_S01='replace-with-at-least-32-random-local-bytes'
-TAG_CODEC_API_KEY_S01='replace-with-a-random-local-service-key'
+# truncates the value; quoting keeps such values intact. Wrangler strips the
+# surrounding quotes.
+FEISTEL_SECRET='replace-with-at-least-32-random-local-bytes'
+REDIRECT_SIGNING_SECRET='replace-with-at-least-32-random-local-bytes'
+APP_BOOTSTRAP_SECRET='optional-replace-with-a-random-local-bootstrap-secret'
+TAG_CODEC_API_KEY='replace-with-a-random-local-service-key'

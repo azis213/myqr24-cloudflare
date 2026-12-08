@@ -32,6 +32,14 @@ Nur prüfen, Remote-Stand lesen und Unterschiede zeigen; nichts schreiben.
 .PARAMETER NoBackup
 Kein Backup des vorherigen Remote-Stands schreiben.
 
+.PARAMETER ReadBackTimeoutSeconds
+Maximale Wartezeit in Sekunden, die der Read-back auf die KV-Propagation wartet
+(Default 90). KV ist eventual consistent; ein sofortiger Vergleich schlägt
+fälschlich fehl.
+
+.PARAMETER ReadBackDelaySeconds
+Pause in Sekunden zwischen zwei Read-back-Versuchen (Default 10).
+
 .EXAMPLE
 pwsh -NoProfile -File test/20-test-staging/publish-range-index-staging.ps1 -DryRun
 
@@ -42,7 +50,11 @@ pwsh -NoProfile -File test/20-test-staging/publish-range-index-staging.ps1
 param(
     [string]$Path,
     [switch]$DryRun,
-    [switch]$NoBackup
+    [switch]$NoBackup,
+    [ValidateRange(10, 600)]
+    [int]$ReadBackTimeoutSeconds = 90,
+    [ValidateRange(1, 60)]
+    [int]$ReadBackDelaySeconds = 10
 )
 
 Set-StrictMode -Version Latest
@@ -62,8 +74,10 @@ $supportedLengths = @(6, 8, 10)
 $identifierPattern = '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$'
 $routePattern = '^[a-z][a-z0-9]{0,7}$'
 $maximumDocumentBytes = 25 * 1024 * 1024
-$readBackAttempts = 5
-$readBackDelaySeconds = 2
+# KV ist eventual consistent (global üblich bis etwa 60 s): der Read-back pollt
+# daher bis zu $ReadBackTimeoutSeconds Sekunden, statt nach wenigen Sekunden
+# fälschlich einen Propagationsfehler zu melden.
+$readBackAttempts = [int][Math]::Max(1, [Math]::Ceiling($ReadBackTimeoutSeconds / [double]$ReadBackDelaySeconds) + 1)
 
 if (-not $Path) {
     $Path = Join-Path $PSScriptRoot 'seed\tag-range-index.staging.json'
@@ -517,12 +531,13 @@ for ($attempt = 1; $attempt -le $readBackAttempts; $attempt++) {
     }
 
     if ($attempt -lt $readBackAttempts) {
-        Start-Sleep -Seconds $readBackDelaySeconds
+        Write-Host ("KV noch nicht propagiert (Versuch {0}/{1}); nächste Prüfung in {2} s ..." -f $attempt, $readBackAttempts, $ReadBackDelaySeconds) -ForegroundColor Yellow
+        Start-Sleep -Seconds $ReadBackDelaySeconds
     }
 }
 
 if ($actualJson -cne $expectedJson) {
-    throw ("Der Read-back von '{0}' stimmt nicht mit der Datei überein. KV ist eventuell noch nicht propagiert; prüfe den Stand erneut. Erwartet: {1} Erhalten: {2}" -f $keyName, $expectedJson, $actualJson)
+    throw ("Der Read-back von '{0}' stimmt nach {1} s nicht mit der Datei überein. KV ist eventuell noch nicht propagiert; prüfe den Stand später erneut. Erwartet: {2} Erhalten: {3}" -f $keyName, $ReadBackTimeoutSeconds, $expectedJson, $actualJson)
 }
 
 Write-Host ''

@@ -7,21 +7,35 @@ compatibility_date = "2026-09-30"
 # Deployments are environment-specific. Create one KV namespace per environment,
 # then replace the corresponding namespace IDs below.
 #
-# Required versioned Staging secrets (a deployment only verifies them, it never
-# writes or rotates secrets). Exactly one name per slot is read:
-#   npx wrangler secret put FEISTEL_SECRET_S01 --env staging
-#   npx wrangler secret put REDIRECT_SIGNING_SECRET_S01 --env staging
-#   npx wrangler secret put APP_BOOTSTRAP_SECRET_S01 --env staging   (optional)
+# Secrets come from the Cloudflare Secrets Store. Every secret is bound under an
+# environment-independent binding name, and each environment points that binding
+# at its own account secret:
 #
-# The unversioned names of pre-versioning environments (FEISTEL_SECRET,
-# REDIRECT_SIGNING_SECRET, ...) are no longer read. A rename carries the existing
-# value over, so it is never a key rotation; without the versioned name the
-# affected path fails closed. See docs/DOMAIN_RULES.md, "Secret-Namen und
-# Deployment-Regel", and test/20-test-staging/README.md.
+#   [[env.staging.secrets_store_secrets]]
+#   binding     = "FEISTEL_SECRET"
+#   store_id    = "<account secrets store id>"
+#   secret_name = "FEISTEL_SECRET_S01"
 #
-# Production secret-version names are intentionally not decided or configured
-# during W0. Do not reuse Staging secrets or deploy this Staging binding set
-# to Production.
+# The worker reads `await env.FEISTEL_SECRET.get()`, so Staging (`*_S01`) and
+# Production (`*_P01`) differ only in this file: the code is identical and a
+# secret rotation is a store write that needs no deployment.
+#   npx wrangler secrets-store secret update <store id> --name FEISTEL_SECRET_S01 --scopes workers --remote
+#
+# A deployment verifies the binding names; it never writes or rotates values.
+# See docs/DOMAIN_RULES.md, "Secret-Namen und Deployment-Regel", and
+# test/20-test-staging/README.md.
+#
+# The `local` environment mirrors Staging (same vars) but binds no store secret:
+# `wrangler dev --env local` reads plain values from the ignored `.dev.vars` file
+# under the same binding names. It uses a placeholder KV id, because
+# `wrangler dev` simulates KV locally and never contacts the namespace; the id
+# only names the local store. It deliberately does not resolve to a real
+# namespace, which turns an accidental `wrangler deploy --env local` into a loud
+# failure instead of a write against Staging data.
+#
+# Production secret names are configured here but not provisioned during W0. A
+# production deploy therefore fails loudly until the `*_P01` account secrets
+# exist. Do not reuse Staging secrets for Production.
 #
 # Configure the Worker routes in the Cloudflare dashboard after deployment:
 #   s.myqr24.com/     -> myqr24-edge-routing-staging
@@ -43,6 +57,23 @@ compatibility_date = "2026-09-30"
 # for every other www path.
 # Do not bind staging and production to the same KV namespace or secrets.
 
+[env.local]
+name = "myqr24-edge-routing-local"
+
+[env.local.vars]
+SCAN_ENVIRONMENT = "staging"
+PAGES_URL_TEMPLATE = "https://app-staging.myqr24.com/tag/{tagId}"
+RANGE_CHECK = "enforce"
+
+# No secrets_store_secrets: local values come from the ignored `.dev.vars` under
+# the same binding names (`FEISTEL_SECRET`, `REDIRECT_SIGNING_SECRET`, ...).
+
+# Local-only placeholder. Miniflare keys its local store by this id and never
+# reaches the network unless a binding sets `remote = true`.
+[[env.local.kv_namespaces]]
+binding = "TAG_CONFIG"
+id = "00000000000000000000000000000000"
+
 [env.staging]
 name = "myqr24-edge-routing-staging"
 
@@ -54,6 +85,23 @@ PAGES_URL_TEMPLATE = "https://app-staging.myqr24.com/tag/{tagId}"
 # resolves the group from RANGE_FALLBACK_GROUP_ID. Any other value enforces.
 RANGE_CHECK = "enforce"
 # RANGE_FALLBACK_GROUP_ID = "group-default"
+
+# Secrets Store bindings. The binding names are identical in every environment;
+# only `secret_name` changes between Staging and Production.
+[[env.staging.secrets_store_secrets]]
+binding = "FEISTEL_SECRET"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "FEISTEL_SECRET_S01"
+
+[[env.staging.secrets_store_secrets]]
+binding = "REDIRECT_SIGNING_SECRET"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "REDIRECT_SIGNING_SECRET_S01"
+
+[[env.staging.secrets_store_secrets]]
+binding = "APP_BOOTSTRAP_SECRET"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "APP_BOOTSTRAP_SECRET_S01"
 
 [[env.staging.kv_namespaces]]
 binding = "TAG_CONFIG"
@@ -76,6 +124,23 @@ PAGES_URL_TEMPLATE = "https://app.myqr24.com/tag/{tagId}"
 # stays on "enforce" until the operational release gate explicitly changes it.
 RANGE_CHECK = "enforce"
 # RANGE_FALLBACK_GROUP_ID = "<set-only-with-an-approved-change>"
+
+# The `*_P01` account secrets must exist in the store before a production deploy;
+# until then the deploy fails instead of silently starting without key material.
+[[env.production.secrets_store_secrets]]
+binding = "FEISTEL_SECRET"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "FEISTEL_SECRET_P01"
+
+[[env.production.secrets_store_secrets]]
+binding = "REDIRECT_SIGNING_SECRET"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "REDIRECT_SIGNING_SECRET_P01"
+
+[[env.production.secrets_store_secrets]]
+binding = "APP_BOOTSTRAP_SECRET"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "APP_BOOTSTRAP_SECRET_P01"
 
 # [[env.production.kv_namespaces]]
 # binding = "TAG_CONFIG"

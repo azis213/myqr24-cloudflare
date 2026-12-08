@@ -13,6 +13,10 @@ RANGE_CHECK = "enforce"
 # Group that replaces the range as group source when RANGE_CHECK = "off".
 RANGE_FALLBACK_GROUP_ID = "local-group"
 
+# Secrets are not configured here: the worker binds the same names as every other
+# environment (FEISTEL_SECRET, REDIRECT_SIGNING_SECRET, APP_BOOTSTRAP_SECRET) and
+# the compose stack writes their local values into the ignored `.dev.vars` file.
+
 [[kv_namespaces]]
 binding = "TAG_CONFIG"
 id = "00000000000000000000000000000001"

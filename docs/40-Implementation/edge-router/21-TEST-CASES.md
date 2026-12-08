@@ -44,6 +44,8 @@ Lokale Testfälle werden automatisiert in Vitest umgesetzt; ihre Kennungen werde
 | TC-CODEC-006 | CP-US-011 | Authentisierter `POST /api/v1/codec/encode-batch` mit je 1.000 kanonischen 6-, 8- oder 10-stelligen Werten | genau 1.000 geordnete Ergebnisse; jeder Wert, Länge und jede `codecVersion` stimmen zur Eingabe bzw. Worker-Umgebung |
 | TC-CODEC-007 | CP-US-011 | Batch mit 0, mehr als 1.000 oder doppelten Werten sowie einem nichtkanonischen Wert | vollständige neutrale `400`-Ablehnung ohne Teilergebnis |
 | TC-CODEC-008 | CP-BLK-005 | Body oberhalb des jeweiligen Single-/Batch-Limits, Browser-Origin oder Browser-Credentials | fail-closed ohne CORS; weder Service-Key noch Codec-Response sind für Browser verwendbar |
+| TC-CODEC-009 | CP-US-011 | Codec liest Feistel-Key und API-Key aus Secrets-Store-Bindings | `200` mit fester `codecVersion` `S01`; trotz Encode und Decode genau ein `get()`-Aufruf je Binding |
+| TC-CODEC-010 | CP-BLK-005 | Codec-API-Key-Binding fehlt bzw. Feistel-Binding fehlt | `401` bzw. `500 {"error":{"code":"codec_unavailable"}}` für Encode **und** Decode |
 
 ## Codec-Staging-Live-Tests
 
@@ -90,17 +92,18 @@ Der Modus ist Deploy-Zeit-Konfiguration in `[vars]` (`wrangler.toml`, `wrangler.
 | TC-RANGE-CHECK-012 | US-005 | `resolvePolicy` mit allen Token- und Nicht-Token-Werten | nur exakt `tolerant`/`off` weichen vom Default ab; `off` ohne Fallback-Gruppe wird `enforce` |
 | TC-RANGE-CHECK-013 | US-005 | `findRange` mit `tolerant = true` und falscher Range-Länge | `active`/`routes` werden ignoriert, `length` bleibt Pflicht |
 
-## Secret-Namen und Deployment-Trennung
+## Secret-Bindings und Deployment-Trennung
 
 | ID | Story | Setup / Eingabe | Erwartetes Ergebnis |
 | --- | --- | --- | --- |
-| TC-SECRET-001 | US-002 | Env nur mit unversioniertem `FEISTEL_SECRET` (kein `FEISTEL_SECRET_S01`) | kein Decodieren; `404`, kein Redirect (Legacy-Name wird ignoriert) |
-| TC-SECRET-002 | US-002 | Env nur mit unversioniertem `REDIRECT_SIGNING_SECRET`; Feistel versioniert | signierter Redirect entsteht nicht; `404`, kein Redirect |
-| TC-SECRET-003 | US-002 | Env ohne jedes Secret | `404`, kein Redirect |
-| TC-SECRET-004 | US-002 | `FEISTEL_SECRET_S01` korrekt, zusätzlich abweichendes `FEISTEL_SECRET` | `302`; der versionierte Name wird aufgelöst, der Legacy-Wert bleibt unberücksichtigt |
+| TC-SECRET-001 | US-002 | Feistel-Secret als Secrets-Store-Binding (`get()` liefert den Wert) | `302`; der Wert aus dem Store entschlüsselt den Tag |
+| TC-SECRET-002 | US-002 | Feistel-Binding fehlt vollständig (kein Store-Eintrag deployt) | `404`, kein Redirect (fail-closed) |
+| TC-SECRET-003 | US-002 | `get()` wirft (Store nicht erreichbar) | `404`, kein Redirect; kein `500` |
+| TC-SECRET-004 | US-002 | Signing-Binding liefert leeren Wert bei signiertem Redirect | `404`, kein Redirect; nie eine Signatur ohne Secret |
 | TC-SECRET-005 | US-002 | Env ohne optionale D1-Bindung `TAG_ROUTING` | KV-Projektion wird weiterhin mit `302` aufgelöst, kein Fehler |
-| TC-SECRET-006 | US-002 | `resolveFeistelSecret`/`resolveRedirectSigningSecret`/`resolveAppBootstrapSecret`/`REQUIRED_SECRET_NAMES` | ausschließlich versionierte Namen; Legacy-Namen, leere und fremde Werte ergeben `""`; je Slot genau ein Name |
-
+| TC-SECRET-006 | US-002 | Binding-Form und lokale Klartext-Form (`.dev.vars`) | beide Formen liefern denselben Wert; kein Secret-Namens-Mapping im Code |
+| TC-SECRET-007 | US-002 | Unbrauchbare Bindings (fehlend, `undefined`, leer, werfend, falscher Typ, `null`) | jedes ergibt `""` (fail-closed) |
+| TC-SECRET-008 | US-002 | Zwei Auflösungen desselben Bindings | `get()` wird genau einmal aufgerufen (Isolate-Cache) |
 
 ## Ranges-Admin-API (zurückgebaut)
 

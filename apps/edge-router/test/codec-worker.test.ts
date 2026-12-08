@@ -6,9 +6,12 @@ import {
 } from "../src/codec-worker";
 import { base36LowerBound } from "../src/codec";
 
+/** The value the fixtures and the tests authorize with. */
+const CODEC_API_KEY = "codec-api-test-key";
+
 const env: CodecEnv = {
   ...fixtures.secrets,
-  TAG_CODEC_API_KEY_S01: "codec-api-test-key",
+  TAG_CODEC_API_KEY: CODEC_API_KEY,
 };
 
 function request(
@@ -21,7 +24,7 @@ function request(
     {
       body: JSON.stringify(body),
       headers: {
-        authorization: `Bearer ${env.TAG_CODEC_API_KEY_S01}`,
+        authorization: `Bearer ${CODEC_API_KEY}`,
         "content-type": "application/json",
         ...init.headers,
       },
@@ -215,5 +218,81 @@ describe("private TAG codec API", () => {
 
     expect(oversizedSingle.status).toBe(400);
     expect(batchWithinLimit.status).toBe(200);
+  });
+
+  async function callWith(requestValue: Request, target: CodecEnv): Promise<Response> {
+    return handleCodecRequest(
+      requestValue as Parameters<typeof handleCodecRequest>[0],
+      target,
+      {} as ExecutionContext,
+    );
+  }
+
+  it("TC-CODEC-009 accepts Secrets Store bindings and reports the fixed generation label", async () => {
+    let lookups = 0;
+    const binding = (value: string) => ({
+      get: async () => {
+        lookups += 1;
+        return value;
+      },
+    });
+    const boundEnv = {
+      FEISTEL_SECRET: binding(fixtures.secrets.FEISTEL_SECRET),
+      TAG_CODEC_API_KEY: binding(CODEC_API_KEY),
+    } as unknown as CodecEnv;
+    const value = base36LowerBound(6) + 4711n;
+    const encodeResponse = await callWith(
+      request("encode", { length: 6, value: value.toString() }),
+      boundEnv,
+    );
+
+    expect(encodeResponse.status).toBe(200);
+
+    const encoded = (await encodeResponse.json()) as {
+      codecVersion: string;
+      tag: { id: string; value: string };
+    };
+    expect(encoded.codecVersion).toBe("S01");
+    expect(encoded.tag.value).toBe(value.toString());
+
+    const decodeResponse = await callWith(
+      request("decode", { tagId: encoded.tag.id }),
+      boundEnv,
+    );
+
+    expect(decodeResponse.status).toBe(200);
+    await expect(decodeResponse.json()).resolves.toMatchObject({
+      codecVersion: "S01",
+      tag: { id: encoded.tag.id, value: value.toString() },
+    });
+    // One lookup for the API key and one for the Feistel key, both cached per isolate.
+    expect(lookups).toBe(2);
+  });
+
+  it("TC-CODEC-010 fails closed when the codec key or the Feistel binding is missing", async () => {
+    const withoutKey = { FEISTEL_SECRET: fixtures.secrets.FEISTEL_SECRET } as CodecEnv;
+    const unauthorized = await callWith(
+      request("encode", { length: 6, value: base36LowerBound(6).toString() }),
+      withoutKey,
+    );
+
+    expect(unauthorized.status).toBe(401);
+
+    const withoutFeistel = { TAG_CODEC_API_KEY: CODEC_API_KEY } as CodecEnv;
+    const encode = await callWith(
+      request("encode", { length: 6, value: base36LowerBound(6).toString() }),
+      withoutFeistel,
+    );
+    const decode = await callWith(
+      request("decode", { tagId: "abcdef" }),
+      withoutFeistel,
+    );
+
+    for (const response of [encode, decode]) {
+      expect(response.status).toBe(500);
+      await expect(response.json()).resolves.toEqual({
+        error: { code: "codec_unavailable" },
+      });
+    }
   });
 });
