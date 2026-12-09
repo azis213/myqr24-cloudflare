@@ -1,4 +1,4 @@
-import { argon2id } from "hash-wasm";
+import { hashPin } from "../workers/pin-hash";
 import { describe, expect, it } from "vitest";
 import { handleAppApiRequest } from "../workers/app-api";
 import { handleTagTestAdminRequest } from "../workers/tag-test-admin";
@@ -38,7 +38,7 @@ function fakeEnvironment(protectionMode: "public" | "pin_required" = "pin_requir
   let elementType = "gallery";
   let elementItemCount = 0;
   const batchStatements: Array<{ sql: string; values: unknown[] }> = [];
-  const pinHashPromise = argon2id({ password: "123456", secret: pepper, salt: "local-test-salt", iterations: 1, parallelism: 1, memorySize: 8192, hashLength: 32, outputType: "encoded" });
+  const pinHashPromise = hashPin("ab12cd", "123456", pepper);
   const tagDocument = {
     schema: "myqr24-tag-content-v2",
     tagNumericId: "623187229",

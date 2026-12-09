@@ -15,8 +15,9 @@ Der myQR24 Edge Tag Router wird auf Cloudflare Workers betrieben. Die Scan-Domai
 | Umgebung | Zweck | Vollständige URL bzw. Host | Cloudflare-Komponente |
 | --- | --- | --- | --- |
 | Staging | **primäre Scan-URL für die erste TAG-Ausgabe** | `https://s.myqr24.com/t/{tagId}` | `myqr24-edge-routing-staging` |
-| Staging | Test-PWA | `https://app-staging.myqr24.com/tag/{tagId}` | Pages `myqr24-staging-test-pwa` |
-| Staging | temporäres PWA-Ziel | `https://main.myqr24-staging-test-pwa.pages.dev/tag/{tagId}` | Pages Branch-Alias `main` |
+| Staging | TAG-App (öffentliche Fassade) | `https://app-staging.myqr24.com/tag/{tagId}` | Worker `myqr24-tag-app-edge-staging` → Pages `myqr24-staging-test-pwa` |
+| Staging | Pages-Auslieferung (Production-Deployment) | `https://myqr24-staging-test-pwa.pages.dev/tag/{tagId}` | Pages-Projekt, Production-Branch `staging` |
+| Staging | Pages-Preview-Alias (nicht Ziel der Fassade) | `https://main.myqr24-staging-test-pwa.pages.dev/tag/{tagId}` | Pages-Branch-Alias `main` |
 | Production | **primäre Scan-URL für die erste TAG-Ausgabe** | `https://p.myqr24.com/t/{tagId}` | `myqr24-edge-routing` |
 | Production | spätere PWA | `https://app.myqr24.com/tag/{tagId}` | spätere Production-PWA |
 | Production | Plattforminformation | `https://www.myqr24.com/` | `myqr24-edge-routing` |
@@ -64,12 +65,13 @@ Bereits bereitgestellte Cloudflare-Ressourcen:
 | Worker-URL | `https://myqr24-edge-routing-staging.azis213.workers.dev` |
 | Staging KV-Namespace | `staging-TAG_CONFIG` |
 | Pages-Projekt | `myqr24-staging-test-pwa` |
-| Bestehende frühere Pages-URL | `https://myqr24-staging-test-pwa.pages.dev` |
-| Neuer stabiler Staging-PWA-Alias | `https://main.myqr24-staging-test-pwa.pages.dev` |
+| Pages-Auslieferung (Production-Deployment) | `https://myqr24-staging-test-pwa.pages.dev` |
+| Production-Branch | `staging` — Deploy nur mit `--branch staging` |
+| Pages-Preview-Alias | `https://main.myqr24-staging-test-pwa.pages.dev` (nicht Ziel der Fassade) |
 | Testtag | `rsq45q` |
-| Ziel nach kontrollierter KV-Umstellung | `https://main.myqr24-staging-test-pwa.pages.dev/tag/{tagId}` |
+| Ziel der Scan-Weiterleitung | `https://app-staging.myqr24.com/tag/{tagId}` |
 
-Die neue React-/Vite-PWA ist über den stabilen Branch-Alias erreichbar. Die laufende Scan-Route verweist zum Stand 2026-10-02 noch auf die frühere projektweite `pages.dev`-Auslieferung; vor einer KV-Änderung muss der tatsächlich aktive Worker samt Namespace im Cloudflare-Dashboard identifiziert werden. Danach wird das Redirect-Feature kontrolliert auf den nachstehenden `main`-Alias umgestellt. Sobald `app-staging.myqr24.com` als Pages Custom Domain fertig eingerichtet ist, wird das KV-Feature auf die verbindliche Staging-PWA-Adresse umgestellt.
+> **Status 2026-12-09 (Ursache von APP-BLK-001 gefunden und behoben):** Die Scan-Weiterleitung zeigte korrekt auf `app-staging.myqr24.com`, die Fassade lieferte aber die alte statische Testseite. Die Ursache war weder DNS noch KV, sondern der Deploy-Zweig: `wrangler pages deploy` ohne `--branch` nimmt den Git-Branch (`main`) und legt damit nur ein **Preview**-Deployment an, weil der Production-Branch des Projekts `staging` ist. Die Production-Domain blieb dadurch auf dem Stand von vor zwei Monaten. Behoben durch `--branch staging` in `npm run deploy:staging` (`apps/tag-app/package.json`) und das Production-Deployment `d0aa1c98-d063-4bac-8e46-a5cb2ac2d165` (Branch `staging`). Read-back: `https://myqr24-staging-test-pwa.pages.dev/` und `https://app-staging.myqr24.com/` liefern `<title>myQR24 TAG</title>` mit `/assets/index-CQrxfm8O.js` als `application/javascript`.
 
 ---
 
@@ -143,19 +145,14 @@ Nach DNS- und Zertifikatspropagation:
 GET https://s.qr4.uk/t/rsq45q
 ```
 
-Erwartung:
+Erwartung (Stand 2026-12-09, Fassade plus signierter Bootstrap):
 
 ```text
 302 Found
-Location: https://main.myqr24-staging-test-pwa.pages.dev/tag/rsq45q?exp=...&sig=...
+Location: https://app-staging.myqr24.com/tag/rsq45q?mode=public&av=…&rv=…&nonce=…&exp=...&sig=...
 ```
 
-Nach Umstellung auf die Custom Domain:
-
-```text
-302 Found
-Location: https://app-staging.myqr24.com/tag/rsq45q?exp=...&sig=...
-```
+Historischer Zwischenstand (Branch-Alias, heute nur Preview): `Location: https://main.myqr24-staging-test-pwa.pages.dev/tag/rsq45q?exp=...&sig=...`
 
 ---
 
@@ -290,6 +287,8 @@ Für die statische Pages-Test-PWA wird keine Worker Route benötigt. Der bevorzu
 6. Warten, bis Pages den Status **Active** und das Zertifikat als bereit anzeigt.
 
 Wenn Pages für den extern verwalteten Host keine direkte Custom-Domain-Konfiguration zulässt, wird analog zu Abschnitt 7.1 eine eigene Cloudflare-Zone `app-staging.myqr24.com` mit NS-Delegation von Dogado eingerichtet. Danach wird die Pages Custom Domain erneut im Pages-Projekt hinzugefügt.
+
+> **Status 2026-12-09 (umgesetzt, ersetzt den Ablauf oben):** `app-staging.myqr24.com` wird von Cloudflare ausgeliefert. Der Dogado-Record wurde entfernt und durch die **Worker-Custom-Domain** des Workers `myqr24-app-edge-staging` ersetzt; eine NS-Delegation oder Pages-eigene Custom Domain ist nicht nötig. Der Worker ist die öffentliche Fassade: `/api/*` → Service Binding `APP_API` (`myqr24-tag-app-api-staging`), sonst → Pages-Projekt `myqr24-staging-test-pwa`. Beleg: `https://app-staging.myqr24.com/tag/{tagId}` liefert die App-Shell, `https://app-staging.myqr24.com/api/v1/tags/{tagId}/content` antwortet über die API (ohne Session neutral `404`).
 
 ### 7.3 Spätere Production-Subzonen
 

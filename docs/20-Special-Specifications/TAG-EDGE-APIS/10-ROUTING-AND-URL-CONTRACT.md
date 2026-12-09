@@ -78,6 +78,19 @@ Dies erzeugt keine zweite fachliche TAG-Identität und keine zusätzliche Conten
 
 Der Apex `https://qr4.uk/...` wird bis zu einer ausdrücklichen Produkt-, Domain- und Druckentscheidung **nicht** als Scan-, API- oder Medienhost aktiviert. Gleiches gilt für weitere nicht ausdrücklich dokumentierte QR4-Subdomains.
 
+### 3.3 Transport und lokale Ausnahme
+
+Der PWA-Redirect (`PAGES_URL_TEMPLATE`) muss in Staging und Produktion `https:`
+verwenden; `toPagesDefaultRedirect` lehnt alles andere fail-closed ab
+(`TC-PAGES-001`).
+
+Der lokale Docker-Stack hat keinen TLS-Endpunkt. Deshalb erlaubt ausschließlich
+`apps/edge-router/wrangler.local.toml` über `ALLOW_INSECURE_PAGES_REDIRECT =
+"true"` einen `http:`-Redirect – und auch dann nur auf Loopback-Ziele
+(`localhost`, `127.0.0.1`, `::1`, `TC-PAGES-002`). Die Variable existiert in
+keiner Deploy-Konfiguration; ein Zugriff von einem anderen Gerät im LAN bleibt
+damit HTTPS-pflichtig (und scheitert am `Secure`-Cookie, wenn kein TLS vorliegt).
+
 ### 3.3 Gleicher Worker-Typ, getrennte Deployments
 
 Die Staging- und Production-Gateways dürfen dieselbe Codebasis verwenden. Sie sind trotzdem vollständig getrennte Deployments:

@@ -71,7 +71,7 @@ Content-Type: application/json
 }
 ```
 
-Erfolg setzt dasselbe Cookie und antwortet mit `{ "status": "authorized", "mode": "pin" }`. PINs werden mit Argon2id und serverseitigem `APP_PIN_PEPPER_S01` geprüft. Fünf Fehlversuche pro TAG/Client-IP führen zu 15 Minuten Sperre. Falscher PIN, Sperre, ungültige Signatur und nicht verfügbarer TAG antworten neutral mit `404`.
+Erfolg setzt dasselbe Cookie und antwortet mit `{ "status": "authorized", "mode": "pin" }`. PINs werden mit PBKDF2-HMAC-SHA-256 (Web Crypto, 100 000 Iterationen, 16-Byte-Salt, Pepper `APP_PIN_PEPPER_S01`, Bindung an die TAG-ID) geprüft. Fünf Fehlversuche pro TAG/Client-IP führen zu 15 Minuten Sperre. Falscher PIN, Sperre, ungültige Signatur und nicht verfügbarer TAG antworten neutral mit `404`.
 
 Sessions laufen 30 Tage; D1 speichert nur den Tokenhash. Jeder Request prüft Ablauf, TAG-Status und `access_version`. Status- oder Access-Version-Wechsel machen bestehende Sessions unwirksam. Es gibt aktuell keinen Login-, Owner- oder Gast-Session-Endpunkt; PIN-Access ist kein Owner-Login.
 

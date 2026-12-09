@@ -157,6 +157,7 @@ TC-RANGE-001 bis 009 in `apps/edge-router/test/worker.test.ts` abgedeckt.
 | TC-RESPONSE-003 | US-009 | Mehrere Features, erster aktiver Redirect | Redirect gewinnt gegenüber Pages-Default |
 | TC-RESPONSE-004 | US-002/US-009 | Valider `HEAD` auf Feature-Zuweisung | Pages-Status `302`, kein Body |
 | TC-PAGES-001 | US-009 | HTTP, falscher Pfad, Query, mehrfacher/falscher Token im Pages-Template | fail-closed `null`/404; nur kanonisches HTTPS `/tag/{tagId}` wird akzeptiert |
+| TC-PAGES-002 | US-009 | `toPagesDefaultRedirect` mit `allowInsecureLoopbackHttp` (nur `wrangler.local.toml`) | HTTP nur für `localhost`/`127.0.0.1`; ohne Flag und für fremde Hosts weiter `null`; HTTPS unverändert |
 
 ## Evidenz
 

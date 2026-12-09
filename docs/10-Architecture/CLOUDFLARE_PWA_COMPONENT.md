@@ -301,7 +301,7 @@ Die Tag-PIN kann als lokale Schutzstufe dienen. Für Produktion und insbesondere
 | Remote-Zugriffsfreigabe | Owner-Konto / Passkey |
 | private Remote-Freigabe | Owner-Konto; optional zusätzliche PIN-Bestätigung |
 
-PINs werden ausschließlich mit Argon2id oder einer vergleichbar langsamen Passwort-Hash-Funktion gespeichert. Die Cloudflare Worker Runtime selbst benötigt dafür eine kompatible Implementierung oder eine isolierte Authentisierungskomponente; eine schnelle SHA-256-/HMAC-Hashung ist nicht zulässig.
+PINs werden ausschließlich mit einem langsamen, gesalzenen Passwort-Hash gespeichert. Umgesetzt ist **PBKDF2-HMAC-SHA-256** über Web Crypto (`crypto.subtle.deriveBits`): 100 000 Iterationen, 16-Byte-Salt je Hash, 32-Byte-Ausgabe, gespeichert als `pbkdf2-sha256$<iterationen>$<salt-base64url>$<hash-base64url>`. Das Passwortmaterial ist `Pepper ␀ TAG-ID ␀ PIN`, sodass ein Abfluss der D1-Tabelle allein ohne den Pepper keinen Offline-Angriff auf einen kurzen PIN erlaubt. Argon2id ist in der Cloudflare-Worker-Runtime **nicht** lauffähig, weil WebAssembly dort nicht zur Laufzeit kompiliert werden darf (`WebAssembly.compile(): Wasm code generation disallowed by embedder`, belegt mit `hash-wasm`); eine schnelle SHA-256-/HMAC-Hashung des PIN bleibt unzulässig.
 
 ### 7.3 Schutzmechanismen
 
@@ -347,6 +347,34 @@ Er darf nicht cachen:
 - Standortdaten;
 - Session- oder Freigabeantworten;
 - private Asset-Streams und signierte Download-URLs.
+
+Zwei Betriebsregeln ergänzen die reine Allow-/Deny-Liste:
+
+- **App-Shell einzeln cachen.** `cache.addAll` ist alles-oder-nichts: Eine einzige Datei, die im Timeout nicht antwortet, lässt die Installation des Service Workers scheitern — und damit die PWA als nicht installierbar gelten. Jede Shell-Ressource wird deshalb mit `cache.add` und einem lokal abgefangenen Fehler abgelegt.
+- **Keine großen Quelldateien in die Shell.** `qr-icon.png` (1254×1254, 1,2 MB) bleibt als Ableitungsquelle im Deployment, gehört aber nicht in den Precache; für Favicon und Installation genügen 192×192 und 512×512.
+
+### 8.3 Installierbarkeit im Betrieb: WebAPK-Reste
+
+Server- und Clientseite können fehlerfrei sein, und Chrome bietet trotzdem keine Installation an. Ursache ist dann fast immer eine **vorhandene WebAPK-Registrierung**: Chrome hat die Seite bereits als App installiert, auch wenn auf dem Startbildschirm kein Icon mehr liegt. Die Registrierung liegt in Chrome, nicht auf der Website; `manifest`, Icons und Service Worker haben darauf keinen Einfluss.
+
+Erkennungsmerkmale:
+
+| Beobachtung | Bedeutung |
+| --- | --- |
+| Im Chromemenü fehlt „App installieren" **und** „Zum Startbildschirm hinzufügen" | Chrome hält die Seite für installiert (stattdessen steht dort „App öffnen") |
+| Icon fehlt, App erscheint aber in der **App-Übersicht** des Launchers | Nur die Verknüpfung wurde entfernt, die App ist noch da |
+| `chrome://webapks` listet einen Eintrag | Die WebAPK ist registriert und kann dort deinstalliert werden |
+
+Vorgehen zum vollständigen Entfernen:
+
+1. App-Übersicht des Launchers öffnen und nach „myQR24" suchen; Icon auf den Startbildschirm ziehen, falls die App nur ausgeblendet ist.
+2. `chrome://webapks` in Chrome öffnen und den Eintrag deinstallieren.
+3. Ergänzend: Android-Einstellungen → Apps → „myQR24" → deinstallieren.
+4. Website-Daten für die App-Origin löschen und Chrome neu starten; die Seite zweimal öffnen (Chrome bewertet die Installierbarkeit neu).
+
+Die App unterstützt diesen Fall aktiv: `resolveInstallState` liefert `installed`, sobald `display-mode: standalone` (oder `navigator.standalone` auf iOS) gesetzt ist, und `InstallPrompt` rendert dann **nichts**. In WebViews und In-App-Browsern erscheint statt einer Schaltfläche der Hinweis auf den echten Browser; ohne abgefangenes `beforeinstallprompt` zeigt die App die Schritte aus der Tabelle oben.
+
+**Identitätsregel:** `id` im Manifest ist auf `/` festgelegt. Ohne `id` leitet Chrome die App-Identität aus `start_url` ab — eine spätere Änderung von `start_url` würde eine neue App erzeugen (doppeltes Icon, kein Update für bestehende Installationen). Prüfbar mit `test/20-test-staging/check-pwa-installability.ps1`.
 
 ## 9. Empfohlene Repository- und Deployment-Aufteilung
 
@@ -457,3 +485,4 @@ Staging darf niemals auf Production-D1, Production-R2 oder Production-Owner-Sess
 13. Check-in-Originalereignisse bleiben append-only; eine Präzisionsverbesserung referenziert ihren Vorgänger statt ihn zu überschreiben.
 14. Die PWA darf Offline-Ereignisse in IndexedDB bis zur Synchronisation vorhalten, aber weder Rohstandorte noch akzeptierte Check-ins im Cache Storage oder als dauerhafte private App-Ansicht cachen.
 15. Präzise Standortdaten werden nur nach expliziter Nutzeraktion erhoben, nach Zweckbindung minimiert gespeichert und nie in öffentlichen Vault-, Guestbook- oder Campaign-Antworten offengelegt.
+16. Das Manifest trägt eine explizite, stabile `id`. Sie wird nach der ersten Installation nie mehr geändert; `start_url` und `scope` dürfen sich nur innerhalb dieser Identität bewegen.

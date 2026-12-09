@@ -1,18 +1,26 @@
-const CACHE_NAME = "myqr24-tag-app-shell-v2";
+const CACHE_NAME = "myqr24-tag-app-shell-v4";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
-  "/qr-icon.png",
   "/qr-icon-192.png",
   "/qr-icon-512.png",
 ];
-const STATIC_ASSETS = new Set(APP_SHELL.slice(1));
+// Das Manifest ist bewusst NICHT cache-first: Es entscheidet ueber die
+// Installierbarkeit und muss nach einem Deploy sofort die neue Fassung liefern.
+// `public/_headers` setzt dafuer zusaetzlich `Cache-Control: no-cache`.
+const STATIC_ASSETS = new Set(["/qr-icon-192.png", "/qr-icon-512.png"]);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      // Einzeln cachen statt `cache.addAll`: das ist alles-oder-nichts und laesst
+      // die komplette Installation des Service Workers scheitern, sobald eine
+      // Datei nicht innerhalb des Timeouts antwortet. Eine PWA ohne aktiven
+      // Service Worker gilt in Chrome als nicht installierbar.
+      .then((cache) =>
+        Promise.all(APP_SHELL.map((path) => cache.add(path).catch(() => undefined))),
+      )
       .then(() => self.skipWaiting()),
   );
 });

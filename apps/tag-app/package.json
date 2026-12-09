@@ -10,14 +10,15 @@
     "build": "tsc -b && vite build",
     "build:app-api": "wrangler deploy --dry-run --config wrangler.app-api.toml --env staging",
     "build:media-signer": "wrangler deploy --dry-run --config wrangler.media-signer.toml --env staging",
+    "build:app-edge": "wrangler deploy --dry-run --config wrangler.app-edge.toml --env staging",
+    "deploy:app-edge:staging": "wrangler deploy --config wrangler.app-edge.toml --env staging",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:watch": "vitest",
-    "deploy": "npm run build && wrangler pages deploy dist --project-name myqr24-tag-app",
-    "deploy:staging": "npm run build && wrangler pages deploy dist --project-name myqr24-staging-test-pwa"
+    "deploy": "npm run build && wrangler pages deploy dist --project-name myqr24-tag-app --branch main --commit-dirty=true",
+    "deploy:staging": "npm run build && wrangler pages deploy dist --project-name myqr24-staging-test-pwa --branch staging --commit-dirty=true"
   },
   "dependencies": {
-    "hash-wasm": "^4.12.0",
     "hono": "^4.13.19",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

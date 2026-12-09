@@ -164,6 +164,50 @@ https://main.myqr24-staging-test-pwa.pages.dev/tag/{tagId}
 
 Später ist diese temporäre Pages-Alias-URL durch die Custom Domain `https://app-staging.myqr24.com/tag/{tagId}` zu ersetzen.
 
+### Verifizierter Staging-Pages-Production-Deploy — 2026-12-09 (APP-BLK-001 aufgelöst)
+
+Der Betriebsbefund vom 2026-10-02 („Scan-Redirect zeigt auf die frühere Test-PWA") hatte eine andere Ursache als zunächst vermutet: KV und Scan-Route waren korrekt, der `302` zeigte bereits signiert auf `https://app-staging.myqr24.com/tag/{tagId}`. Die Fassade lieferte dennoch die alte statische Testseite, weil das **Pages-Production-Deployment** zwei Monate alt war.
+
+**Ursache:** `wrangler pages deploy` verwendet ohne `--branch` den aktuellen Git-Branch (`main`). Der Production-Branch des Projekts `myqr24-staging-test-pwa` ist `staging`; jeder Deploy entstand daher als **Preview** unter `main.myqr24-staging-test-pwa.pages.dev`, während `PAGES_ORIGIN` des Fassaden-Workers auf die unveränderte Production-Domain zeigte.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `deploy:staging` mit `--branch staging --commit-dirty=true` | Production-Deployment `d0aa1c98-d063-4bac-8e46-a5cb2ac2d165` (Branch `staging`, Commit `b5f3155`) |
+| `https://myqr24-staging-test-pwa.pages.dev/` | `<title>myQR24 TAG</title>`, `/assets/index-CQrxfm8O.js` als `application/javascript` |
+| `https://app-staging.myqr24.com/` (Fassade) | identische Shell über den Worker |
+| `https://s.myqr24.com/t/g3brcxowbb` | `302` mit `mode=public&av=1&rv=1&nonce&exp&sig` |
+| `POST /api/v1/tags/g3brcxowbb/access/public` | `200` + `Set-Cookie` |
+| `GET /api/v1/tags/g3brcxowbb/content?elements=true&items=true` | `200`, 3 Elemente (`image`, `gallery`, `document`) mit 1 Item, `schema=myqr24-tag-content-v2` |
+| `/tag/g3brcxowbb` mit Bootstrap | `200` mit `myQR24 TAG` |
+| PIN-Fall `nk6tfgiery` | falscher PIN `404` neutral, `246813` `200` + Cookie, Content `200` (9 422 B) |
+
+**Betriebsregel:** Staging deployt ausschließlich Production (`--branch staging`); ein Preview-Deployment wird nicht benötigt. Ein `200` auf `/assets/index-*.js` ist kein Beweis, weil unbekannte Assets den SPA-Fallback `200 text/html` erhalten — der Read-back muss den `Content-Type` prüfen. `test/20-test-staging/deploy-pages-staging.ps1` erzwingt beides.
+
+### Verifizierte PWA-Installierbarkeit — 2026-12-09
+
+Ausgangspunkt war ein Betriebsbefund ohne Serverfehler: Nach dem Entfernen des Launcher-Icons bot Chrome weder „App installieren" noch „Zum Startbildschirm hinzufügen" an. Die App war nicht deinstalliert — die WebAPK-Registrierung in Chrome bestand weiter. Der Fall ist in `docs/10-Architecture/CLOUDFLARE_PWA_COMPONENT.md` (Abschnitt 8.3) dokumentiert.
+
+Nach dem Manifest-/Service-Worker-Fix und dem Pages-Production-Deploy (`_headers` mitdeployt) meldet `test/20-test-staging/check-pwa-installability.ps1`:
+
+| Origin | Ergebnis |
+| --- | --- |
+| `https://app-staging.myqr24.com` | `OK` |
+| `https://myqr24-staging-test-pwa.pages.dev` | `OK` |
+
+| Prüfpunkt | Beleg |
+| --- | --- |
+| Manifest | `200`, `Content-Type: application/manifest+json`, `Cache-Control: no-cache` |
+| App-Identität | `"id": "/"` (entspricht dem bisherigen impliziten Wert, keine neue App) |
+| `start_url` | `/?source=pwa` innerhalb `scope: "/"` |
+| Icons | `/qr-icon-192.png` → `192x192`, `/qr-icon-512.png` → `512x512`, echte PNG-Signatur |
+| Service Worker | `200`, JavaScript, `Service-Worker-Allowed: /`, Cache `myqr24-tag-app-shell-v4` |
+| Startseite | Favicon `/qr-icon-192.png`, `apple-touch-icon`, `<link rel="manifest">` |
+| Unit/Component | `apps/tag-app/src/pwa/installState.test.ts` (11), `apps/tag-app/src/components/InstallPrompt.test.tsx` (6), `apps/tag-app/test/service-worker-shell.test.ts` (4), insgesamt 158 Tests grün |
+
+Negativ-Nachweis vor dem Deploy: derselbe Lauf meldete `Manifest: Feld id fehlt` und den Hinweis auf das fehlende `_headers` — die Prüfung greift also und meldet nicht pauschal `OK`.
+
+**Betriebsregel:** `id` im Manifest wird nach der ersten Installation nie mehr geändert. `check:pwa` (Root-`package.json`) prüft das bei jedem Lauf; eine Änderung von `start_url` ist nur innerhalb dieser Identität zulässig.
+
 Ein Commit, Pull Request oder CI-Lauf kann zusätzlich verlinkt werden. Es ist nicht nötig und nicht erwünscht, laufend flüchtige Terminalausgaben in das Repository zu kopieren.
 
 ## Verbotene Inhalte

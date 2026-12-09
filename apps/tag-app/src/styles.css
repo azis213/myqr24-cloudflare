@@ -137,6 +137,58 @@ a {
   line-height: 1.6;
 }
 
+/* Installationshinweis: erscheint nur, wenn die App nicht installiert ist. */
+.install-panel {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 48rem;
+  margin-top: 1.5rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid #d8dfd8;
+  border-left: 0.35rem solid #f5c85b;
+  border-radius: 1rem;
+  background: #fdfefc;
+  box-shadow: 0 0.4rem 1rem rgba(23, 36, 29, 0.05);
+}
+
+/* Manuelle Wege (WebView, Browsermenü) sind Hinweise, keine Einladung. */
+.install-panel-webview,
+.install-panel-browser-menu {
+  border-left-color: #d98324;
+}
+
+.install-panel .eyebrow {
+  color: #607167;
+}
+
+.install-panel h2 {
+  margin: 0;
+  color: #12372a;
+  font-size: 1.15rem;
+  letter-spacing: -0.025em;
+}
+
+.install-panel p {
+  margin: 0;
+  color: #48574d;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.install-steps {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.2rem;
+  color: #314d3e;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.install-panel .button {
+  justify-self: start;
+}
+
 .sample-section {
   margin-top: 3rem;
 }
@@ -578,6 +630,9 @@ a {
 
 .app-footer {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  align-items: baseline;
   justify-content: space-between;
   padding-block: 1.4rem;
   color: #67746b;
@@ -617,5 +672,243 @@ a {
     gap: 0.35rem;
     align-items: flex-start;
     flex-direction: column;
+  }
+}
+
+/* --------------------------------------------------------------- TAG-Panel */
+/* Rendering-Modul (src/rendering): Panel-Rahmen, Raster und Diagnosebereich. */
+
+.tag-panel {
+  width: min(100% - 2rem, 68rem);
+  flex: 1;
+  margin-inline: auto;
+  padding-bottom: 3.5rem;
+  color: var(--tag-text, #1c2820);
+  background: var(--tag-bg, transparent);
+  font-size: var(--tag-body-size, 1rem);
+  line-height: var(--tag-line-height, 1.6);
+}
+
+.tag-panel .content-card { color: var(--tag-text, #1c2820); border-color: var(--tag-border, #dbe1da); background: var(--tag-surface, #fff); }
+.tag-panel h1, .tag-panel h2, .tag-panel h3 { color: var(--tag-heading, inherit); letter-spacing: calc((var(--tag-heading-scale, 1) - 1) * -0.08em); }
+
+.tag-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: end;
+  justify-content: space-between;
+  padding-block: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--tag-border, #dbe1da);
+}
+
+.tag-panel-header h1 { margin: 0; font-size: clamp(1.5rem, 4vw, 2.1rem); letter-spacing: -0.03em; }
+
+.tag-panel-meta { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0; }
+.tag-panel-meta div { display: grid; gap: 0.1rem; }
+.tag-panel-meta dt { color: var(--tag-muted, #59675f); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.tag-panel-meta dd { margin: 0; font-weight: 750; }
+
+.tag-panel-body { padding-block: 1.25rem; }
+.tag-panel-grid { display: grid; align-items: start; }
+.tag-panel-grid-item { min-width: 0; }
+.tag-panel-grid-item > * { min-width: 0; }
+.tag-element { min-width: 0; }
+
+.single-media { display: grid; gap: 0.5rem; margin: 0; }
+.single-media img { width: 100%; max-height: 32rem; border-radius: 1rem; object-fit: cover; }
+.single-media figcaption { color: var(--tag-muted, #59675f); font-size: 0.82rem; }
+
+.maintenance-list { display: grid; gap: 0.85rem; margin: 0; padding: 0; list-style: none; }
+.maintenance-list li { display: grid; gap: 0.2rem; padding: 0.75rem 0.9rem; border: 1px solid var(--tag-border, #dbe1da); border-radius: 0.8rem; }
+.maintenance-list span, .maintenance-list small { color: var(--tag-muted, #59675f); font-size: 0.8rem; }
+.maintenance-list p { margin: 0.2rem 0 0; }
+
+/* Diagnosebereich (nur Staging): interne Daten der Weiterleitung. */
+.tag-panel-status { margin-top: 1.5rem; }
+
+.tag-diagnostics {
+  display: grid;
+  gap: 1rem;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid rgba(18, 55, 42, 0.16);
+  border-radius: 1rem;
+  color: #1c2820;
+  background: #f7f9f5;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.tag-diagnostics-head { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: space-between; }
+.tag-diagnostics-head h2 { margin: 0; font-size: 1rem; letter-spacing: -0.01em; }
+
+.status-pill { padding: 0.25rem 0.6rem; border-radius: 999px; font-size: 0.7rem; font-weight: 750; }
+.status-pill.is-ok { color: #12372a; background: #d9ecd9; }
+.status-pill.is-warn { color: #6b4a00; background: #f8e7b6; }
+
+.tag-diagnostics-grid { display: grid; gap: 0.55rem 1.1rem; margin: 0; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+.tag-diagnostics-grid dt { color: #59675f; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.tag-diagnostics-grid dd { margin: 0.1rem 0 0; overflow-wrap: anywhere; }
+
+.tag-diagnostics code { padding: 0.05rem 0.3rem; border-radius: 0.3rem; background: rgba(18, 55, 42, 0.07); font-size: 0.8em; }
+.tag-diagnostics-requests h3 { margin: 0 0 0.4rem; font-size: 0.85rem; }
+.tag-diagnostics-requests ul { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.tag-diagnostics-requests li { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.tag-diagnostics-requests small { color: #59675f; }
+.tag-diagnostics-hint { margin: 0; color: #59675f; font-size: 0.78rem; }
+
+.request-status { min-width: 5.5rem; padding: 0.1rem 0.4rem; border-radius: 0.35rem; background: #e2e8df; font-size: 0.7rem; font-weight: 750; text-align: center; }
+.request-status[data-status="200"] { color: #12372a; background: #d9ecd9; }
+.request-status[data-status="fehlgeschlagen"] { color: #8a1c1c; background: #f6dcdc; }
+
+.pin-panel { display: grid; gap: 0.75rem; max-width: 32rem; padding-block: 2rem 3rem; }
+.pin-panel form { display: grid; gap: 0.6rem; }
+.pin-panel label { color: #355145; font-size: 0.8rem; font-weight: 700; }
+.pin-panel input { width: 100%; padding: 0.7rem 0.8rem; border: 1px solid #cbd6ce; border-radius: 0.7rem; font-size: 1rem; letter-spacing: 0.2em; }
+
+.error-text { margin: 0; color: #8a1c1c; font-size: 0.85rem; }
+.hint { color: #59675f; font-size: 0.82rem; }
+
+/* --- Navigation -------------------------------------------------------- */
+.app-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.nav-link {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #cbd6ce;
+  border-radius: 999px;
+  color: #2f4a3d;
+  font-size: 0.78rem;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.nav-link:hover,
+.nav-link:focus-visible {
+  border-color: #12372a;
+  background: rgba(18, 55, 42, 0.06);
+}
+
+/* Aktive Seite: der Link bleibt anklickbar, zeigt aber den Standort an. */
+.nav-link.is-active {
+  border-color: #12372a;
+  color: #f8fbf8;
+  background: #12372a;
+}
+
+.intro-actions {
+  margin-top: 1.5rem;
+}
+
+/* Ziel der Testfall-Karte: macht den Wechsel auf die Scan-Domain sichtbar. */
+.tag-card-url {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: baseline;
+  margin-top: auto;
+  padding-top: 0.5rem;
+  color: #3d6152;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  overflow-wrap: anywhere;
+}
+
+.tag-card-external {
+  font-size: 0.85rem;
+}
+
+/* --- Installationsstatus im Footer ------------------------------------- */
+/* Steht auf jeder Seite: Startseite, Testseite und TAG-Ansicht. */
+.install-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  align-items: center;
+  margin-left: auto;
+}
+
+.install-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #9aa8a0;
+}
+
+.install-status[data-tone="ok"] .install-dot {
+  background: #2f7d54;
+}
+
+.install-status[data-tone="info"] .install-dot {
+  background: #4a6f8a;
+}
+
+.install-status[data-tone="warn"] .install-dot {
+  background: #d98324;
+}
+
+.install-status-label {
+  color: #3f5749;
+  font-weight: 700;
+}
+
+.install-status-details {
+  position: relative;
+}
+
+.install-status-details summary {
+  cursor: pointer;
+  color: #3d6152;
+  font-size: 0.74rem;
+}
+
+/* Die Anleitung oeffnet nach oben: der Footer sitzt am Seitenende. */
+.install-status-body {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  z-index: 5;
+  display: grid;
+  gap: 0.5rem;
+  width: min(24rem, calc(100vw - 2rem));
+  padding: 0.9rem 1rem;
+  border: 1px solid #d8dfd8;
+  border-radius: 0.8rem;
+  background: #fdfefc;
+  box-shadow: 0 1rem 2rem rgba(23, 36, 29, 0.16);
+}
+
+.install-status-body p {
+  margin: 0;
+  color: #48574d;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.install-status-body .button {
+  justify-self: start;
+}
+
+/* Der Button sitzt in der Fusszeile und darf dort nicht auftragen. */
+.install-status-button {
+  padding: 0.28rem 0.65rem;
+  font-size: 0.74rem;
+}
+
+@media (max-width: 42rem) {
+  .install-status {
+    margin-left: 0;
+  }
+
+  .install-status-body {
+    left: 0;
+    right: auto;
   }
 }

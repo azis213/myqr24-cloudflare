@@ -1,6 +1,6 @@
 # Implementierungsstatus: TAG-App
 
-**Letzte Bewertung:** 2026-11-17
+**Letzte Bewertung:** 2026-12-09
 **Statusregeln:** [`README.md`](README.md)
 **Fachliche Stories:** [`10-USER-STORIES.md`](10-USER-STORIES.md)
 
@@ -27,14 +27,15 @@
 
 | Bereich | Implementierter Stand | Bewusste Grenze |
 | --- | --- | --- |
-| Öffentliche Route | React Router stellt `/tag/:tagId` dar | keine Router- oder Berechtigungsentscheidung im Client |
-| Pages-Deep-Link | `_redirects` liefert `/tag/*` als App-Shell aus | weitere öffentliche Routen müssen bewusst ergänzt werden |
-| Datenzugriff | `getPublicTagView` normalisiert und löst lokale Fixture-Daten | keine Application API, D1 oder R2 |
+| Öffentliche Route | React Router stellt `/`, `/tests` und `/tag/:tagId` dar; der Header trägt den Linkbutton „Tests“, die Testseite den Rückweg zur Startseite | keine Router- oder Berechtigungsentscheidung im Client |
+| Pages-Deep-Link | `_redirects` sichert `/tag/*`; `/tests` und `/` beantwortet Pages als SPA-Route mit der App-Shell (`200`, ohne Redirect); `deploy-pages-staging.ps1` prüft `/tests` nach jedem Deploy ohne Redirect-Follow | weitere öffentliche Routen müssen bewusst geprüft werden; ein `200`-Rewrite auf `index.html` erzeugt `308 → /` |
+| Testfälle | `/tests` listet die Staging-Testfälle als externe Links auf die Scan-Domain (`src/config/scanOrigin.ts`: Fassade → `s.myqr24.com`, lokal → `localhost:8786`) | Der Edge Router stellt die Signatur aus; die App kann sie nicht selbst erzeugen, interne `/tag/`-Links bleiben der Fehlerpfad |
+| Datenzugriff | `services/tagContentView.ts` lädt `/api/v1/tags/{id}/content` über die Access-API derselben Origin (Bootstrap-Signatur → Session-Cookie); `fixtures` bleibt ein expliziter Offline-Modus | keine zweite Datenquelle im Client, keine Signaturprüfung im Browser |
 | Fehlerdarstellung | ungültige oder unbekannte IDs liefern eine neutrale Nicht-verfügbar-Ansicht | nicht gleichbedeutend mit serverseitiger Sichtbarkeitsprüfung |
 | Vault | typisierte öffentliche Blöcke: Hero, Text, Callout, Galerie, Dokumente und externer Link; Hochzeits-Fixtures mit Tabs und Einzelbild-Öffnung | nur nicht sensible Staging-Daten; keine private Sichtbarkeitsentscheidung im Client |
 | Hochzeits-Demo | `trauung1` mit Galerie, Speisekarte, Einladung, angekündigtem Dankeschön und lokaler Zugangscode-/Upload-UX; `fest2026` ohne Gastuploads; `menue202` als Dokumentvariante | Zugangscode wird nicht geprüft, Uploads leben nur im Browser, Download- und Löschrechte sind nicht serverseitig autorisiert |
-| PWA | Manifest, Icon, Produktions-Service-Worker und minimaler Shell-Cache | keine Offline-Tag-Daten oder privaten Cache-Inhalte |
-| Staging-Pages | `main.myqr24-staging-test-pwa.pages.dev` ist deployt | aktive Scan-Route zeigt noch auf frühere Test-PWA |
+| PWA | Manifest, Icon, Produktions-Service-Worker, minimaler Shell-Cache und Installationsstatus im Footer jeder Seite (`InstallStatus`, Anleitung plattformspezifisch für Desktop, Android und iOS) | keine Offline-Tag-Daten oder privaten Cache-Inhalte |
+| Staging-Pages | `app-staging.myqr24.com` ist eine Worker-Custom-Domain (`app-edge`): PWA und `/api/*` same-origin, kein CORS | weitere Custom Domains müssen bewusst ergänzt werden |
 | API / Owner / weitere Features | nicht vorhanden | als `planned` geführt |
 
 ## Story-Status
@@ -70,14 +71,53 @@
 - `database/0002_tag_content.sql` modelliert genau einen aktuellen Contentstand pro TAG: numerischer TAG-PK, Base36-Suchindex, Elemente, 52-Bit-Items, relationale Mitgliedschaft, Varianten sowie Range-/Global-Beschreibungen. Migration `0005` erlaubt gleiche Dateinamen bei verschiedenen Content-IDs. Der Worker unterstützt lokal API-Key-geschützte Originaluploads für Bilder/Dokumente, sessiongeschütztes Original-Lesen und explizites Bild-Delete; Small-/Medium-Varianten, Owner-/Gast-Upload, Dokument-Delete und Cleanup bleiben offen.
 - `database/main.sql` ist der vollständige, nicht-destruktive Snapshot des aktuellen D1-Schemas für die spätere Erstinstallation einer leeren Datenbank. Er wird automatisiert gegen das Ergebnis von `0001`/`0002`/`0003`/`0005` getestet; der Dev-Reset `0004` ist bewusst ausgeschlossen und `main.sql` ist nicht auf bestehende, bereits migrierte Datenbanken anzuwenden.
 - `workers/app-api.local.ts` und `workers/local-seed.ts` bilden die lokale Docker-Testumgebung; Upload-/Lese-/Delete-Routen sind im Application API Worker registriert. Migration `0005` und Secret `TAG_CONTENT_API_KEY_S01` müssen vor einem Staging-Deployment separat auf der Zielumgebung angewendet/eingerichtet werden.
-- PIN-Prüfung verwendet Argon2id mit serverseitigem Pepper und sperrt pro TAG/Client-Signal nach fünf Fehlversuchen für 15 Minuten. Der Media-Signer erhält nur den vom Application API autorisierten und abgeleiteten Objekt-Key und bleibt vor dem W3D-Credential-Gate fail-closed.
-- `test/app-api.test.ts`, `tagAccessService.test.ts`, `database-schema.test.mjs`, `content-id.test.ts`, `content-paths.test.ts` und der Argon2id-Benchmark decken Public-/PIN-Sessions, Widerruf, numerische Content-IDs, R2-Pfadableitung, Schema-Constraints, Medien-Signing, Hono-Routinggrenzen, Request-Validierung und neutrale Fehler lokal ab. Reale D1-/R2-/Pages-/Service-Binding-Deployments bleiben externe Gates.
+- PIN-Prüfung verwendet **PBKDF2-HMAC-SHA-256** über Web Crypto (`workers/pin-hash.ts`): 100 000 Iterationen, 16-Byte-Salt, 32-Byte-Ausgabe, serverseitiger Pepper `APP_PIN_PEPPER_S01`, Bindung an die TAG-ID, gespeichert als `pbkdf2-sha256$<iterationen>$<salt-base64url>$<hash-base64url>`. Sie sperrt pro TAG/Client-Signal nach fünf Fehlversuchen für 15 Minuten. Argon2id via `hash-wasm` ist verworfen: die Worker-Runtime verbietet `WebAssembly.compile` zur Laufzeit (`Wasm code generation disallowed by embedder`), weshalb `/api/verify-pin` mit `500` antwortete. Der Media-Signer erhält nur den vom Application API autorisierten und abgeleiteten Objekt-Key und bleibt vor dem W3D-Credential-Gate fail-closed.
+- `test/app-api.test.ts`, `tagAccessService.test.ts`, `database-schema.test.mjs`, `content-id.test.ts`, `content-paths.test.ts`, `pin-hash.test.ts` und `tag-test-admin-pin.test.ts` decken Public-/PIN-Sessions, Widerruf, numerische Content-IDs, R2-Pfadableitung, Schema-Constraints, Medien-Signing, Hono-Routinggrenzen, Request-Validierung, PIN-Hashformat/-Verifikation und neutrale Fehler lokal ab. Reale D1-/R2-/Pages-/Service-Binding-Deployments bleiben externe Gates.
+- Staging-Nachweis (2026-12-09, `app-staging.myqr24.com` über den Fassaden-Worker `myqr24-app-edge-staging`): `https://s.myqr24.com/t/nk6tfgiery` → `302` mit signiertem Bootstrap (`mode=pin_required`, `av=1`, `rv=2`, `nonce`, `exp`, `sig`); falscher PIN → `404` (neutral), richtiger PIN → `200` `{"status":"authorized","mode":"pin"}` mit `myqr24_tag_access` (`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api`, `Max-Age=2592000`); anschließend `GET /api/v1/tags/nk6tfgiery/content` → `200`; `POST …/access/public` auf demselben PIN-TAG → `404`. Der PIN-Hash liegt in D1 (`tag_pin_credentials`, `pin_version 2`), `tag_routing.protection_mode = pin_required`.
+
+## Lokale Docker-Browserstrecke
+
+- **Datenquelle:** `apps/tag-app/workers/local-seed.ts` schreibt vier Fixtures über die echten Bindings (`APP_DB`, `PRIVATE_CONTENT`): `ab12cd` (Revision 8, Bestand der bisherigen Smoke-Tests), `htalck1wk3` (public, Hero/RichText/Galerie/Dokumente/externer Link), `7vm5m66gvt` (PIN `246813`, Galerie `shared`) und `h3hv59rxds` (PIN `135791`, Einzelbild). Die PINs sind TAG-gebunden; `246813` öffnet `h3hv59rxds` nicht. `PROTECTED_TAG_IDS` verhindert, dass ein Fixture die publizierten TAGs (`g3brcxowbb`, `nk6tfgiery`, `56cvus01p4`) überschreibt.
+- **Bilder:** Items werden als echte PNGs ins R2 geschrieben (`zlibStored`-Deflate im Worker, keine Zusatzabhängigkeit). Sie laufen über `GET /api/v1/tags/{id}/items/{contentId}/media` (R2, ohne Signer); nur `POST /api/get-image-url` bleibt fail-closed.
+- **Fassade:** Die PWA ruft `/api/*` auf ihrer eigenen Origin auf. Lokal übernehmen das der Vite-Proxy (`server.proxy`/`preview.proxy`) bzw. das nginx-PWA-Image (`apps/tag-app/Dockerfile.pwa`, `location /api/`); in Staging `app-edge`.
+- **Redirect:** `wrangler.local.toml` erlaubt `http://localhost:…` nur über `ALLOW_INSECURE_PAGES_REDIRECT` (Loopback, `TC-PAGES-002`). Der Codec-Container schreibt keine `.dev.vars` mehr, sonst überschreibt er die Secrets des Scan-Workers.
+- **Nachweis (2026-12-09):** `npm run local:chain` grün für `ab12cd`, `htalck1wk3`, `7vm5m66gvt`, `h3hv59rxds` gegen Dev-Server (5173) und nginx-Image (4174); `CHECK_PUBLISHED=1` zusätzlich grün für `g3brcxowbb` (9 Blöcke, 6 Items/Medien inkl. PDF), `56cvus01p4`, `nk6tfgiery`. `app-api-smoke.mjs` deckt Public-Session, falschen/fremden PIN (`404`), richtigen PIN (`200`) und PNG-Item-Medien ab.
+
+### Aufgelöster Blocker: APP-BLK-001 (2026-12-09)
+
+Die ursprüngliche Beschreibung traf die Ursache nicht: KV-Namespace und Scan-Route waren in Ordnung, der `302` zeigte bereits signiert auf `https://app-staging.myqr24.com/tag/{tagId}`. Die Fassade lieferte trotzdem die alte statische Testseite, weil das **Pages-Production-Deployment** seit zwei Monaten unverändert war.
+
+**Ursache:** `wrangler pages deploy` verwendet ohne `--branch` den aktuellen Git-Branch (`main`). Der Production-Branch von `myqr24-staging-test-pwa` ist aber `staging`. Jeder Deploy entstand daher als **Preview** unter `main.myqr24-staging-test-pwa.pages.dev`, während `PAGES_ORIGIN` der Fassade auf die unveränderte Production-Domain zeigte.
+
+**Fix:** `deploy:staging` in `apps/tag-app/package.json` erzwingt `--branch staging --commit-dirty=true`. `test/20-test-staging/deploy-pages-staging.ps1` prüft den Branch vorab und weist nach dem Upload Production-Domain und Fassade per Read-back nach (Titel `myQR24 TAG`, `/assets/index-*.js` mit `application/javascript`; ein `200` allein genügt nicht, weil unbekannte Assets den SPA-Fallback `200 text/html` erhalten). Staging braucht kein Preview-Deployment; die bewusste Rückkehr auf Preview ist bei `PAGES_ORIGIN` in `apps/tag-app/wrangler.app-edge.toml` dokumentiert.
+
+**Nachweis (2026-12-09):** Production-Deployment `d0aa1c98-d063-4bac-8e46-a5cb2ac2d165` (Branch `staging`, Commit `b5f3155`). `https://s.myqr24.com/t/g3brcxowbb` → `302` mit Signatur → `POST /api/v1/tags/g3brcxowbb/access/public` `200` → `GET …/content?elements=true&items=true` `200` (3 Elemente `image`, `gallery`, `document`, 1 Item) → `/tag/g3brcxowbb` `200` mit `myQR24 TAG`. PIN-Fall `nk6tfgiery`: falscher PIN `404` neutral, `246813` `200` mit Cookie, Content `200` (9 422 B).
+
+### Betriebsbefund: PWA-Installation (2026-12-09)
+
+Nach dem Entfernen des Launcher-Icons bot Chrome weder „App installieren" noch „Zum Startbildschirm hinzufügen" an. Die Serverseite war dabei vollständig in Ordnung: Manifest `200 application/manifest+json`, Icons 192×192 und 512×512 als echte PNGs, HTTPS, keine `Content-Security-Policy` und kein `X-Frame-Options`.
+
+**Ursache:** Die App war nie deinstalliert. Chrome führte sie weiterhin als **WebAPK**; entfernt worden war nur die Verknüpfung auf dem Startbildschirm. Solange die Registrierung besteht, zeigt Chrome kein Installationsangebot — und „Zum Startbildschirm hinzufügen" fehlt ebenfalls, weil die App schon als installiert gilt. Die App selbst war über die App-Übersicht des Launchers weiterhin startbar.
+
+**Zur Historie der App-Identität:** Sie war über alle Fassungen identisch. Die erste statische Test-PWA (`fa7a8eb`) hatte `start_url: "/"`, keinen `scope` und nur ein SVG-Icon, die React-Fassung (`dfc3852`) `start_url: "/"` und `scope: "/"`. Ohne `id` leitet Chrome die Identität aus `start_url` ab — beide ergaben deshalb `https://app-staging.myqr24.com/`. Die neue App war aus Chromes Sicht also dieselbe App, nicht eine Neuinstallation.
+
+**Umgesetzt:**
+
+- `apps/tag-app/public/manifest.webmanifest`: **`"id": "/"`** entspricht exakt dem bisherigen impliziten Wert, ändert die Identität also nicht — und macht `start_url` erstmals gefahrlos änderbar. Neu außerdem `start_url: "/?source=pwa"`, `display_override`, `dir`, `categories`, `prefer_related_applications: false`. Bewusst **kein** `purpose: "maskable"`: Das Motiv reicht bis an die abgerundeten Ecken und läge außerhalb der Safe-Zone.
+- `apps/tag-app/public/_headers` (neu): Manifest als `application/manifest+json` mit `no-cache`, Service Worker `no-cache` plus `Service-Worker-Allowed: /`, Icons eine Woche Cache.
+- `apps/tag-app/public/service-worker.js`: Cache `v4`, `qr-icon.png` (1,2 MB) nicht mehr im Precache, jede Shell-Ressource einzeln per `cache.add` (ein Fehlschlag bricht die Installation nicht mehr ab).
+- `apps/tag-app/index.html`: Favicon auf `/qr-icon-192.png` umgestellt; `qr-icon.png` bleibt unverändert als Quelldatei abrufbar.
+- `apps/tag-app/src/pwa/installState.ts` (neu): reine Entscheidungslogik (`installed`, `webview`, `promptable`, `ios-manual`, `browser-menu`) inklusive WebView-/iOS-Safari-Erkennung und der Deinstallations-Anleitung.
+- `apps/tag-app/src/pwa/install.ts` (neu): `useInstallPrompt` fängt `beforeinstallprompt` ab und beobachtet `display-mode`/`appinstalled`.
+- `apps/tag-app/src/components/InstallPrompt.tsx` (neu): rendert in `installed` **nichts** und bietet den Installations-Button nur bei echtem Prompt.
+- `test/20-test-staging/check-pwa-installability.ps1` (neu): prüft Manifest-Content-Type, `id`-Stabilität, `start_url` innerhalb `scope`, echte PNG-Maße aus dem IHDR-Kopf, `192`/`512`, Service Worker als JavaScript und die HTML-Referenzen — auf Fassade und Pages-Domain.
+
+**Nachweis (2026-12-09):** `npm run deploy:staging` grün, `_headers` mitdeployt. `check-pwa-installability.ps1` meldet für `https://app-staging.myqr24.com` und `https://myqr24-staging-test-pwa.pages.dev` jeweils `OK`; Manifest `Content-Type: application/manifest+json`, `Cache-Control: no-cache`, `"id": "/"`, `"start_url": "/?source=pwa"`, Icons `192x192` und `512x512` als echte PNGs. `npm test --workspace=@myqr24/tag-app` 158 Tests grün (davon 21 neu: `installState.test.ts` 11, `InstallPrompt.test.tsx` 6, `service-worker-shell.test.ts` 4).
 
 ## Blocker
 
 | ID | Betroffener Bereich | Beschreibung | Auflösungskriterium |
 | --- | --- | --- | --- |
-| APP-BLK-001 | APP-US-006 / APP-WP-06 | Der in lokaler Staging-Konfiguration gebundene KV-Namespace ist leer, während die aktive Scan-Route einen Redirect der früheren Teststrecke ausliefert. | Aktiven Cloudflare Worker und dessen tatsächlich gebundenen Namespace im Dashboard identifizieren; Redirect anschließend kontrolliert auf den neuen Pages-Alias umstellen. |
 | APP-BLK-002 | APP-I03 bis APP-I07 | Die Hono Application API und die operative D1-Contentprojektion existieren lokal. Die neue Migration `0005`, Worker-Bereitstellung und `TAG_CONTENT_API_KEY_S01` sind noch nicht in Staging nachgewiesen; TCP-Publisher und Owner-/Gast-Sessions bleiben separat offen. | Migration/Secret nach Freigabe auf Staging anwenden und Smoke-Test ausführen; TCP-Publish sowie PIN-/Owner-/Gast-Upload später separat umsetzen. |
 | APP-BLK-003 | APP-US-061 | Kamera- und QR-Scan-API-Verfügbarkeit ist Browser- und Geräteabhängig; eine PWA kann externe NFC-/QR-Links nicht plattformübergreifend garantiert direkt übernehmen. | Scanner mit manueller Eingabe als Fallback implementieren; App Links/Universal Links nur bei späterer nativer Hülle bewerten. |
 

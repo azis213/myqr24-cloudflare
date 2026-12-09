@@ -15,7 +15,7 @@ Testdaten bleiben nicht geheim, minimal und wiederholbar. Sie repräsentieren ke
 | APP-TD-003 | formal gültige, aber unbekannte TAG-ID | Testargument im Adaptertest | vorhanden |
 | APP-TD-004 | öffentliche Route und Pages-Deep-Link | Staging-Pages-URL mit APP-TD-001 | vorhanden |
 | APP-TD-005 | Service-Worker-App-Shell | `apps/tag-app/public/` | vorhanden |
-| APP-TD-006 | Router→PWA-Redirect-Testtag `stagv001` | öffentliche PWA-Fixture plus künftiger Staging-Integrationsnachweis | vorbereitet |
+| APP-TD-006 | Router→PWA-Redirect-Testtag `stagv001` | öffentliche PWA-Fixture plus Staging-Integrationsnachweis | bestanden (2026-12-09, APP-BLK-001 aufgelöst) |
 | APP-TD-011 | Staging-Vault-Zugangsseed für Gast und Owner | ausschließlich extern gesetzte, nicht versionierte API-/Secret-Konfiguration | vorbereitet |
 | APP-TD-012 | Gast-Session und an die Session gebundene eigene Beiträge | künftige serverseitige API-Autorisierungsfixture | geplant |
 | APP-TD-007 | Scanner-URL, manuelle Eingabe und simulierte Berechtigungszustände | künftige APP-I02A-Component-/Browser-Fixture | geplant |
@@ -55,13 +55,13 @@ Ungültige und unbekannte IDs werden direkt als Testargumente im Unit-Test verwe
 
 ### APP-TD-004 — Pages-Deep-Link
 
-Der manuelle Staging-Aufruf nutzt ausschließlich die öffentliche, nicht sensible Fixture-ID:
+Der manuelle Staging-Aufruf nutzt ausschließlich die öffentliche, nicht sensible Fixture-ID und geht über die Fassade, damit Shell und `/api`-Pfad gemeinsam geprüft werden:
 
 ```text
-https://main.myqr24-staging-test-pwa.pages.dev/tag/stagv001
+https://app-staging.myqr24.com/tag/stagv001
 ```
 
-Die URL ist kein Nachweis einer produktiven Scan-Weiterleitung. Der vollständige Router→PWA-Test wird erst nach Lösung von APP-BLK-001 als APP-TD-006 ergänzt.
+Ein direkter Aufruf der Pages-Domain (`https://myqr24-staging-test-pwa.pages.dev/tag/stagv001`) liefert nur die Shell ohne API-Fassade und ist kein Nachweis; der Branch-Alias `https://main.myqr24-staging-test-pwa.pages.dev` ist seit 2026-12-09 ausschließlich Preview. Der vollständige Router→PWA-Test ist als APP-TD-006 dokumentiert; APP-BLK-001 wurde am 2026-12-09 aufgelöst (Deploy ohne `--branch` erzeugte nur Preview-Deployments).
 
 ### APP-TD-005 — PWA-App-Shell
 
@@ -69,11 +69,24 @@ Die Shell-Testdaten umfassen nur:
 
 ```text
 /
- /manifest.webmanifest
- /icon.svg
+ /manifest.webmanifest   (id "/", start_url "/?source=pwa", Icons 192x192 und 512x512)
+ /qr-icon-192.png
+ /qr-icon-512.png
+ /service-worker.js
 ```
 
-Diese Ressourcen entsprechen dem aktuellen Service-Worker-Cache. API-Daten, Tag-Views, persönliche Daten und private Medien sind keine Shell-Testdaten.
+Diese Ressourcen entsprechen dem Service-Worker-Cache `myqr24-tag-app-shell-v4`. `qr-icon.png` (1254×1254, 1,2 MB) gehört bewusst **nicht** dazu: Die Datei bleibt als Ableitungsquelle im Deployment und ist unter `/qr-icon.png` abrufbar, wird aber nicht vorab gecacht. API-Daten, Tag-Views, persönliche Daten und private Medien sind keine Shell-Testdaten.
+
+Für die Installierbarkeit gelten zusätzlich diese Prüfwerte (`test/20-test-staging/check-pwa-installability.ps1`):
+
+| Prüfpunkt | Erwartung |
+| --- | --- |
+| `/manifest.webmanifest` | `200`, `Content-Type: application/manifest+json`, `Cache-Control: no-cache` |
+| `id` | `"/"` — identisch zum historischen impliziten Wert `https://app-staging.myqr24.com/` |
+| `start_url` | `/?source=pwa`, liegt innerhalb `scope: "/"` |
+| Icons | `192x192` und `512x512` als echte PNGs (Breite/Höhe aus dem IHDR-Kopf) |
+| `/service-worker.js` | `200`, JavaScript, `Service-Worker-Allowed: /` |
+| Startseite | `<link rel="manifest">`, `apple-touch-icon`, Favicon `/qr-icon-192.png` |
 
 ### APP-TD-006 — Router→PWA-Redirect-Testtag
 

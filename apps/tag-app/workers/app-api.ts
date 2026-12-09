@@ -1,9 +1,9 @@
-import { argon2Verify } from "hash-wasm";
 import { Hono } from "hono";
 import { parseContentId } from "./content-id";
 import { globalItemVariantKey, tagContentFileKey, tagItemVariantKey } from "./content-paths";
 import { deleteContentItem, loadItemsByElement, readContentItem, readElementItems, uploadContentItem } from "./tag-content/items";
 import { ELEMENT_DISPLAY_MODE, PRINCIPALS, type Principal } from "./tag-content/limits";
+import { verifyPinHash } from "./pin-hash";
 import {
   API_KEY_PRINCIPALS,
   IS_VISIBILITY,
@@ -23,9 +23,6 @@ const BOOTSTRAP_TTL_SECONDS = 60;
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const MAX_FAILED_PIN_ATTEMPTS = 5;
 const PIN_LOCK_SECONDS = 15 * 60;
-// Calibrate on the deployed Worker before changing these values. The local
-// benchmark is evidence only and must not be treated as target-runtime proof.
-export const ARGON2ID_PARAMETERS = Object.freeze({ memorySize: 8192, iterations: 1, parallelism: 1, hashLength: 32 });
 
 export type ProtectionMode = "public" | "pin_required" | "login_required" | "closed";
 export type TargetType = "internal" | "external";
@@ -442,7 +439,9 @@ app.post("/api/verify-pin", async (c) => {
   const client = clientKey(c.req.raw);
   if (!record || record.status !== "active" || record.protection_mode !== "pin_required" || record.access_version !== body.accessVersion || record.content_revision !== body.revision || !await verifyBootstrap(c.env, record.tag_id, "pin_required", record.access_version, record.content_revision, body.nonce, body.exp, body.sig) || await isLocked(c.env, record.tag_id, client)) return neutral();
   const pinRecord = await c.env.APP_DB.prepare("SELECT pin_hash FROM tag_pin_credentials WHERE tag_id = ?1 LIMIT 1").bind(record.tag_id).first<{ pin_hash: string }>();
-  if (!pinRecord || !await argon2Verify({ password: body.pin, secret: c.env.APP_PIN_PEPPER_S01, hash: pinRecord.pin_hash })) {
+  // PBKDF2-HMAC-SHA-256 (Web Crypto): Argon2id via hash-wasm ist in Workers
+  // nicht lauffaehig, weil WebAssembly nicht zur Laufzeit kompiliert werden darf.
+  if (!pinRecord || !await verifyPinHash(record.tag_id, body.pin, c.env.APP_PIN_PEPPER_S01, pinRecord.pin_hash)) {
     await failedPin(c.env, record.tag_id, client);
     return neutral();
   }

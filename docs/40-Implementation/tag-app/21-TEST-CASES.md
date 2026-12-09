@@ -19,7 +19,20 @@
 | APP-TC-VAULT-003 | APP-US-013 | Component | externen Link rendern | neuer Kontext mit `rel="noreferrer"` | planned |
 | APP-TC-PWA-001 | APP-US-005 | Static/Build | Produktions-Bootstrap prüfen | Service Worker wird nur bei `import.meta.env.PROD` registriert | implemented |
 | APP-TC-PWA-002 | APP-US-005 | Static | Service-Worker-Requestregeln prüfen | nur same-origin `GET`, keine `/api/`-Cachebehandlung | implemented |
-| APP-TC-PWA-003 | APP-US-005 | Browser | Manifest, Icon und Service Worker auf Staging prüfen | installierbare öffentliche Shell; keine dynamischen Tag-Daten im Cache | planned |
+| APP-TC-PWA-003 | APP-US-005 | Browser/Staging | Manifest, Icons und Service Worker auf Staging prüfen | installierbare öffentliche Shell (Manifest `application/manifest+json`, echte PNGs 192/512, Service Worker als JavaScript); keine dynamischen Tag-Daten im Cache | implemented |
+| APP-TC-PWA-004 | APP-US-005 | Unit | Installationssignale zu einem Zustand auflösen | `installed` gewinnt immer, danach WebView-Sperre, dann `promptable`, zuletzt `ios-manual`/`browser-menu` | implemented |
+| APP-TC-PWA-005 | APP-US-005 | Unit | User-Agent von WebViews und In-App-Browsern auswerten | Android-WebView, Facebook, Instagram und iOS-WebView erkannt; Android-Chrome, Android-Firefox, Samsung Internet und iOS-Safari nicht | implemented |
+| APP-TC-PWA-006 | APP-US-005 | Component | Installationshinweis in allen fünf Zuständen rendern | `installed` rendert nichts; Button nur bei `promptable`; `browser-menu` nennt App-Übersicht, `chrome://webapks`, Einstellungen → Apps und Website-Daten | implemented |
+| APP-TC-PWA-007 | APP-US-005 | Contract/Staging | Manifest-Identität prüfen | `id` ist `/` und bleibt es; `start_url` liegt in `scope`; eine Änderung von `start_url` erzeugt keine neue App | implemented |
+| APP-TC-PWA-008 | APP-US-005 | Static/Build | App-Shell-Ressourcen prüfen | `qr-icon.png` (1,2 MB) ist nicht im Precache; jede Shell-Ressource wird einzeln gecacht (`cache.add`, nicht `cache.addAll`); das Manifest wird nicht cache-first bedient (Test `apps/tag-app/test/service-worker-shell.test.ts`) | implemented |
+| APP-TC-NAV-001 | APP-US-002 | Unit | Scan-Origin für einen App-Host auflösen | Staging-Fassade → `https://s.myqr24.com`, Production-Fassade → `https://p.myqr24.com`, `*.pages.dev` → Staging, `localhost`/Loopback/private IPv4 → `http://<host>:8786`, unbekannter Host → Staging; `VITE_SCAN_ORIGIN` überschreibt alles (Test `src/config/scanOrigin.test.ts`) | implemented |
+| APP-TC-NAV-002 | APP-US-002 | Unit | Scan-URL für eine TAG-ID bauen | `<scan-origin>/t/<tagId>` in Kleinschreibung; IDs außerhalb des Routing-Formats (6/8/10 Zeichen) werfen, statt einen wirkungslosen Pfad zu erzeugen | implemented |
+| APP-TC-NAV-003 | APP-US-002 | Component | Testseite `/tests` rendern | Jede Karte ist ein externer Link auf `…/t/<tagId>`, kein `href="/tag/…"`; das Ziel wird ohne Protokoll angezeigt; Rückweg zur Startseite vorhanden (Test `src/pages/TestsPage.test.tsx`) | implemented |
+| APP-TC-NAV-004 | APP-US-002 | Component | Startseite rendern | Startseite zeigt die Testfälle nicht mehr selbst, sondern verweist auf `/tests`; Fixture-Karten erscheinen nur im Fixture-Modus (Test `src/pages/HomePage.test.tsx`) | implemented |
+| APP-TC-NAV-005 | APP-US-002 | Pages/Staging | `/tests` direkt aufrufen und neu laden | Beide Origins liefern `200` mit der App-Shell; `deploy-pages-staging.ps1` prüft das ohne Redirect-Follow (ein `200`-Rewrite auf `index.html` würde `308 → /` erzeugen) | verified-staging (2026-12-09) |
+| APP-TC-PWA-009 | APP-US-005 | Component | Installationsstatus im Footer in allen fünf Zuständen rendern | Text und Farbton je Zustand; `installed` zeigt „App installiert“ statt zu verschwinden; `<details>` nur bei vorhandenen Schritten; Button nur bei `promptable` (Test `src/components/InstallStatus.test.tsx`) | implemented |
+| APP-TC-PWA-010 | APP-US-005 | Unit | Installationsanleitung je Plattform auswählen | `browser-menu` nennt auf dem Desktop die Adressleiste und nicht `chrome://webapks`; auf iOS führt der Weg über Safari; iPad im Desktop-Modus gilt als iOS | implemented |
+| APP-TC-PWA-011 | APP-US-005 | Component/Shell | Installationsstatus auf Startseite, Testseite und TAG-Ansicht prüfen | `useInstallPrompt` läuft genau einmal in der Shell; der Footer zeigt auf jeder Route denselben Zustand, inklusive `/tag/:tagId` | implemented |
 
 `implemented` bedeutet hier: Testfall und/oder überprüfbarer Nachweis sind vorhanden. Für den Status `verified` der zugehörigen Story sind die gemäß Teststrategie geforderten automatisierten und Staging-Nachweise erforderlich.
 
@@ -29,10 +42,10 @@
 | --- | --- | --- | --- | --- | --- |
 | APP-TC-ACCESS-001 | `tag-edge-d1-routing-v1` | Router/Unit | interner D1-Datensatz mit public/pin-Modus | 302 zur React-PWA mit zweckgebundenen `mode`/`av`/`rv`/`nonce`/`exp`/`sig`, ohne R2-Key | implemented-local |
 | APP-TC-ACCESS-002 | `tag-app-access-v1` | API/Fake | Content ohne Session, public Bootstrap für PIN-TAG, manipulierte Parameter | neutral abgelehnt; kein Content oder Medienzugriff | implemented-local |
-| APP-TC-ACCESS-003 | `tag-app-access-v1` | API/Fake | fünf falsche PINs je TAG/Client-Signal | Argon2id-/Pepper-Prüfung, 15-Minuten-Sperre und neutrale Antwort | implemented-local |
+| APP-TC-ACCESS-003 | `tag-app-access-v1` | API/Fake | fünf falsche PINs je TAG/Client-Signal | PBKDF2-/Pepper-Prüfung, 15-Minuten-Sperre und neutrale Antwort | implemented-local |
 | APP-TC-ACCESS-004 | `tag-app-access-v1` | API/Fake | korrekte PIN, danach Access-Version erhöhen | HttpOnly-Session liefert View; Access-Version widerruft sie zentral | implemented-local |
 | APP-TC-ACCESS-005 | `tag-app-access-v1` | API/Fake | autorisierte Content-ID/Variante an Media-Signer | nur serverseitiges Service Binding; lokale Signierung bis Secret-Gate fail-closed | implemented-local |
-| APP-TC-ACCESS-006 | `tag-app-access-v1` | Benchmark | Argon2id 8 MiB/1 Iteration/Parallelität 1 | lokaler Messwert dokumentiert; finale Worker-Kalibrierung bleibt Staging-Gate | implemented-local |
+| APP-TC-ACCESS-006 | `tag-app-access-v1` | Benchmark | PBKDF2-HMAC-SHA-256 mit 100 000 Iterationen, 16-Byte-Salt, Pepper und TAG-Bindung | Zeitmessung dokumentiert; Lauffähigkeit in der Worker-Runtime (`workerd`) belegt, Argon2id/`hash-wasm` ist dort wegen des WebAssembly-Verbots verworfen | implemented-local |
 | APP-TC-ACCESS-007 | `tag-app-access-v1` | API/Fake | gültiger Public-Bootstrap über versionierte Hono-Route | TAG-gebundene Public-Session mit `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api`; autorisierte Contentausgabe mit `no-store`/`nosniff` | implemented-local |
 | APP-TC-ACCESS-008 | `tag-app-access-v1` | API/Routing | unbekannte Pfade, Trailing Slash, falsche Methode und `HEAD` über Hono | neutral `404`, `no-store`, `nosniff`, keine Sessionausstellung | implemented-local |
 | APP-TC-ACCESS-009 | `tag-app-access-v1` | API/Validation | malformed JSON, falscher Content-Type und JSON-Array | neutral `400`, keine Session-, Throttle- oder Signer-Nebenwirkung | implemented-local |
@@ -45,6 +58,9 @@
 | APP-TC-DATA-006 | TAG-App-Datenmodell v2 | Schema/SQLite | Varianten, Range- und Global-Beschreibungen speichern | Metadaten ohne Blob-Key; strenge Identifier und Fremdschlüssel | implemented-local |
 | APP-TC-DATA-007 | TAG-App-Datenmodell v2 | Schema/SQLite | neue Revision projizieren | pro TAG bleibt genau ein aktueller Elementbestand; alter Bestand wird ersetzt | implemented-local |
 | APP-TC-ACCESS-011 | `tag-app-access-v1` | API/Fake | Content- und Medienabruf über D1-Pfadprojektion | Tag-/Elementdateien aus numerischem Pfad; Content-ID dezimal; Signer erhält nur den serverseitig abgeleiteten Objekt-Key | implemented-local |
+| APP-TC-ACCESS-012 | `tag-app-access-v1` | Staging E2E | `GET https://s.myqr24.com/t/nk6tfgiery` → signierter Bootstrap, dann `POST /api/verify-pin` mit falschem und richtigem PIN, danach `GET /api/v1/tags/nk6tfgiery/content` und `POST …/access/public` | `302` mit `mode=pin_required`/`av`/`rv`/`nonce`/`exp`/`sig`; falscher PIN → `404` neutral; richtiger PIN → `200` + `myqr24_tag_access` (`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api`); Content → `200`; `access/public` auf PIN-TAG → `404` | verified-staging (2026-12-09) |
+| APP-TC-ACCESS-013 | `tag-app-access-v1` | Lokal Docker (`npm run local:chain`) | Edge-`302` (`http://localhost:8786/t/<id>`) → Bootstrap → Session → `GET /api/v1/tags/<id>/content?elements=true&items=true` über Vite-Proxy (5173) und nginx-Image (4174), danach Item-Medien | `302` mit `mode`/`av`/`rv`/`nonce`/`exp`/`sig`; Session `200` + Cookie; Content `200` mit Blöcken/Items; Item-Medien `200` als PNG/JPEG/PDF; Fixtures `ab12cd`, `htalck1wk3`, `7vm5m66gvt` (PIN 246813), `h3hv59rxds` (PIN 135791) | verified-local (2026-12-09) |
+| APP-TC-ACCESS-014 | `tag-app-access-v1` | Lokal API-Smoke (`app-api-smoke.mjs`, Modus `seed`) | `/api/verify-pin` mit falschem PIN, mit dem PIN des jeweils anderen PIN-TAGs und mit dem richtigen PIN; anschließend Content und Item-Medium | falscher und fremder PIN → `404` (TAG-Bindung des Hashes), richtiger PIN → `200` + Cookie; Content `200`; Item-Medium `200` `image/png`; `get-image-url` bleibt `404` | verified-local (2026-12-09) |
 
 ## Router→PWA-Integration
 
@@ -124,5 +140,9 @@
 | --- | --- |
 | aktueller Adapter | `apps/tag-app/src/services/publicTagViewService.test.ts` |
 | App-Build | `npm run build` beziehungsweise gezielter TAG-App-Build |
-| Router→PWA | Staging-Nachweis nach Lösung von APP-BLK-001 |
+| Router→PWA | Staging-Nachweis über `test/20-test-staging/deploy-pages-staging.ps1` (APP-BLK-001 behoben) |
+| PWA-Installierbarkeit (APP-TC-PWA-003, -007) | `test/20-test-staging/check-pwa-installability.ps1` |
+| App-Shell-Regeln (APP-TC-PWA-008) | `apps/tag-app/test/service-worker-shell.test.ts` |
+| Installationszustand (APP-TC-PWA-004, -005) | `apps/tag-app/src/pwa/installState.test.ts` |
+| Installationshinweis (APP-TC-PWA-006) | `apps/tag-app/src/components/InstallPrompt.test.tsx` |
 | spätere API-Features | API-, Contract-, Security- und E2E-Tests je Iteration |

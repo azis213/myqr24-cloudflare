@@ -26,7 +26,7 @@ if (-not (Test-Path -LiteralPath $workerConfigPath -PathType Leaf)) {
 
 $workerConfig = Get-Content -LiteralPath $workerConfigPath -Raw
 if ($workerConfig -notmatch '(?m)^\[env\.staging\]\s*$' -or
-    $workerConfig -notmatch '(?m)^routes\s*=\s*\[\{\s*pattern\s*=\s*"internal\.s\.myqr24\.com/api/\*"\s*,\s*zone_name\s*=\s*"myqr24\.com"\s*\}\s*$' -or
+    $workerConfig -notmatch '(?m)^routes\s*=\s*\[\{\s*pattern\s*=\s*"internal\.s\.myqr24\.com/api/\*"\s*,\s*zone_name\s*=\s*"myqr24\.com"\s*\}\s*\]?\s*$' -or
     $workerConfig -notmatch '(?m)^name\s*=\s*"myqr24-tag-app-api-staging"\s*$' -or
     $workerConfig -notmatch '(?m)^TAG_TEST_ADMIN_ENVIRONMENT\s*=\s*"staging"\s*$') {
     throw 'Die Wrangler-Konfiguration entspricht nicht dem erwarteten TAG-App-Staging-Worker und Environment-Gate.'

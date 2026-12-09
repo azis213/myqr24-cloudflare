@@ -107,12 +107,14 @@ secret_name = "APP_BOOTSTRAP_SECRET_S01"
 binding = "TAG_CONFIG"
 id = "e05d3c9ead4b40b389e0e63db098e87a"
 
-# D1 metadata is a minimal derived routing projection. Its database_id is only
-# assigned after the explicit W3D resource gate; no deployment occurs locally.
-# [[env.staging.d1_databases]]
-# binding = "TAG_ROUTING"
-# database_name = "myqr24-tag-app-staging"
-# database_id = "<set-only-at-w3d-gate>"
+# D1 metadata is the authoritative bootstrap source for the TAG app. A row with
+# target_type = "internal" produces the signed redirect to PAGES_URL_TEMPLATE
+# (mode/av/rv/nonce/exp/sig). Missing or inactive rows keep using the KV
+# projection. This Worker only reads D1; it never writes routing records.
+[[env.staging.d1_databases]]
+binding = "TAG_ROUTING"
+database_name = "myqr24-stg-db"
+database_id = "98760be7-c5dd-493d-89d6-cf6c08fbb393"
 
 [env.production]
 name = "myqr24-edge-routing"

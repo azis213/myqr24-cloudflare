@@ -13,12 +13,14 @@
     "dev:app": "npm run dev --workspace=@myqr24/tag-app",
     "dev:tcc": "npm run dev --workspace=@myqr24/tag-control-center",
     "dev:content-designer": "npm --prefix tools/tag-content-designer run dev",
-    "build": "npm run build:router && npm run build:app && npm run build:app-api && npm run build:media-signer",
+    "build": "npm run build:router && npm run build:app && npm run build:app-api && npm run build:media-signer && npm run build:app-edge",
     "build:router": "npm run build --workspace=@myqr24/edge-router",
     "build:codec": "npm run build:codec --workspace=@myqr24/edge-router",
     "build:app": "npm run build --workspace=@myqr24/tag-app",
     "build:app-api": "npm run build:app-api --workspace=@myqr24/tag-app",
     "build:media-signer": "npm run build:media-signer --workspace=@myqr24/tag-app",
+  "build:app-edge": "npm run build:app-edge --workspace=@myqr24/tag-app",
+  "deploy:app-edge:staging": "npm run deploy:app-edge:staging --workspace=@myqr24/tag-app",
     "build:tcc": "npm run build --workspace=@myqr24/tag-control-center",
     "build:content-designer": "npm --prefix tools/tag-content-designer run build",
     "test": "npm run test:router && npm run test:app",
@@ -39,7 +41,11 @@
     "local:rebuild": "powershell -ExecutionPolicy Bypass -File test/10-test-local/scripts/start-local-test.ps1 -Rebuild",
     "local:down": "powershell -ExecutionPolicy Bypass -File test/10-test-local/scripts/stop-local-test.ps1",
     "local:reset": "powershell -ExecutionPolicy Bypass -File test/10-test-local/scripts/reset-local-test.ps1",
-    "local:test": "powershell -ExecutionPolicy Bypass -File test/10-test-local/scripts/test-local-test.ps1"
+    "local:test": "powershell -ExecutionPolicy Bypass -File test/10-test-local/scripts/test-local-test.ps1",
+    "local:chain": "node test/10-test-local/scripts/edge-chain.mjs",
+    "local:pwa": "powershell -ExecutionPolicy Bypass -File test/00-Test-Scripts/deploy-tag-app-docker.ps1",
+    "local:mirror": "node test/10-test-local/scripts/mirror-staging-tags.mjs",
+    "check:pwa": "pwsh -NoProfile -File test/20-test-staging/check-pwa-installability.ps1"
   },
   "devDependencies": {
     "@types/qrcode": "^1.5.6",

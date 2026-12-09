@@ -9,6 +9,24 @@
       "length": 6,
       "active": true,
       "routes": ["t"]
+    },
+    {
+      "id": "local-range-8",
+      "start": "78364164096",
+      "end": "2821109907455",
+      "groupId": "local-group",
+      "length": 8,
+      "active": true,
+      "routes": ["t"]
+    },
+    {
+      "id": "local-range-10",
+      "start": "2821109907456",
+      "end": "3656158440062975",
+      "groupId": "local-group",
+      "length": 10,
+      "active": true,
+      "routes": ["t"]
     }
   ]
 }

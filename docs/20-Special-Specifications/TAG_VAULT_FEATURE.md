@@ -425,7 +425,7 @@ CREATE TABLE tag_vaults (
 
 Wichtige Regeln:
 
-- `owner_pin_hash` und der optionale `guest_pin_hash` sind getrennte, langsame Passwort-Hashes, beispielsweise **Argon2id**; ein Rollenwechsel durch Wiederverwendung desselben Hashes ist unzulässig.
+- `owner_pin_hash` und der optionale `guest_pin_hash` sind getrennte, langsame Passwort-Hashes; umgesetzt ist **PBKDF2-HMAC-SHA-256** mit 100 000 Iterationen, 16-Byte-Salt, serverseitigem Pepper und Bindung an die TAG-ID (`apps/tag-app/workers/pin-hash.ts`). Ein Rollenwechsel durch Wiederverwendung desselben Hashes ist unzulässig.
 - Zugangscodes werden niemals im Klartext gespeichert, geloggt oder an den Client zurückgegeben.
 - Ein zufälliger Salt gehört in den Passwort-Hash-Output.
 - Nach mehreren Fehlversuchen wird der Zugriff zeitweise gesperrt.
@@ -677,7 +677,7 @@ type AccessCodeUiPolicy = {
 | `numeric` | verdecktes Feld mit `inputmode="numeric"` und `pattern="[0-9]*"` | ausschließlich ASCII-Ziffern `0–9`, maximal 20 Zeichen |
 | `alphanumeric` | verdecktes Textfeld | `A-Z`, `a-z`, `0-9`, optional `-` und `_`; maximal 20 Zeichen |
 
-Die API prüft die Formatvorgabe unabhängig von der UI erneut. Nach erfolgreicher Argon2id-Prüfung stellt sie eine rollenbezogene `HttpOnly`, `Secure`, `SameSite=Strict`-Session aus. PIN-Felder werden im Browser nach dem Request geleert.
+Die API prüft die Formatvorgabe unabhängig von der UI erneut. Nach erfolgreicher PBKDF2-Prüfung stellt sie eine rollenbezogene `HttpOnly`, `Secure`, `SameSite=Strict`-Session aus. PIN-Felder werden im Browser nach dem Request geleert.
 
 Eine Gast-Session darf ausschließlich innerhalb derselben gültigen Session eigene Gastinhalte anlegen, bearbeiten und soft löschen. Sie darf niemals:
 
@@ -984,7 +984,7 @@ Zusätzlich werden Browser-Token, IP-basierte Limits und optional Turnstile/Bot-
 
 ### 12.1 PIN- und Gastzugangssicherheit
 
-- PINs mit **Argon2id** hashieren; bei fehlender Unterstützung mindestens bcrypt mit geeignetem Cost-Factor verwenden.
+- PINs mit einem langsamen, gesalzenen Passwort-Hash speichern. Umgesetzt ist **PBKDF2-HMAC-SHA-256** über Web Crypto mit 100 000 Iterationen, 16-Byte-Salt, 32-Byte-Ausgabe, serverseitigem Pepper und Bindung an die TAG-ID; gespeichert wird `pbkdf2-sha256$<iterationen>$<salt-base64url>$<hash-base64url>`. Argon2id wäre die stärkere Wahl, ist in der Cloudflare-Worker-Runtime aber nicht lauffähig, weil WebAssembly dort nicht zur Laufzeit kompiliert werden darf; bei fehlender Web-Crypto-Unterstützung ist mindestens bcrypt mit geeignetem Cost-Factor zu verwenden.
 - Keine schnelle SHA-256- oder HMAC-Hashung für PINs verwenden.
 - Pro Tag und zusätzlich pro IP / Gerätefingerprint Rate Limits einführen.
 - Beispiel: nach 5 Fehlversuchen für mindestens 15 Minuten sperren.

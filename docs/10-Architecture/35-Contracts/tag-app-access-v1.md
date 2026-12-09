@@ -22,7 +22,7 @@ Set-Cookie: myqr24_tag_access=<opaque-token>; HttpOnly; Secure; SameSite=Strict;
 
 D1 speichert nur Tokenhash, TAG, Scope, Access-Version, Ablauf und Widerrufszeit. Sessions laufen nach 30 Tagen ab. Bei jedem Runtime-Request prüft der Worker Tokenhash, Ablauf, aktiven TAG und übereinstimmende `access_version`; Status-/Access-Version-Änderungen invalidieren damit bestehende Sessions.
 
-PIN-Verifikation nutzt Argon2id plus serverseitigen Pepper `APP_PIN_PEPPER_S01`. Der derzeitige Worker-Startwert ist 8 MiB, 1 Iteration, Parallelität 1, 32 Byte Hashlänge; eine produktive Kalibrierung muss auf dem Zielruntime erfolgen. Fünf Fehlversuche pro TAG/Client-IP führen zu einer 15-minütigen Sperre. Fehlermeldungen bleiben neutral.
+PIN-Verifikation nutzt PBKDF2-HMAC-SHA-256 über Web Crypto (`workers/pin-hash.ts`) plus serverseitigen Pepper `APP_PIN_PEPPER_S01`: 100 000 Iterationen, 16-Byte-Salt je Hash, 32-Byte-Ausgabe, Passwortmaterial `Pepper ␀ TAG-ID ␀ PIN`, gespeichert als `pbkdf2-sha256$<iterationen>$<salt-base64url>$<hash-base64url>`. Argon2id ist in der Worker-Runtime nicht lauffähig, weil WebAssembly dort nicht zur Laufzeit kompiliert werden darf. Fünf Fehlversuche pro TAG/Client-IP führen zu einer 15-minütigen Sperre. Fehlermeldungen bleiben neutral.
 
 Aktuell implementiert sind nur Public- und PIN-Scanner-Sessions. Login-, Owner- und Gast-Session-Endpunkte existieren nicht. `shared` ist für PIN-, nicht für Public-Sessions sichtbar; `private` und `ownerOnly` werden durch die derzeitigen Sessiontypen nicht ausgeliefert.
 

@@ -902,6 +902,17 @@ describe("features, templates and worker responses", () => {
     }
   });
 
+  it("TC-PAGES-002 allows insecure HTTP only for loopback hosts behind the local flag", () => {
+    expect(toPagesDefaultRedirect("ab12cd", "http://localhost:5173/tag/{tagId}", true)?.headers.get("location")).toBe("http://localhost:5173/tag/ab12cd");
+    expect(toPagesDefaultRedirect("ab12cd", "http://127.0.0.1:4174/tag/{tagId}", true)?.headers.get("location")).toBe("http://127.0.0.1:4174/tag/ab12cd");
+    // Ohne Flag bleibt HTTP verboten, auch für Loopback.
+    expect(toPagesDefaultRedirect("ab12cd", "http://localhost:5173/tag/{tagId}", false)).toBeNull();
+    // Mit Flag bleibt HTTP für nicht-lokale Hosts verboten.
+    expect(toPagesDefaultRedirect("ab12cd", "http://app.example.test/tag/{tagId}", true)).toBeNull();
+    // HTTPS bleibt mit Flag unverändert gültig.
+    expect(toPagesDefaultRedirect("ab12cd", "https://app.example.test/tag/{tagId}", true)?.headers.get("location")).toBe("https://app.example.test/tag/ab12cd");
+  });
+
   it("TC-HTTP-002/TC-RESPONSE-004 returns no body for a valid HEAD request", async () => {
     const tag = await sixTag();
     const response = await workerResponse(requestFor(tag.id, { method: "HEAD" }), {

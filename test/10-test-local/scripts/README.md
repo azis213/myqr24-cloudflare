@@ -27,13 +27,14 @@ Das Skript startet:
 
 ### URLs danach
 
-| Dienst              | URL                                     |
-| ------------------- | --------------------------------------- |
-| TAG-App Fixtures    | `http://localhost:5173/tag/ab12cd`    |
-| TAG Application API | `http://localhost:8787/`              |
-| Edge Router         | `http://localhost:8786/`              |
-| TAG Control Center  | `http://localhost:5174/`              |
-| TCP Health          | `http://localhost:8080/api/v1/health` |
+| Dienst              | URL                                          |
+| ------------------- | -------------------------------------------- |
+| Edge Router (Scan)  | `http://localhost:8786/t/<tagId>`            |
+| TAG-App (API-Modus) | `http://localhost:5173/`                     |
+| TAG-App PWA (nginx) | `http://localhost:4174/`                     |
+| TAG Application API | `http://localhost:8787/`                     |
+| TAG Control Center  | `http://localhost:5174/`                     |
+| TCP Health          | `http://localhost:8080/api/v1/health`        |
 
 ### Lokale API-Testdaten
 
@@ -86,7 +87,9 @@ MySQL-, TCP- und TCC-Daten bleiben erhalten. Für einen vollständigen Reset ink
 | `start-local-test.ps1`                         | Ja, leichter Start nur für TCP/TCC/TAG-App ohne Cloudflare-API        |
 | `reset-local-test.ps1`                         | Ja, vollständiger Reset inklusive MySQL                               |
 | `test-local-test.ps1` / `npm run local:test` | Ja, TCP-/MySQL-Testlauf                                                |
-| `deploy-tag-app-docker.ps1`                    | Ja, separater PWA-Preview-/Build-Nachweis                              |
+| `deploy-tag-app-docker.ps1`                    | Ja, baut das statische nginx-PWA-Image und richtet den Edge-Redirect darauf aus |
+| `edge-chain.mjs` / `npm run local:chain`       | Ja, prüft die Browser-Kette (Edge-`302` → Session → Content → Medien) |
+| `mirror-staging-tags.mjs` / `npm run local:mirror` | Optional, spiegelt veröffentlichte Staging-TAGs lokal |
 | `test-edge-router.ps1`                         | Ja, unabhängige Edge-Router-Unit-Tests                                |
 | `start-codec-worker.ps1`                       | Nur noch optional für Host-Debugging; für Docker nicht erforderlich  |
 | `cloudflare-test-data.ps1`                     | Ja, gemeinsame Helferlogik für Start/Reset                            |

@@ -1,30 +1,29 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, Navigate, Route, Routes, useParams } from "react-router-dom";
-import type {
-  PublicTagView,
-  VaultBlock,
-} from "./features/vault/types";
-import { BlockRenderer, gridItemStyle } from "./features/vault/BlockRenderer";
-import { breakpointForWidth, containerMaxWidth, effectiveColumns, effectiveSpan, layoutGap, placementOrder } from "./features/vault/layout";
-import { themeVariables } from "./features/vault/RichText";
-import { publicTagViews } from "./mocks/publicTagViews";
-import {
-  getPublicTagView,
-  UnknownPublicTagError,
-} from "./services/publicTagViewService";
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { Link, Navigate, NavLink, Route, Routes, useParams } from "react-router-dom";
+import { InstallStatus } from "./components/InstallStatus";
+import { TagStatusPanel, type StatusRequest } from "./components/TagStatusPanel";
+import { scanRequiredHint } from "./data/testTags";
+import { HomePage } from "./pages/HomePage";
+import { TestsPage } from "./pages/TestsPage";
+import { useInstallPrompt } from "./pwa/install";
+import { TagContentRenderer } from "./rendering/TagContentRenderer";
+import { summarizeRenderDocument } from "./rendering/document";
+import type { TagRenderDocument } from "./rendering/types";
+import { getPublicTagView } from "./services/publicTagViewService";
 import {
   authorizePublic,
   bootstrapFromLocation,
   clearBootstrapParameters,
   verifyPin,
+  type TagBootstrap,
 } from "./services/tagAccessService";
+import { documentFromPublicTagView, loadTagRenderDocument, usesFixtureData } from "./services/tagContentView";
 
-const featureLabels: Record<PublicTagView["enabledFeatures"][number], string> = {
-  vault: "Vault",
-  "lost-found": "Fund melden",
-  guestbook: "Gästebuch",
-  "check-in": "Check-in",
-};
+type AccessMode = "offen" | "public" | "pin";
+
+const UNAVAILABLE = "Diese TAG-Ansicht ist derzeit nicht verfügbar.";
+
 function AppHeader() {
   return (
     <header className="app-header">
@@ -34,302 +33,237 @@ function AppHeader() {
         </span>
         <span>myQR24</span>
       </Link>
-      <span className="environment-label">Staging · Public TAG App</span>
+      <nav className="app-nav" aria-label="Hauptnavigation">
+        <NavLink className={({ isActive }) => (isActive ? "nav-link is-active" : "nav-link")} to="/tests">
+          Tests
+        </NavLink>
+        <span className="environment-label">Staging · TAG-App</span>
+      </nav>
     </header>
-  );
-}
-
-function HomePage() {
-  return (
-    <main className="home-page">
-      <section className="intro-panel">
-        <p className="eyebrow">Staging-Test-PWA</p>
-        <h1>Öffentliche TAG-Ansicht testen</h1>
-        <p>
-          Diese Anwendung simuliert die Zielansicht nach einem Scan. Sie
-          verwendet ausschließlich freigegebene lokale Fixture-Daten und keine
-          privaten Owner- oder Verwaltungsdaten.
-        </p>
-      </section>
-
-      <section className="sample-section" aria-labelledby="test-tags-heading">
-        <div>
-          <p className="eyebrow">Testdaten</p>
-          <h2 id="test-tags-heading">Verfügbare Test-TAGs</h2>
-        </div>
-        <div className="tag-list">
-          {Object.values(publicTagViews).map((view) => (
-            <Link className="tag-card" key={view.tag.id} to={`/tag/${view.tag.id}`}>
-              <span className="tag-card-id">{view.tag.id.toUpperCase()}</span>
-              <strong>{view.tag.displayName}</strong>
-              <span>{presentationLabel(view.tag.presentation)}</span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section className="routing-note">
-        <h2>Router-Test</h2>
-        <p>
-          Der Edge Router leitet einen gültigen Scan auf diese Anwendung weiter.
-          Für die lokale Ansicht kann die Zielroute direkt geöffnet werden, zum
-          Beispiel <code>/tag/trauung1</code>.
-        </p>
-      </section>
-    </main>
   );
 }
 
 function TagPage() {
   const { tagId = "" } = useParams();
-  const [view, setView] = useState<PublicTagView>();
+  const normalizedId = tagId.toLowerCase();
+  const fixture = usesFixtureData();
+
+  const [bootstrap, setBootstrap] = useState<TagBootstrap | null>(() => bootstrapFromLocation(normalizedId));
+  const [document, setDocument] = useState<TagRenderDocument>();
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [pinRequired, setPinRequired] = useState(false);
   const [pin, setPin] = useState("");
   const [pinSubmitting, setPinSubmitting] = useState(false);
-  const [bootstrap, setBootstrap] = useState(() => bootstrapFromLocation(tagId));
+  const [accessMode, setAccessMode] = useState<AccessMode>("offen");
+  const [requests, setRequests] = useState<StatusRequest[]>([]);
+
+  const record = useCallback((request: StatusRequest) => {
+    setRequests((previous) => [...previous, request]);
+  }, []);
 
   useEffect(() => {
     let current = true;
     setLoading(true);
     setError(undefined);
-    setView(undefined);
+    setDocument(undefined);
     setPinRequired(false);
     setPin("");
-    const currentBootstrap = bootstrapFromLocation(tagId);
-    setBootstrap(currentBootstrap);
+    setAccessMode("offen");
+    setRequests([]);
 
-    if (import.meta.env.MODE !== "test" && import.meta.env.VITE_TAG_APP_DATA_SOURCE !== "fixtures") {
-      if (!currentBootstrap || currentBootstrap.mode === "closed" || currentBootstrap.mode === "login_required") {
-        setError("Diese TAG-Ansicht ist derzeit nicht verfügbar.");
-        setLoading(false);
-        return () => { current = false; };
-      }
-      if (currentBootstrap.mode === "pin_required") {
-        setPinRequired(true);
-        setLoading(false);
-        return () => { current = false; };
-      }
-      authorizePublic(tagId.toLowerCase(), currentBootstrap)
-        .then(() => {
-          clearBootstrapParameters();
-          return getPublicTagView(tagId);
+    const scan = bootstrapFromLocation(normalizedId);
+    setBootstrap(scan);
+
+    if (fixture) {
+      getPublicTagView(normalizedId)
+        .then((view) => {
+          if (!current) return;
+          setDocument(documentFromPublicTagView(view, normalizedId));
+          setAccessMode("public");
         })
-        .then((result) => current && setView(result))
-        .catch(() => current && setError("Diese TAG-Ansicht ist derzeit nicht verfügbar."))
+        .catch(() => current && setError(UNAVAILABLE))
         .finally(() => current && setLoading(false));
-      return () => { current = false; };
+      return () => {
+        current = false;
+      };
     }
 
-    getPublicTagView(tagId)
-      .then((result) => current && setView(result))
-      .catch((reason: unknown) => {
-        if (!current) return;
-        setError(
-          reason instanceof UnknownPublicTagError
-            ? reason.message
-            : "Die öffentliche TAG-Ansicht konnte nicht geladen werden.",
-        );
-      })
-      .finally(() => current && setLoading(false));
+    if (!scan) {
+      setError(UNAVAILABLE);
+      setLoading(false);
+      return () => {
+        current = false;
+      };
+    }
+
+    if (scan.mode === "closed" || scan.mode === "login_required") {
+      record({ label: "Signatur-Modus", method: "GET", url: window.location.pathname, status: scan.mode });
+      setError(scan.mode === "closed" ? "Dieses TAG ist deaktiviert." : "Dieses TAG verlangt eine Anmeldung; die App bietet bewusst nur den TAG-PIN an.");
+      setLoading(false);
+      return () => {
+        current = false;
+      };
+    }
+
+    if (scan.mode === "pin_required") {
+      setPinRequired(true);
+      setLoading(false);
+      return () => {
+        current = false;
+      };
+    }
+
+    const accessUrl = `/api/v1/tags/${encodeURIComponent(normalizedId)}/access/public`;
+    const contentUrl = `/api/v1/tags/${encodeURIComponent(normalizedId)}/content?elements=true&items=true`;
+
+    void (async () => {
+      try {
+        try {
+          await authorizePublic(normalizedId, scan);
+          record({ label: "Öffentlicher Zugang", method: "POST", url: accessUrl, status: "200" });
+        } catch (reason) {
+          record({ label: "Öffentlicher Zugang", method: "POST", url: accessUrl, status: "fehlgeschlagen" });
+          throw reason;
+        }
+
+        try {
+          const loaded = await loadTagRenderDocument(normalizedId);
+          record({ label: "TAG-Inhalt", method: "GET", url: contentUrl, status: "200" });
+          if (!current) return;
+          setDocument(loaded);
+          setAccessMode("public");
+          clearBootstrapParameters();
+        } catch (reason) {
+          record({ label: "TAG-Inhalt", method: "GET", url: contentUrl, status: "fehlgeschlagen" });
+          throw reason;
+        }
+      } catch {
+        if (current) setError(UNAVAILABLE);
+      } finally {
+        if (current) setLoading(false);
+      }
+    })();
 
     return () => {
       current = false;
     };
-  }, [tagId]);
+  }, [normalizedId, fixture, record]);
 
-  if (loading) {
-    return <main className="status-page">Öffentliche TAG-Ansicht wird geladen …</main>;
+  async function submitPin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = pin.trim();
+    if (!bootstrap || !value) return;
+    setPinSubmitting(true);
+    setError(undefined);
+
+    try {
+      await verifyPin(normalizedId, value, bootstrap);
+      record({ label: "PIN-Prüfung", method: "POST", url: "/api/verify-pin", status: "200" });
+      const loaded = await loadTagRenderDocument(normalizedId);
+      record({ label: "TAG-Inhalt", method: "GET", url: `/api/v1/tags/${encodeURIComponent(normalizedId)}/content?elements=true&items=true`, status: "200" });
+      setDocument(loaded);
+      setAccessMode("pin");
+      setPinRequired(false);
+      setPin("");
+      clearBootstrapParameters();
+    } catch {
+      record({ label: "PIN-Prüfung", method: "POST", url: "/api/verify-pin", status: "fehlgeschlagen" });
+      setError("Der Zugangscode ist ungültig, gesperrt oder das TAG nicht verfügbar.");
+    } finally {
+      setPinSubmitting(false);
+    }
   }
 
-  if (error || !view) {
-    if (pinRequired && bootstrap) {
-      return (
-        <main className="status-page">
+  const summary = document ? summarizeRenderDocument(document) : undefined;
+  const statusPanel = (
+    <TagStatusPanel
+      accessMode={accessMode}
+      bootstrap={bootstrap}
+      document={document}
+      fixture={fixture}
+      requests={requests}
+      summary={summary}
+      tagId={normalizedId}
+    />
+  );
+
+  if (loading) {
+    return <main className="status-page">TAG-Ansicht wird geladen …</main>;
+  }
+
+  if (pinRequired && !document) {
+    return (
+      <main className="tag-page">
+        <section className="status-page pin-panel">
           <p className="eyebrow">Geschütztes TAG</p>
           <h1>Zugangscode erforderlich</h1>
-          <p>Erst nach serverseitiger Prüfung wird der Inhalt dieses TAGs geladen.</p>
-          <form onSubmit={async (event) => {
-            event.preventDefault();
-            if (!pin.trim()) return;
-            setPinSubmitting(true);
-            try {
-              await verifyPin(tagId.toLowerCase(), pin, bootstrap);
-              setPin("");
-              clearBootstrapParameters();
-              setView(await getPublicTagView(tagId));
-              setPinRequired(false);
-            } catch {
-              setError("Der Zugangscode ist ungültig, gesperrt oder das TAG nicht verfügbar.");
-            } finally { setPinSubmitting(false); }
-          }}>
+          <p>Der Inhalt wird erst nach serverseitiger Prüfung des TAG-PIN geladen. Ein Login ist nicht erforderlich.</p>
+          <form onSubmit={submitPin}>
             <label htmlFor="tag-pin">Zugangscode</label>
-            <input id="tag-pin" type="password" autoComplete="one-time-code" value={pin} onChange={(event) => setPin(event.target.value)} />
-            <button className="button button-primary" disabled={pinSubmitting} type="submit">{pinSubmitting ? "Prüfung läuft …" : "Freischalten"}</button>
+            <input
+              autoComplete="one-time-code"
+              id="tag-pin"
+              inputMode="numeric"
+              onChange={(event) => setPin(event.target.value)}
+              type="password"
+              value={pin}
+            />
+            <button className="button button-primary" disabled={pinSubmitting} type="submit">
+              {pinSubmitting ? "Prüfung läuft …" : "Freischalten"}
+            </button>
           </form>
-        </main>
-      );
-    }
-    return (
-      <main className="status-page">
-        <p className="eyebrow">TAG nicht verfügbar</p>
-        <h1>Diese öffentliche Ansicht wurde nicht gefunden.</h1>
-        <p>{error}</p>
-        <Link className="button button-primary" to="/">
-          Zu den Test-TAGs
-        </Link>
+          {error && <p className="error-text" role="alert">{error}</p>}
+        </section>
+        {statusPanel}
       </main>
     );
   }
 
-  return <VaultPage view={view} />;
-}
+  if (!document) {
+    return (
+      <main className="tag-page">
+        <section className="status-page">
+          <p className="eyebrow">TAG nicht verfügbar</p>
+          <h1>Diese Ansicht kann nicht geladen werden.</h1>
+          <p>{error ?? UNAVAILABLE}</p>
+          <p className="hint">{scanRequiredHint()}</p>
+          <Link className="button button-primary" to="/tests">
+            Zu den Testfällen
+          </Link>
+        </section>
+        {statusPanel}
+      </main>
+    );
+  }
 
-function VaultPage({ view }: { view: PublicTagView }) {
-  const [activeTab, setActiveTab] = useState<"overview" | "gallery" | "documents">(
-    "overview",
-  );
-  const [containerWidth, setContainerWidth] = useState(typeof window === "undefined" ? 1280 : window.innerWidth);
-
-  useEffect(() => {
-    const target = document.querySelector<HTMLElement>(".vault-content");
-    if (!target) return;
-    if (typeof ResizeObserver === "undefined") {
-      const update = () => setContainerWidth(window.innerWidth);
-      window.addEventListener("resize", update);
-      update();
-      return () => window.removeEventListener("resize", update);
-    }
-    const observer = new ResizeObserver((entries) => setContainerWidth(entries[0]?.contentRect.width ?? window.innerWidth));
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, []);
-
-  const galleryBlocks = useMemo(
-    () => view.vault.blocks.filter((block) => block.type === "gallery"),
-    [view],
-  );
-  const documentBlocks = useMemo(
-    () => view.vault.blocks.filter((block) => block.type === "documents"),
-    [view],
-  );
-  const overviewBlocks = useMemo(
-    () =>
-      view.vault.blocks.filter(
-        (block) => block.type !== "gallery" && block.type !== "documents",
-      ),
-    [view],
-  );
-  const layout = view.layout ?? view.vault.layout;
-  const breakpoint = breakpointForWidth(containerWidth);
-  const columns = Math.max(1, Math.min(12, layout?.columns ?? 12));
-  const visibleColumns = effectiveColumns(layout, containerWidth);
-  const orderedBlocks = (blocks: VaultBlock[]) => blocks.map((block, index) => ({ block, index }));
-
-  return (
-    <main className="tag-page" data-theme={view.theme?.colorMode === "dark" ? "dark" : "light"} style={{ ...themeVariables(view.theme), maxWidth: containerMaxWidth(layout), marginInline: "auto" }}>
-      <section className="tag-context" aria-label="TAG Kontext">
-        <span>TAG</span>
-        <strong>{view.tag.id.toUpperCase()}</strong>
-        <span className="presentation-badge">
-          {presentationLabel(view.tag.presentation)}
-        </span>
-      </section>
-
-      <nav className="vault-tabs" aria-label="Vault-Bereiche">
-        <button
-          className={activeTab === "overview" ? "is-active" : ""}
-          onClick={() => setActiveTab("overview")}
-          type="button"
-        >
-          Übersicht
-        </button>
-        {galleryBlocks.length > 0 && (
-          <button
-            className={activeTab === "gallery" ? "is-active" : ""}
-            onClick={() => setActiveTab("gallery")}
-            type="button"
-          >
-            Galerie
-          </button>
-        )}
-        {documentBlocks.length > 0 && (
-          <button
-            className={activeTab === "documents" ? "is-active" : ""}
-            onClick={() => setActiveTab("documents")}
-            type="button"
-          >
-            Dokumente
-          </button>
-        )}
-      </nav>
-
-      <article className="vault-content" style={{ gridTemplateColumns: `repeat(${visibleColumns}, minmax(0, 1fr))`, gap: `${layoutGap(layout?.gap)}px` }}>
-        {activeTab === "overview" &&
-          orderedBlocks(overviewBlocks).map(({ block, index }) => (
-            <div className="vault-grid-item" key={`${block.type}-${index}`} style={gridItemStyle(effectiveSpan(block.placement, visibleColumns, breakpoint, columns), block.placement?.align, block.placement?.minWidth, placementOrder(block.placement, breakpoint) ?? index)}>
-              <BlockRenderer block={block} />
-            </div>
-          ))}
-
-        {activeTab === "gallery" && (
-          <>
-            {orderedBlocks(galleryBlocks).map(({ block, index }) => (
-              <div className="vault-grid-item" key={`${block.type}-${index}`} style={gridItemStyle(effectiveSpan(block.placement, visibleColumns, breakpoint, columns), block.placement?.align, block.placement?.minWidth, placementOrder(block.placement, breakpoint) ?? index)}>
-                <BlockRenderer block={block} />
-              </div>
-            ))}
-          </>
-        )}
-
-        {activeTab === "documents" &&
-          orderedBlocks(documentBlocks).map(({ block, index }) => (
-            <div className="vault-grid-item" key={`${block.type}-${index}`} style={gridItemStyle(effectiveSpan(block.placement, visibleColumns, breakpoint, columns), block.placement?.align, block.placement?.minWidth, placementOrder(block.placement, breakpoint) ?? index)}>
-              <BlockRenderer block={block} />
-            </div>
-          ))}
-      </article>
-
-      <section className="feature-bar" aria-label="Aktivierte Funktionen">
-        <p>Für dieses TAG aktiv</p>
-        <div>
-          {view.enabledFeatures.map((feature) => (
-            <span key={feature}>{featureLabels[feature]}</span>
-          ))}
-        </div>
-      </section>
-
-      <p className="public-notice">Öffentliche Ansicht · Private Inhalte und Kontaktdaten werden nicht angezeigt.</p>
-    </main>
-  );
-}
-
-function presentationLabel(presentation: PublicTagView["tag"]["presentation"]) {
-  const labels: Record<PublicTagView["tag"]["presentation"], string> = {
-    standard: "Standard",
-    gallery: "Galerie",
-    "public-page": "Öffentliche Seite",
-    "museum-exhibit": "Ausstellungsobjekt",
-    "summit-guide": "POI & Gipfel",
-    wedding: "Hochzeit",
-  };
-
-  return labels[presentation];
+  return <TagContentRenderer document={document} statusSlot={statusPanel} />;
 }
 
 export function App() {
+  // Der Installationszustand wird genau einmal beobachtet: Zwei Hook-Instanzen
+  // wuerden `beforeinstallprompt` doppelt abfangen, und dieses Ereignis ist nur
+  // einmal verwendbar. Startseite und Footer teilen sich deshalb denselben
+  // Controller.
+  const install = useInstallPrompt();
+
   return (
     <div className="app-shell">
       <AppHeader />
       <Routes>
-        <Route path="/" element={<HomePage />} />
+        <Route path="/" element={<HomePage install={install} />} />
+        <Route path="/tests" element={<TestsPage />} />
         <Route path="/tag/:tagId" element={<TagPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <footer className="app-footer">
         <span>myQR24 Staging</span>
-        <span>Öffentliche Testansicht</span>
+        <span>Öffentliche TAG-Ansicht</span>
+        <InstallStatus
+          onInstall={() => void install.install()}
+          platform={install.platform}
+          state={install.state}
+        />
       </footer>
     </div>
   );

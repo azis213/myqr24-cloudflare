@@ -40,8 +40,9 @@ Cloudflare Edge Router
 - signierter Redirect auf feste Zielroute
     │
     ▼
-Cloudflare Pages: tag-app
-https://main.myqr24-staging-test-pwa.pages.dev/tag/{tagId}
+Pages-Fassade · Worker myqr24-tag-app-edge-staging
+https://app-staging.myqr24.com/tag/{tagId}
+/tag/* → Pages-Production-Deployment, /api/* → Application API
     │
     ▼
 React-PWA
@@ -82,33 +83,54 @@ Die `tag-app` ist so geschnitten, dass der lokale Datenadapter später ersetzt w
 | --- | --- |
 | Framework | React 19 mit TypeScript |
 | Build | Vite |
-| Deployment | Cloudflare Pages |
-| Staging-Projekt | `myqr24-staging-test-pwa` |
-| stabiler Staging-Alias | `https://main.myqr24-staging-test-pwa.pages.dev` |
+| Deployment | Cloudflare Pages, **Production**-Deployment |
+| Staging-Pages-Projekt | `myqr24-staging-test-pwa` |
+| Production-Branch | `staging` (Deploy nur mit `--branch staging`) |
+| ausliefernde Pages-Domain | `https://myqr24-staging-test-pwa.pages.dev` |
 | öffentliche TAG-Route | `/tag/{tagId}` |
-| zukünftige Staging-Custom-Domain | `https://app-staging.myqr24.com/tag/{tagId}` |
+| Staging-Fassade (öffentlich) | `https://app-staging.myqr24.com/tag/{tagId}` |
+| Preview-Alias (nicht Ziel der Fassade) | `https://main.myqr24-staging-test-pwa.pages.dev` |
 | Produktion | separates Pages-Projekt und eigene Custom Domain, noch nicht eingerichtet |
 
 ### 3.1 Deployment-Befehl
 
-Der deploybare PWA-Build wird im Workspace über folgenden Befehl erzeugt und hochgeladen:
+Der deploybare PWA-Build wird aus `apps/tag-app` erzeugt und als **Production**-Deployment hochgeladen:
 
 ```sh
-npm run deploy:app:staging
+npm run deploy:staging
 ```
 
-Er führt innerhalb von `apps/tag-app` aus:
+Das Skript führt aus:
 
 ```sh
 npm run build
-wrangler pages deploy dist --project-name myqr24-staging-test-pwa
+wrangler pages deploy dist --project-name myqr24-staging-test-pwa --branch staging --commit-dirty=true
 ```
+
+> **`--branch` ist Pflicht, nicht Kosmetik.** Ohne `--branch` verwendet
+> `wrangler pages deploy` den aktuellen Git-Branch. Der Production-Branch dieses
+> Pages-Projekts ist `staging`; ein Deploy aus `main` entsteht deshalb als
+> **Preview** unter `https://main.myqr24-staging-test-pwa.pages.dev`, während
+> `https://myqr24-staging-test-pwa.pages.dev` unverändert bleibt. Genau das war
+> die Ursache von APP-BLK-001: Der Scan-Redirect war korrekt, die Fassade zeigte
+> aber weiterhin die alte statische Testseite. Staging braucht kein
+> Preview-Deployment. Wie man bewusst auf Preview zurückstellt, steht als
+> Kommentar bei `PAGES_ORIGIN` in
+> [`apps/tag-app/wrangler.app-edge.toml`](../../apps/tag-app/wrangler.app-edge.toml).
+>
+> Ein `200` auf `/assets/index-*.js` beweist nichts: Für unbekannte Assets
+> antwortet die Pages-Domain mit dem SPA-Fallback (`200 text/html`). Der
+> Read-back muss deshalb den `Content-Type` prüfen.
+
+Der kontrollierte Weg mit Read-back ist `test/20-test-staging/deploy-pages-staging.ps1`. Es erzwingt `--branch staging`, prüft nach dem Upload die Production-Domain und die Fassade (`<title>myQR24 TAG</title>`, echtes `/assets/index-*.js` mit `application/javascript`) und bricht ab, wenn noch die alte Shell erscheint.
 
 Die Details zur Scan-Domain, DNS, Worker-Route und der noch kontrolliert ausstehenden Umstellung des KV-Redirect-Ziels stehen in [`CLOUDFLARE_DNS_AND_TLS_CONFIGURATION.md`](CLOUDFLARE_DNS_AND_TLS_CONFIGURATION.md).
 
 ### 3.2 React Pages Deep Links und Access-API
 
-`public/_redirects` liefert `/tag/*` wieder als React-App-Shell aus. Der Edge Router übergibt bei einem internen Scan kurzlebig signierte Bootstrapparameter (`mode`, Access- und Contentrevision, Nonce, Ablauf). React verwendet sie nur als UI-Hinweis und lässt sie durch die Access-API erneut prüfen, bevor Content geladen wird.
+`public/_redirects` liefert `/tag/*` als React-App-Shell aus; die übrigen SPA-Routen (`/`, `/tests`) beantwortet Cloudflare Pages für dieses Projekt ohnehin mit der Shell (`200 text/html`, auch beim Direktaufruf und Neuladen). Der Edge Router übergibt bei einem internen Scan kurzlebig signierte Bootstrapparameter (`mode`, Access- und Contentrevision, Nonce, Ablauf). React verwendet sie nur als UI-Hinweis und lässt sie durch die Access-API erneut prüfen, bevor Content geladen wird.
+
+> **Kein `200`-Rewrite für eine exakte Route anlegen** (z. B. `/tests /index.html 200`): Pages normalisiert einen solchen Rewrite auf die Wurzeldatei und antwortet mit `308 Location: /` — der Direktaufruf landet dann auf der Startseite. Belegt am 2026-12-09; `/tag/*` ist als Wildcard nicht betroffen.
 
 Content-JSONs liegen privat unter einem aus dem numerischen TAG-PK abgeleiteten Pfad, z. B. `content/v1/tags/{tagNumericId}/tag-rev{revision}.json` und `content/v1/tags/{tagNumericId}/elements/{contentElementId}/element-rev{revision}.json`. Die Base36-ID ist nur Such-/Anzeigeinformation und nicht Teil des Storage-Keys. Die PWA erhält die Inhalte erst nach einer `HttpOnly`-Session. R2-Keys, PINs, Pepper, Ownerdaten und Presigned URLs erscheinen nicht im App-Bootstrap oder dauerhaftem Browser-Speicher.
 
@@ -118,9 +140,12 @@ Content-JSONs liegen privat unter einem aus dem numerischen TAG-PK abgeleiteten 
 
 | Route | Komponente | Zweck |
 | --- | --- | --- |
-| `/` | `HomePage` | Staging-Startseite mit veröffentlichten lokalen Testansichten |
+| `/` | `HomePage` | Staging-Startseite: Einordnung, Installationshinweis und Verweis auf die Testseite |
+| `/tests` | `TestsPage` | Staging-Testfälle als Links auf die Scan-Domain, mit Rückweg zur Startseite |
 | `/tag/:tagId` | `TagPage` | Öffentliche Vault-Ansicht eines TAGs |
 | jede andere Route | `Navigate` | Weiterleitung auf `/` |
+
+Der Header trägt den Linkbutton „Tests“ (`NavLink` auf `/tests`, aktiv markiert), der Footer den Installationsstatus. Beides liegt in der Shell, also außerhalb der `<Routes>`: Der Status ist damit auf Startseite, Testseite und jeder TAG-Ansicht sichtbar.
 
 ### 4.1 Erfolgreicher Staging-Flow
 
@@ -146,6 +171,27 @@ Aktuell verweist die aktive Scan-Konfiguration möglicherweise noch auf die frü
 
 Das ist für den Fixture-MVP ein Fail-closed-Verhalten auf UI-Ebene. Es ersetzt nicht die spätere serverseitige Autorisierung.
 
+### 4.3 Scan-Einstieg der Testfälle
+
+Die Testfälle auf `/tests` sind **externe** Links auf die Scan-Domain, keine Router-Links:
+
+| App-Host | Linkziel |
+| --- | --- |
+| `app-staging.myqr24.com` | `https://s.myqr24.com/t/<tagId>` |
+| `app.myqr24.com` | `https://p.myqr24.com/t/<tagId>` |
+| `*.pages.dev` (Vorschau) | `https://s.myqr24.com/t/<tagId>` |
+| `localhost`, Loopback, private IPv4 | `http://<host>:8786/t/<tagId>` (Edge-Container) |
+| unbekannter Host | `https://s.myqr24.com/t/<tagId>` |
+
+Die Zuordnung steckt in `src/config/scanOrigin.ts` (`resolveScanOrigin`, `scanTagUrl`) und wird über den **Hostnamen** entschieden, nicht über ein Build-Flag: dasselbe Artefakt läuft damit auf Staging und später auf Production. `VITE_SCAN_ORIGIN` überschreibt alles (Tunnel, Sonder-Deployment).
+
+Warum der Umweg zwingend ist: Die Signatur (`mode`, `av`, `rv`, `nonce`, `exp`, `sig`) stellt ausschließlich der Edge Router unter `/t/<tagId>` aus. Sie ist einmalig (Nonce) und an den Scan-Pfad gebunden — die App hat bewusst keinen Endpunkt, der sie nachträglich ausstellt. Ein interner Link auf `/tag/<tagId>` ließe die Signatur weg und landete zuverlässig in der Ansicht „Diese Ansicht kann nicht geladen werden.“ Jede Karte zeigt deshalb ihr Ziel sichtbar (`s.myqr24.com/t/…`), damit der Domainwechsel beim Klick keine Überraschung ist.
+
+Zwei Folgen, die bewusst in Kauf genommen werden:
+
+- In der installierten App verlässt der Klick kurz den PWA-Scope. Der `302` führt zurück auf `app-staging.myqr24.com` und Chrome holt die Ansicht wieder in das App-Fenster.
+- Die Liste enthält je Testfall eine feste ID. Ändert sich die Staging-D1, muss `src/data/testTags.ts` nachgezogen werden (`22-TEST-DATA.md`).
+
 ---
 
 ## 5. Code-Struktur und Verantwortlichkeiten
@@ -165,6 +211,7 @@ apps/tag-app/
 │   └── mocks/
 │       └── publicTagViews.ts
 ├── public/
+│   ├── _headers
 │   ├── _redirects
 │   ├── manifest.webmanifest
 │   ├── service-worker.js
@@ -179,12 +226,21 @@ apps/tag-app/
 | Datei/Bereich | Verantwortung |
 | --- | --- |
 | `src/main.tsx` | React-Bootstrap und Einbindung des Browser-Routers |
-| `src/App.tsx` | Öffentliche Routen, Lade-/Fehlerzustände, Header/Footer und Rendering der Vault-Blöcke |
-| `src/features/vault/types.ts` | TypeScript-Vertrag für `PublicTagView`, Tag-Metadaten und erlaubte Vault-Blöcke |
+| `src/App.tsx` | App-Shell (Header, Footer, Routen), Lade-/Fehlerzustände der TAG-Ansicht |
+| `src/pages/HomePage.tsx` | Startseite: Einordnung, Installationshinweis, Fixture-Vorschau (nur im Fixture-Modus) |
+| `src/pages/TestsPage.tsx` | Staging-Testfälle als externe Scan-Links, Rückweg zur Startseite |
+| `src/config/scanOrigin.ts` | Reine Auflösung der Scan-Origin je Hostname; `scanTagUrl` baut die `/t/<id>`-URL |
+| `src/data/testTags.ts` | Staging-Testfälle (IDs, Erwartung) und der berechnete Scan-Hinweis |
+| `src/pwa/installState.ts` | Installationszustand, Plattform und alle Texte (reine Funktionen, ohne DOM) |
+| `src/pwa/install.ts` | Browser-Anbindung: `matchMedia`, User-Agent, `beforeinstallprompt`, `appinstalled` |
+| `src/components/InstallPrompt.tsx` | Ausführlicher Installationshinweis auf der Startseite |
+| `src/components/InstallStatus.tsx` | Kompakter Installationsstatus im Footer, auf jeder Seite |
+| `src/rendering/**` | Rendering-Modul für TAG-Dokumente (Layout, Elemente, Galerie, Dokumente) |
+| `src/services/tagContentView.ts` | Datenzugriff auf die Application API mit Contract-Prüfung |
 | `src/services/publicTagViewService.ts` | Austauschbare Datenzugriffsgrenze für eine öffentliche Tag-Ansicht |
 | `src/mocks/publicTagViews.ts` | Lokale, öffentliche Staging-Fixtures – niemals als Produktivdatenquelle verwenden |
 | `src/styles.css` | Darstellung der öffentlichen Staging-Oberfläche |
-| `public/_redirects` | Cloudflare-Pages-Deep-Link-Fallback |
+| `public/_redirects` | Cloudflare-Pages-Fallback für den Deep-Link `/tag/*` (SPA-Routen beantwortet Pages ohnehin mit der Shell) |
 | `public/manifest.webmanifest` | Installationsmetadaten für die PWA |
 | `public/service-worker.js` | Offline-/App-Shell-Support ohne API- oder Inhaltscache |
 | `wrangler.toml` | Pages-Projekt, Build-Ausgabe und Betriebsnotizen |
@@ -236,6 +292,10 @@ Die verbindlichen lokalen Verträge sind [`tag-edge-d1-routing-v1`](35-Contracts
 
 Für PIN-geschützte Tags erscheint vor erfolgreicher API-Prüfung ausschließlich ein PIN-Dialog. Owner-, Gast- und Empfänger-/Scanner-Sessions sind getrennt. Die lokale Medien-Signer-Implementierung bleibt bis zum W3D-Credential-Gate fail-closed; Fixtures bleiben ausschließlich explizite Demo-/Testdaten.
 
+Der PIN wird mit **PBKDF2-HMAC-SHA-256** über Web Crypto geprüft (`apps/tag-app/workers/pin-hash.ts`): 100 000 Iterationen, 16-Byte-Salt, 32-Byte-Ausgabe, Passwortmaterial `Pepper ␀ TAG-ID ␀ PIN`, gespeichert als `pbkdf2-sha256$<iterationen>$<salt-base64url>$<hash-base64url>` in `tag_pin_credentials`. Der Pepper liegt ausschließlich als Worker-Secret `APP_PIN_PEPPER_S01`. Argon2id ist verworfen, weil die Worker-Runtime WebAssembly nicht zur Laufzeit kompiliert (`hash-wasm` scheitert mit `Wasm code generation disallowed by embedder`); jede Fehlprüfung antwortet neutral mit `404`, fünf Fehlversuche je TAG/Client sperren 15 Minuten.
+
+Öffentliche Origin der Staging-App ist `https://app-staging.myqr24.com` (Worker `myqr24-app-edge-staging` als Custom Domain, `/api/*` per Service Binding `APP_API` an `myqr24-tag-app-api-staging`, sonst Pages). Der Host gehört seit 2026-12-09 Cloudflare; ein Dogado-Record existiert nicht mehr.
+
 ---
 
 ## 7. Sicherheit und Datenschutz
@@ -273,21 +333,29 @@ Die spätere API muss erlaubte Protokolle, öffentliche URLs, Medien-MIME-Typen 
 ### 8.1 Installierbarkeit
 
 - `manifest.webmanifest` beschreibt Name, Standalone-Anzeigeart, Scope und Icons in 192×192 sowie 512×512 Pixeln.
-- `index.html` verweist auf das Manifest und stellt iOS-Web-App-Metadaten sowie ein Apple-Touch-Icon bereit.
+- **`id` ist explizit auf `/` gesetzt und darf sich nie ändern.** Ohne `id` leitet Chrome die App-Identität aus `start_url` ab; jede Änderung von `start_url` würde dann eine *neue* App erzeugen (doppeltes Icon, kein Update für bestehende Installationen). Mit `id` ist `start_url` frei wählbar — aktuell `/?source=pwa`, damit ein Start aus der installierten App erkennbar ist.
+- `index.html` verweist auf das Manifest und stellt iOS-Web-App-Metadaten sowie ein Apple-Touch-Icon bereit. Das Favicon ist `qr-icon-192.png`; `qr-icon.png` (1254×1254, 1,2 MB) bleibt als Quelldatei abrufbar, wird aber nicht mehr bei jedem Erstaufruf geladen.
 - `main.tsx` registriert den Service Worker.
-- Die Installationsicons werden aus `public/qr-icon.png` abgeleitet.
+- Die Installationsicons werden aus `public/qr-icon.png` abgeleitet. Es gibt bewusst **kein** `purpose: "maskable"`: Das Motiv reicht bis an die abgerundeten Ecken und läge außerhalb der Safe-Zone; Chrome würde es beschneiden.
+- `public/_headers` setzt für Pages `application/manifest+json` und `Cache-Control: no-cache` (Manifest, Service Worker) sowie eine Woche Cache für die Icons.
+- `useInstallPrompt` (`src/pwa/install.ts`) leitet aus `display-mode`, User-Agent und `beforeinstallprompt` ab, ob die App installierbar, installiert oder in einem WebView läuft; `InstallPrompt` zeigt nur dann einen Hinweis. Der Betriebsfall „WebAPK registriert, Icon gelöscht" ist in [`CLOUDFLARE_PWA_COMPONENT.md`](CLOUDFLARE_PWA_COMPONENT.md) beschrieben.
+- Der Installationsstatus steht zusätzlich als kompakte Zeile im Footer (`InstallStatus`) und ist damit auf **jeder** Seite sichtbar — auch auf einer TAG-Ansicht, die über einen Scan geöffnet wurde. `installed` wird dort bewusst angezeigt (grün) statt ausgeblendet: „schon installiert“ ist eine Information, kein Grund zu schweigen. Die Anleitung liegt in einem `<details>` und ist plattformspezifisch: Desktop → Installations-Symbol in der Adressleiste bzw. Menü „App installieren“; Android → WebAPK-Reste, App-Übersicht, `chrome://webapks`; iOS → nur Safari über das Teilen-Menü.
+- `useInstallPrompt` wird genau einmal in `App` aufgerufen und an Startseite und Footer weitergereicht. Zwei Instanzen würden `beforeinstallprompt` doppelt abfangen, und das Ereignis ist nur einmal verwendbar.
 
 ### 8.2 Aktueller Service Worker
 
-Der Service Worker verwendet den Cache `myqr24-tag-app-shell-v2` und legt diese App-Shell-Ressourcen ab:
+Der Service Worker verwendet den Cache `myqr24-tag-app-shell-v4` und legt diese App-Shell-Ressourcen ab:
 
 ```text
 /
  /manifest.webmanifest
- /qr-icon.png
  /qr-icon-192.png
  /qr-icon-512.png
 ```
+
+`/qr-icon.png` ist bewusst nicht mehr Teil der Shell: 1,2 MB auf mobiler Verbindung gefährden die Installation des Service Workers, und Favicons hält der Browser in seinem eigenen Icon-Cache. Jede Ressource wird einzeln über `cache.add` abgelegt (Fehler werden ignoriert), weil `cache.addAll` alles-oder-nichts ist und eine einzige fehlende Datei die komplette Installation scheitern ließe — eine PWA ohne aktiven Service Worker gilt in Chrome als nicht installierbar.
+
+`/manifest.webmanifest` liegt zwar im Precache, wird im `fetch`-Handler aber **nicht** cache-first bedient: Es entscheidet über die Installierbarkeit und muss nach einem Deploy sofort die neue Fassung liefern. Ergänzend setzt `public/_headers` dort `Cache-Control: no-cache`.
 
 Bei Aktivierung entfernt er ältere Shell-Caches. Für Navigationen versucht er zuerst das Netzwerk und liefert bei einem Netzwerkfehler `/` als Fallback aus. Gebaute, versionierte `/assets/*`-Dateien werden beim ersten Abruf gecacht und offline wiederverwendet.
 
@@ -325,11 +393,21 @@ Der Workspace testet sowohl den Edge Router als auch die Tag-App. Der Build füh
 
 ### 9.2 Manuelle Staging-Prüfung
 
-Für die bereitgestellte PWA:
+Für die bereitgestellte PWA (Fassade mit `/api`-Pfad, echter Scan-Zustand):
 
 ```text
-https://main.myqr24-staging-test-pwa.pages.dev/tag/rsq45q
+https://app-staging.myqr24.com/tag/rsq45q
 ```
+
+Für die reine Shell-Prüfung ohne API (SSR-frei, nur statisches Deployment): `https://myqr24-staging-test-pwa.pages.dev/tag/rsq45q`. Der signierte Bootstrap kommt aus dem Scan-Host: `curl.exe -sI https://s.myqr24.com/t/rsq45q` zeigt den `302` mit `mode`/`av`/`rv`/`nonce`/`exp`/`sig`.
+
+Die Testseite ist ohne Signatur erreichbar und ist der vorgesehene Einstieg für alle Staging-Testfälle:
+
+```text
+https://app-staging.myqr24.com/tests
+```
+
+Jede Karte zeigt dort ihr Ziel (`s.myqr24.com/t/<tagId>`) und öffnet es als externen Link; der Header-Link „Tests“ führt von jeder Seite dorthin, der Brand-Link und der Button „Zur Startseite“ wieder zurück. Direktaufruf und Neuladen von `/tests` müssen `200` mit der App-Shell liefern — das prüft `deploy-pages-staging.ps1` nach jedem Deploy auf beiden Origins, bewusst **ohne** Redirect zu folgen (siehe Hinweis in §3.2 zur `_redirects`-Falle).
 
 Sie muss die öffentliche Staging-Vault-Ansicht zeigen. Der zugehörige End-to-End-Nachweis und aktuelle Status der Scan-Weiterleitung sind in [`../40-Implementation/evidence/README.md`](../40-Implementation/evidence/README.md) dokumentiert.
 

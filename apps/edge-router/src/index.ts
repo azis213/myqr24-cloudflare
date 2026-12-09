@@ -79,6 +79,12 @@ export interface Env extends SecretSource {
    * affected path closed.
    */
   PAGES_URL_TEMPLATE: string;
+  /**
+   * Nur für den lokalen Docker-Stack: erlaubt dem PWA-Redirect `http://` auf
+   * Loopback-Hosts (`localhost`, `127.0.0.1`, `::1`). Ohne diese Variable bleibt
+   * HTTPS Pflicht; Staging und Produktion setzen sie nie.
+   */
+  ALLOW_INSECURE_PAGES_REDIRECT?: string;
 }
 
 /**
@@ -867,9 +873,16 @@ function notFound(): Response {
   return new Response("Not Found", { status: 404 });
 }
 
+/** Loopback-Ziele des lokalen Docker-Stacks (kein TLS-Endpunkt vorhanden). */
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+}
+
 export function toPagesDefaultRedirect(
   tagId: string,
   template: string,
+  allowInsecureLoopbackHttp = false,
 ): Response | null {
   if (
     !TAG_ID_PATTERN.test(tagId) ||
@@ -882,8 +895,15 @@ export function toPagesDefaultRedirect(
     const destination = new URL(
       template.replace("{tagId}", encodeURIComponent(tagId.toLowerCase())),
     );
+    // Produktion und Staging dürfen ausschließlich über HTTPS umleiten. Der
+    // lokale Docker-Stack hat keinen TLS-Endpunkt; deshalb erlaubt
+    // `ALLOW_INSECURE_PAGES_REDIRECT` (nur `wrangler.local.toml`) HTTP – und
+    // auch dann ausschließlich für Loopback-Hosts.
+    const secureTransport =
+      destination.protocol === "https:" ||
+      (allowInsecureLoopbackHttp && destination.protocol === "http:" && isLoopbackHost(destination.hostname));
     if (
-      destination.protocol !== "https:" ||
+      !secureTransport ||
       destination.username !== "" ||
       destination.password !== "" ||
       destination.pathname !== `/tag/${tagId.toLowerCase()}` ||
@@ -953,9 +973,10 @@ export async function toAppBootstrapRedirect(
   template: string,
   bootstrapSecret: string,
   now = Date.now(),
+  allowInsecureLoopbackHttp = false,
 ): Promise<Response | null> {
   if (record.target_type !== "internal" || record.protection_mode === "closed" || !bootstrapSecret) return null;
-  const base = toPagesDefaultRedirect(tagId, template);
+  const base = toPagesDefaultRedirect(tagId, template, allowInsecureLoopbackHttp);
   if (!base) return null;
   const destination = new URL(base.headers.get("location")!);
   const nonce = randomNonce();
@@ -1051,6 +1072,8 @@ export const handleRequest: ExportedHandlerFetchHandler<Env> = async (
       appRouting,
       env.PAGES_URL_TEMPLATE,
       await resolveAppBootstrapSecret(env),
+      Date.now(),
+      env.ALLOW_INSECURE_PAGES_REDIRECT === "true",
     ) ?? notFound();
   }
 

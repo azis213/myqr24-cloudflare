@@ -110,6 +110,8 @@ function Set-LocalEnvironmentDefaults {
         LOCAL_MEDIA_SIGNER_PORT            = '8789'
         LOCAL_EDGE_ROUTER_PORT             = '8786'
         LOCAL_CODEC_PORT                   = '8788'
+        LOCAL_TAG_APP_DATA_SOURCE          = 'api'
+        LOCAL_PAGES_URL_TEMPLATE           = 'http://localhost:5173/tag/{tagId}'
         LOCAL_APP_BOOTSTRAP_SECRET         = (New-LocalSecret 'local-bootstrap')
         LOCAL_APP_PIN_PEPPER               = (New-LocalSecret 'local-pin-pepper')
         LOCAL_APP_MEDIA_SIGNER_KEY         = (New-LocalSecret 'local-media-signer')
@@ -191,112 +193,57 @@ function Set-LocalDevVars {
     [System.IO.File]::WriteAllLines($Path, $lines, $encoding)
 }
 
-function New-CloudflareSeedSql {
+
+<#
+    Erzeugt die Routing-SQL für die Edge-D1 aus der Projektion, die der lokale
+    Seed-/Import-Endpunkt der TAG Application API zurückgibt.
+
+    Der Edge-Router liest `tag_routing` (protection_mode, access_version,
+    content_revision), um den signierten PWA-Redirect zu bauen. Deshalb muss die
+    Edge-D1 denselben Stand wie die Application API sehen. Quelle der Wahrheit
+    ist ausschließlich der Worker (apps/tag-app/workers/local-seed.ts); dieses
+    Skript schreibt nur, was der Worker liefert.
+#>
+function New-RoutingSeedSql {
     param(
-        [Parameter(Mandatory = $true)][string]$SeedRoot,
-        [Parameter(Mandatory = $true)][string]$OutputFile,
-        [Parameter(Mandatory = $true)][string]$RoutingOutputFile
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Routing,
+        [Parameter(Mandatory = $true)][string]$OutputFile
     )
 
-    $tagFile = Join-Path $SeedRoot 'r2\tag-rev8.json'
-    $elementFile = Join-Path $SeedRoot 'r2\element-rev8.json'
-    $coverFile = Join-Path $SeedRoot 'r2\cover.svg'
+    $timestamp = '2026-11-17T00:00:00.000Z'
+    $tagIdPattern = '^(?:[0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})$'
+    $statements = [System.Collections.Generic.List[string]]::new()
 
-    foreach ($file in @($tagFile, $elementFile, $coverFile)) {
-        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
-            throw "Missing seed file: $file"
+    foreach ($entry in $Routing) {
+        $tagId = [string]$entry.tagId
+        if ([string]::IsNullOrWhiteSpace($tagId)) { continue }
+        if ($tagId -notmatch $tagIdPattern) {
+            throw "Ungültige TAG-ID in der Routing-Projektion: $tagId"
         }
+
+        $externalUrl = 'NULL'
+        if (-not [string]::IsNullOrWhiteSpace([string]$entry.externalUrl)) {
+            $externalUrl = "'" + ([string]$entry.externalUrl).Replace("'", "''") + "'"
+        }
+
+        $statements.Add("DELETE FROM tag_routing WHERE tag_id = '$tagId';")
+        $statements.Add(
+            "INSERT INTO tag_routing (tag_id, status, target_type, external_url, protection_mode, access_version, content_revision, schema_version, updated_at) " +
+            "VALUES ('$tagId', '$($entry.status)', '$($entry.targetType)', $externalUrl, '$($entry.protectionMode)', " +
+            "$($entry.accessVersion), $($entry.contentRevision), $($entry.schemaVersion), '$timestamp');"
+        )
     }
-
-    $tagHash = (Get-FileHash -LiteralPath $tagFile -Algorithm SHA256).Hash.ToLowerInvariant()
-    $elementHash = (Get-FileHash -LiteralPath $elementFile -Algorithm SHA256).Hash.ToLowerInvariant()
-    $coverHash = (Get-FileHash -LiteralPath $coverFile -Algorithm SHA256).Hash.ToLowerInvariant()
-    $tagBytes = (Get-Item -LiteralPath $tagFile).Length
-    $elementBytes = (Get-Item -LiteralPath $elementFile).Length
-    $coverBytes = (Get-Item -LiteralPath $coverFile).Length
-    $now = '2026-11-17T00:00:00.000Z'
-
-    $sql = @"
-DELETE FROM tag_content_element_items WHERE tag_numeric_id = 623187229;
-DELETE FROM tag_content_media_variants WHERE content_id = 1850000000000000;
-DELETE FROM tag_content_items WHERE content_id = 1850000000000000;
-DELETE FROM tag_content_elements WHERE tag_numeric_id = 623187229;
-DELETE FROM tag_content WHERE tag_numeric_id = 623187229;
-DELETE FROM tag_routing WHERE tag_id = 'ab12cd';
-
-INSERT INTO tag_routing (
-  tag_id, status, target_type, protection_mode, access_version,
-  content_revision, schema_version, updated_at
-) VALUES (
-  'ab12cd', 'active', 'internal', 'public', 1, 8, 1, '$now'
-);
-
-INSERT INTO tag_content (
-  tag_numeric_id, tag_base36_id, content_revision, schema_version,
-  content_file, content_sha256, content_bytes, content_type,
-  published_at, updated_at
-) VALUES (
-  623187229, 'ab12cd', 8, 1, 'tag-rev8.json', '$tagHash',
-  $tagBytes, 'application/json', '$now', '$now'
-);
-
-INSERT INTO tag_content_elements (
-  tag_numeric_id, content_element_id, content_element_type, display_order,
-  content_file, content_sha256, content_bytes, content_type, visibility
-) VALUES (
-  623187229, 'cel_gallery', 'gallery', 0, 'element-rev8.json',
-  '$elementHash', $elementBytes, 'application/json', 'public'
-);
-
-INSERT INTO tag_content_items (
-  content_id, content_item_type, scope, owner_tag_numeric_id,
-  owner_tag_base36_id, title, alt_text, original_filename, filename_key,
-  status, created_at, updated_at, revoked_at
-) VALUES (
-  1850000000000000, 'image', 'tag', 623187229, 'ab12cd',
-  'Lokales Testbild', 'Lokales Testbild aus der Docker-Testumgebung',
-  'testbild.svg', 'testbild.svg', 'ready', '$now', '$now', NULL
-);
-
-INSERT INTO tag_content_element_items (
-  tag_numeric_id, content_element_id, content_id, item_scope,
-  filename_key, display_order, visibility
-) VALUES (
-  623187229, 'cel_gallery', 1850000000000000, 'tag',
-  'testbild.svg', 0, 'public'
-);
-
-INSERT INTO tag_content_media_variants (
-  content_id, variant, content_type, byte_size, sha256,
-  width, height, duration_ms, created_at
-) VALUES (
-  1850000000000000, 'cover', 'image/svg+xml', $coverBytes, '$coverHash',
-  64, 64, NULL, '$now'
-);
-"@
 
     $directory = Split-Path -Parent $OutputFile
     if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
         New-Item -ItemType Directory -Path $directory -Force | Out-Null
     }
     $encoding = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText($OutputFile, $sql, $encoding)
+    [System.IO.File]::WriteAllText($OutputFile, ($statements -join [Environment]::NewLine), $encoding)
 
-    $routingSql = @"
-DELETE FROM tag_routing WHERE tag_id = 'ab12cd';
-INSERT INTO tag_routing (
-  tag_id, status, target_type, protection_mode, access_version,
-  content_revision, schema_version, updated_at
-) VALUES (
-  'ab12cd', 'active', 'internal', 'public', 1, 8, 1, '$now'
-);
-"@
-    $routingDirectory = Split-Path -Parent $RoutingOutputFile
-    if (-not (Test-Path -LiteralPath $routingDirectory -PathType Container)) {
-        New-Item -ItemType Directory -Path $routingDirectory -Force | Out-Null
-    }
-    [System.IO.File]::WriteAllText($RoutingOutputFile, $routingSql, $encoding)
+    return $Routing.Count
 }
+
 
 function Initialize-LocalCloudflareStateVolume {
     param([Parameter(Mandatory = $true)][string]$VolumeName)
@@ -429,7 +376,7 @@ function Invoke-LocalAppApiSeed {
         try {
             $response = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$ApiPort/api/local/seed" -Headers $headers -TimeoutSec 60
             if ($response.ok) {
-                return
+                return $response
             }
             throw 'The local Application API seed endpoint did not confirm the seed.'
         }
@@ -449,8 +396,13 @@ function Install-CloudflareSeed {
         [Parameter(Mandatory = $true)][string]$RepositoryRoot,
         [Parameter(Mandatory = $true)][string]$EnvironmentFile,
         [Parameter(Mandatory = $true)][string]$ComposeFile,
-        [Parameter(Mandatory = $true)][string]$RoutingSqlFile
+        [Parameter(Mandatory = $true)][string]$RoutingSqlFile,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Routing
     )
+
+    # Die Routing-Zeilen kommen aus der Application API (Worker-Seed), damit
+    # Application API und Edge-Router nie auseinanderlaufen.
+    New-RoutingSeedSql -Routing $Routing -OutputFile $RoutingSqlFile | Out-Null
 
     Invoke-LocalCompose -RepositoryRoot $RepositoryRoot -EnvironmentFile $EnvironmentFile -ComposeFile $ComposeFile `
         -Arguments @(

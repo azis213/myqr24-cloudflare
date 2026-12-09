@@ -1,4 +1,5 @@
 import type { AppApiEnv } from "./app-api";
+import { hashPin } from "./pin-hash";
 
 export type TestTagStatus = "active" | "suspended" | "deactivated" | "expired";
 export type TestTagTargetType = "internal" | "external";
@@ -38,6 +39,29 @@ const STATUSES = new Set<TestTagStatus>(["active", "suspended", "deactivated", "
 const TARGET_TYPES = new Set<TestTagTargetType>(["internal", "external"]);
 const PROTECTION_MODES = new Set<TestTagProtectionMode>(["public", "pin_required", "login_required", "closed"]);
 const MAX_R2_DELETE_BATCH = 100;
+/** PIN-Format, das `/api/verify-pin` akzeptiert. */
+const PIN = /^[0-9]{4,20}$/u;
+
+/**
+ * Setzt den PIN eines TAGs. Der Hash entsteht ausschliesslich serverseitig aus
+ * dem Worker-Secret `APP_PIN_PEPPER_S01` und demselben PBKDF2-Verfahren, das
+ * `/api/verify-pin` prueft (siehe `pin-hash.ts`). Ohne Pepper bleibt der PIN
+ * ungesetzt (fail closed).
+ */
+export async function writePinHash(env: TestTagAdminEnv, tagId: string, pin: string): Promise<boolean> {
+  const pepper = env.APP_PIN_PEPPER_S01;
+  if (!pepper) return false;
+  const pinHash = await hashPin(tagId, pin, pepper);
+  await env.APP_DB.prepare(
+    "INSERT INTO tag_pin_credentials (tag_id, pin_hash, pin_version, updated_at) VALUES (?1, ?2, 1, ?3) ON CONFLICT(tag_id) DO UPDATE SET pin_hash = excluded.pin_hash, pin_version = tag_pin_credentials.pin_version + 1, updated_at = excluded.updated_at",
+  ).bind(tagId, pinHash, new Date().toISOString()).run();
+  return true;
+}
+
+/** Entfernt den PIN, wenn das TAG nicht mehr PIN-geschuetzt ist. */
+async function clearPinHash(env: TestTagAdminEnv, tagId: string): Promise<void> {
+  await env.APP_DB.prepare("DELETE FROM tag_pin_credentials WHERE tag_id = ?1").bind(tagId).run();
+}
 
 function json(body: Record<string, unknown>, status = 200): Response {
   return Response.json(body, {
@@ -137,12 +161,28 @@ async function saveRouting(request: Request, env: TestTagAdminEnv, tagId: string
     return json({ error: "Base36-ID und Numeric-ID stimmen nicht mit dem vorhandenen TAG-Content überein." }, 409);
   }
 
+  const pinValue = (body as Record<string, unknown>).pin;
+  if (pinValue !== undefined) {
+    if (input.protectionMode !== "pin_required") return json({ error: "Ein PIN ist nur mit protectionMode pin_required zulässig." }, 400);
+    if (typeof pinValue !== "string" || !PIN.test(pinValue)) return json({ error: "Der PIN muss aus 4 bis 20 Ziffern bestehen." }, 400);
+  }
+
   const updatedAt = new Date().toISOString();
   await env.APP_DB.prepare(
     "INSERT INTO tag_routing (tag_id, status, target_type, external_url, protection_mode, access_version, content_revision, schema_version, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT(tag_id) DO UPDATE SET status = excluded.status, target_type = excluded.target_type, external_url = excluded.external_url, protection_mode = excluded.protection_mode, access_version = excluded.access_version, content_revision = excluded.content_revision, schema_version = excluded.schema_version, updated_at = excluded.updated_at",
   ).bind(tagId, input.status, input.targetType, input.externalUrl, input.protectionMode, input.accessVersion, input.contentRevision, input.schemaVersion, updatedAt).run();
 
-  return json({ environment: env.TAG_TEST_ADMIN_ENVIRONMENT, tagId, ...input, status: "saved", routingStatus: input.status, updatedAt });
+  // Der PIN wird erst nach der Routing-Zeile geschrieben (Fremdschluessel) und
+  // nur fuer PIN-geschuetzte TAGs; sonst wird ein alter PIN entfernt.
+  let pinConfigured = false;
+  if (typeof pinValue === "string") {
+    if (!await writePinHash(env, tagId, pinValue)) return json({ error: "PIN-Pepper fehlt; der PIN wurde nicht gespeichert." }, 503);
+    pinConfigured = true;
+  } else if (input.protectionMode !== "pin_required") {
+    await clearPinHash(env, tagId);
+  }
+
+  return json({ environment: env.TAG_TEST_ADMIN_ENVIRONMENT, tagId, ...input, status: "saved", routingStatus: input.status, pinConfigured, updatedAt });
 }
 
 async function deleteTagData(env: TestTagAdminEnv, tagId: string, numericId: string): Promise<Response> {
@@ -183,6 +223,7 @@ async function deleteTagData(env: TestTagAdminEnv, tagId: string, numericId: str
       env.APP_DB.prepare("DELETE FROM tag_content_items WHERE owner_tag_numeric_id = ?1 AND owner_tag_base36_id = ?2 AND scope = 'tag'").bind(Number(numericId), tagId),
       env.APP_DB.prepare("DELETE FROM tag_content WHERE tag_numeric_id = ?1 AND tag_base36_id = ?2").bind(Number(numericId), tagId),
       env.APP_DB.prepare("DELETE FROM tag_pin_throttles WHERE tag_id = ?1").bind(tagId),
+      env.APP_DB.prepare("DELETE FROM tag_pin_credentials WHERE tag_id = ?1").bind(tagId),
       env.APP_DB.prepare("DELETE FROM tag_routing WHERE tag_id = ?1").bind(tagId),
     ]);
   } catch {
@@ -235,8 +276,10 @@ export async function handleTagTestAdminRequest(
         }
       }
     }
+    const pinRow = await env.APP_DB.prepare("SELECT tag_id FROM tag_pin_credentials WHERE tag_id = ?1 LIMIT 1")
+      .bind(tagId).first<{ tag_id: string }>();
     return routing
-      ? json({ environment: expectedEnvironment, exists: true, hasData: true, ...routing })
+      ? json({ environment: expectedEnvironment, exists: true, hasData: true, pinConfigured: pinRow !== null, ...routing })
       : json({ environment: expectedEnvironment, exists: false, hasData, tagId }, 404);
   }
   if (request.method === "PUT") return saveRouting(request, env, tagId);

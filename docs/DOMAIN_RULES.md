@@ -10,8 +10,11 @@
 | `s.qr4.uk` | `/t/{TAG-ID}` oder `/t1/{TAG-ID}` | gleichwertige Staging-Test-URL | Staging-TAG auflösen |
 | `p.myqr24.com` | `/t/{TAG-ID}` oder `/t1/{TAG-ID}` | primäre Production Scan-URL | Production-TAG auflösen |
 | `p.qr4.uk` | `/t/{TAG-ID}` oder `/t1/{TAG-ID}` | gleichwertige Production-Test-URL | Production-TAG auflösen |
+| `app-staging.myqr24.com` | `/tag/{TAG-ID}`, `/api/*` | Staging-TAG-App (PWA + Application API) | TAG-App rendern; API ausschließlich über denselben Host |
 
 Hosts, Routenpfadsegment und TAG-ID werden unabhängig von Groß-/Kleinschreibung verglichen und intern normalisiert. Die kanonische, durch myQR24 erzeugte Schreibweise lautet stets `/t/{tag-id-in-lowercase}`.
+
+`app-staging.myqr24.com` wird seit 2026-12-09 vollständig von Cloudflare ausgeliefert; der frühere Dogado-DNS-Record existiert nicht mehr. Der Host gehört zum Worker `myqr24-app-edge-staging` (Custom Domain), der als einzige öffentliche Fassade arbeitet: `/api/*` geht über das Service Binding `APP_API` an `myqr24-tag-app-api-staging`, alle übrigen Pfade an das Pages-Projekt. Damit liegen PWA und API unter derselben Origin, `HttpOnly`-Cookies mit `Path=/api` bleiben same-site, und es gibt keinen CORS-Pfad. `app.myqr24.com` bleibt der spätere Production-Host.
 
 Die Staging-Hosts dürfen ausschließlich vom Staging-Worker und die Production-Hosts ausschließlich vom Production-Worker aufgelöst werden. Dieselbe fachliche TAG-ID kann innerhalb ihrer Umgebung über beide zulässigen Hosts aufgelöst werden. Für die erste physische TAG-Herstellung bleiben `s.myqr24.com` und `p.myqr24.com` die primären Ausgabehosts.
 

@@ -14,9 +14,7 @@ $composeFile = Join-Path $testRoot 'compose.yaml'
 $environmentFile = Join-Path $testRoot '.env.local'
 $environmentTemplate = Join-Path $testRoot '.env.example'
 $stateVolumeName = 'myqr24-local-test_cloudflare_state'
-$seedRoot = Join-Path $testRoot 'seed'
-$seedSqlFile = Join-Path $seedRoot 'generated.sql'
-$routingSeedSqlFile = Join-Path $seedRoot 'generated-routing.sql'
+$routingSeedSqlFile = Join-Path $testRoot 'seed\generated-routing.sql'
 $helper = Join-Path $testRoot 'scripts\cloudflare-test-data.ps1'
 $startTcpScript = Join-Path $testRoot 'scripts\start-local-test.ps1'
 $smokeScript = Join-Path $testRoot 'scripts\app-api-smoke.mjs'
@@ -43,10 +41,22 @@ Set-LocalDevVars -Path $tagDevVars -Updates @{
     APP_MEDIA_SIGNER_KEY_S01 = $values['LOCAL_APP_MEDIA_SIGNER_KEY']
     APP_LOCAL_SEED_KEY       = $values['LOCAL_APP_LOCAL_SEED_KEY']
 }
+# Achtung: Der Scan-Worker liest lokal die *Binding-Namen* (FEISTEL_SECRET,
+# REDIRECT_SIGNING_SECRET, APP_BOOTSTRAP_SECRET, TAG_CODEC_API_KEY). Die
+# `*_S01`-Namen sind nur in den Wrangler-Umgebungen die `secret_name`-Verweise
+# auf den Secrets Store und haben in `.dev.vars` keine Wirkung.
 Set-LocalDevVars -Path $edgeDevVars -Updates @{
-    FEISTEL_SECRET_S01          = $values['LOCAL_EDGE_FEISTEL_SECRET']
-    REDIRECT_SIGNING_SECRET_S01 = $values['LOCAL_EDGE_REDIRECT_SIGNING_SECRET']
-    APP_BOOTSTRAP_SECRET_S01    = $values['LOCAL_APP_BOOTSTRAP_SECRET']
+    FEISTEL_SECRET          = $values['LOCAL_EDGE_FEISTEL_SECRET']
+    REDIRECT_SIGNING_SECRET = $values['LOCAL_EDGE_REDIRECT_SIGNING_SECRET']
+    APP_BOOTSTRAP_SECRET    = $values['LOCAL_APP_BOOTSTRAP_SECRET']
+    TAG_CODEC_API_KEY       = $values['LOCAL_CODEC_API_KEY']
+}
+
+# Ziel des PWA-Redirects: Dev-Server (5173) oder gebaute PWA (4174). Der Wert
+# steht in `.dev.vars`, damit `wrangler.local.toml` unverändert bleiben kann.
+$pagesUrlTemplate = [string]$values['LOCAL_PAGES_URL_TEMPLATE']
+if (-not [string]::IsNullOrWhiteSpace($pagesUrlTemplate)) {
+    Set-LocalDevVars -Path $edgeDevVars -Updates @{ PAGES_URL_TEMPLATE = $pagesUrlTemplate }
 }
 $devVarsChanged = $devVarsBefore -ne "$(Get-LocalFileHash -Path $tagDevVars)|$(Get-LocalFileHash -Path $edgeDevVars)"
 $secretsChanged = $envChanged -or $devVarsChanged
@@ -64,7 +74,6 @@ if ($ResetData) {
 }
 
 Initialize-LocalCloudflareStateVolume -VolumeName $stateVolumeName
-New-CloudflareSeedSql -SeedRoot $seedRoot -OutputFile $seedSqlFile -RoutingOutputFile $routingSeedSqlFile
 
 & $startTcpScript
 if ($LASTEXITCODE -ne 0) {
@@ -104,8 +113,9 @@ $seedMarkerExists = Test-Path -LiteralPath $seedMarker -PathType Leaf
 # beim ersten Start nach dem Update nicht überschrieben.
 $needsSeed = $Reseed -or (-not $stateVolumeExisted)
 if ($needsSeed) {
-    Invoke-LocalAppApiSeed -ApiPort $apiPort -SeedKey $values['LOCAL_APP_LOCAL_SEED_KEY']
-    Install-CloudflareSeed -RepositoryRoot $repositoryRoot -EnvironmentFile $environmentFile -ComposeFile $composeFile -RoutingSqlFile $routingSeedSqlFile
+    $seedResponse = Invoke-LocalAppApiSeed -ApiPort $apiPort -SeedKey $values['LOCAL_APP_LOCAL_SEED_KEY']
+    Install-CloudflareSeed -RepositoryRoot $repositoryRoot -EnvironmentFile $environmentFile -ComposeFile $composeFile `
+        -RoutingSqlFile $routingSeedSqlFile -Routing @($seedResponse.routing)
     Set-Content -LiteralPath $seedMarker -Value (Get-Date).ToString('o') -Encoding utf8
 
     Invoke-LocalCompose -RepositoryRoot $repositoryRoot -EnvironmentFile $environmentFile -ComposeFile $composeFile `
@@ -157,20 +167,49 @@ if (-not $SkipSmoke) {
 
     $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
     if ($curl) {
+        # Erwartetes Redirect-Ziel kommt aus LOCAL_PAGES_URL_TEMPLATE (Dev-Server
+        # 5173 oder gebaute PWA 4174), damit der Smoke-Test beides prüft.
+        $redirectTemplate = $pagesUrlTemplate
+        if ([string]::IsNullOrWhiteSpace($redirectTemplate)) { $redirectTemplate = 'http://localhost:5173/tag/{tagId}' }
+        $expectedRedirect = $redirectTemplate.Replace('{tagId}', 'ab12cd')
+        $expectedPattern = '^302\|' + [regex]::Escape($expectedRedirect) + '(\?|$)'
+
         $edgeResult = $null
         $edgeDeadline = (Get-Date).AddSeconds(45)
         do {
             $edgeResult = & $curl.Source -s -o NUL -w "%{http_code}|%{redirect_url}" -H "Host: s.qr4.uk" "http://127.0.0.1:$edgePort/t/ab12cd"
-            if ($LASTEXITCODE -eq 0 -and $edgeResult -match '^302\|https://app\.localhost/tag/ab12cd') {
+            if ($LASTEXITCODE -eq 0 -and $edgeResult -match $expectedPattern) {
                 break
             }
             Start-Sleep -Seconds 2
         } while ((Get-Date) -lt $edgeDeadline)
 
-        if ($edgeResult -notmatch '^302\|https://app\.localhost/tag/ab12cd') {
-            throw "Edge Router smoke test failed: $edgeResult"
+        if ($edgeResult -notmatch $expectedPattern) {
+            throw "Edge Router smoke test failed (expected 302 to $expectedRedirect): $edgeResult"
         }
         Write-Host "Edge Router smoke OK: $edgeResult" -ForegroundColor Green
+
+        # Browser-Kette: Edge-Redirect -> Bootstrap -> Session -> Content ->
+        # Item-Medien. Der App-Anteil läuft über dieselbe Origin wie im Browser
+        # (Vite-Proxy bzw. nginx), nicht direkt gegen die API.
+        $chainScript = Join-Path $testRoot 'scripts\edge-chain.mjs'
+        $redirectOrigin = ([uri]$expectedRedirect).GetLeftPart([System.UriPartial]::Authority)
+        $previousEdgeBaseUrl = $env:EDGE_BASE_URL
+        $previousAppBaseUrl = $env:APP_BASE_URL
+        try {
+            $env:EDGE_BASE_URL = "http://127.0.0.1:$edgePort"
+            $env:APP_BASE_URL = $redirectOrigin
+            & node $chainScript
+            if ($LASTEXITCODE -ne 0) {
+                throw "Browser chain check failed with exit code $LASTEXITCODE."
+            }
+        }
+        finally {
+            if ($null -eq $previousEdgeBaseUrl) { Remove-Item Env:\EDGE_BASE_URL -ErrorAction SilentlyContinue }
+            else { $env:EDGE_BASE_URL = $previousEdgeBaseUrl }
+            if ($null -eq $previousAppBaseUrl) { Remove-Item Env:\APP_BASE_URL -ErrorAction SilentlyContinue }
+            else { $env:APP_BASE_URL = $previousAppBaseUrl }
+        }
     }
     else {
         Write-Warning 'curl.exe is not available; the Edge Router HTTP smoke test was skipped.'
@@ -182,12 +221,20 @@ if (-not $SkipSmoke) {
 
 Write-Host ''
 Write-Host 'Cloudflare Docker test environment is ready.' -ForegroundColor Green
-Write-Host "TAG-App (fixtures):   http://localhost:$($values['LOCAL_TAG_APP_PORT'])/tag/ab12cd"
-Write-Host "TAG Application API:  http://localhost:$apiPort/"
-Write-Host "Edge Router:          http://localhost:$edgePort/"
-Write-Host "Codec API (loopback): http://127.0.0.1:$codecPort/"
-Write-Host "TAG Control Center:   http://localhost:$($values['LOCAL_TCC_PORT'])/"
-Write-Host "TCP Health:           http://localhost:$($values['LOCAL_TCP_PORT'])/api/v1/health"
+Write-Host "Edge Router (Scan-Einstieg):  http://localhost:$edgePort/t/<tagId>"
+Write-Host "TAG-App (Dev, API-Modus):     http://localhost:$($values['LOCAL_TAG_APP_PORT'])/"
+Write-Host "TAG Application API:          http://localhost:$apiPort/"
+Write-Host "Edge Router:                  http://localhost:$edgePort/"
+Write-Host "Codec API (loopback):         http://127.0.0.1:$codecPort/"
+Write-Host "TAG Control Center:           http://localhost:$($values['LOCAL_TCC_PORT'])/"
+Write-Host "TCP Health:                   http://localhost:$($values['LOCAL_TCP_PORT'])/api/v1/health"
 Write-Host ''
-Write-Host 'API test data: tag=ab12cd, revision=8, contentId=1850000000000000, variant=cover'
-Write-Host 'Media signing remains fail-closed until the real R2 signing credentials gate is opened.'
+Write-Host 'Test-TAGs (immer über den Edge-Router einsteigen; /tag/{id} allein hat keine Bootstrap-Signatur):'
+Write-Host "  public     http://localhost:$edgePort/t/ab12cd"
+Write-Host "  public     http://localhost:$edgePort/t/htalck1wk3"
+Write-Host "  PIN 246813 http://localhost:$edgePort/t/7vm5m66gvt"
+Write-Host "  PIN 135791 http://localhost:$edgePort/t/h3hv59rxds"
+Write-Host ''
+Write-Host "PWA-Image (nginx):  npm run local:pwa   ->  http://localhost:$($values['LOCAL_TAG_APP_PWA_PORT'])/"
+Write-Host 'API test data: ab12cd rev 8, contentId 1850000000000000; Item-Bilder kommen aus /api/v1/tags/{id}/items/{contentId}/media.'
+Write-Host 'Media signing (/api/get-image-url) bleibt fail-closed bis das R2-Signing-Gate geöffnet wird.'

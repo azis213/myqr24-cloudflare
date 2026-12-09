@@ -1,0 +1,56 @@
+name = "myqr24-tag-app-edge"
+main = "workers/app-edge.ts"
+compatibility_date = "2026-10-31"
+
+# Statische TAG-App und Application API unter **einer** Origin.
+#
+#   https://app-staging.myqr24.com/tag/<tagId> -> Pages (React-App)
+#   https://app-staging.myqr24.com/api/*       -> myqr24-tag-app-api-staging
+#
+# Die Custom Domain wird von diesem Worker uebernommen; ein externer Ursprung
+# (Dogado) ist fuer diesen Host nicht mehr beteiligt. Die Route ist der einzige
+# Cloudflare-seitige Einstiegspunkt, `custom_domain = true` legt DNS-Eintrag und
+# TLS-Zertifikat automatisch an.
+
+[env.staging]
+name = "myqr24-tag-app-edge-staging"
+routes = [{ pattern = "app-staging.myqr24.com", custom_domain = true }]
+
+[env.staging.vars]
+# ---------------------------------------------------------------------------
+# PAGES_ORIGIN zeigt bewusst auf das **Production**-Deployment des
+# Pages-Projekts `myqr24-staging-test-pwa`, nicht auf einen Branch-Alias.
+#
+# Warum das explizit hier steht (Ursache von APP-BLK-001):
+# `wrangler pages deploy` ohne `--branch` nimmt den aktuellen Git-Branch. Der
+# Production-Branch dieses Pages-Projekts ist `staging`. Ein Deploy aus `main`
+# landet deshalb als **Preview** unter
+#   https://main.myqr24-staging-test-pwa.pages.dev
+# waehrend diese Production-Domain unveraendert bleibt. Die Fassade zeigte
+# dadurch die alte statische Testseite, obwohl die Weiterleitung korrekt war.
+# Deshalb deployt `npm run deploy:staging` (apps/tag-app/package.json) jetzt
+# hart mit `--branch staging`; Staging braucht kein Preview-Deployment.
+#
+# Bewusste Rueckkehr auf Preview (z. B. um einen Stand vorab zu zeigen):
+#   1. `npx wrangler pages deploy dist --project-name myqr24-staging-test-pwa
+#      --branch main --commit-dirty=true` -> Preview-Alias
+#      https://main.myqr24-staging-test-pwa.pages.dev
+#   2. hier `PAGES_ORIGIN` auf diesen Alias umstellen
+#   3. `npm run deploy:app-edge:staging` (apps/tag-app)
+#   4. Rueckweg: Schritt 2 auf die Production-Domain zuruecksetzen und erneut
+#      deployen; `npm run deploy:staging` schiebt wieder Production.
+# Nachteil der Preview-Variante: Der Branch-Alias ist kein stabiler Vertrag
+# (Preview-Deployments unterliegen Retention-Regeln) und `main` ist nur ein
+# Git-Branch-Name, keine Umgebungszusage. Fuer den Scan-Pfad bleibt Production
+# der richtige Zustand: Production-Domain deployen, Fassade unveraendert lassen.
+# ---------------------------------------------------------------------------
+PAGES_ORIGIN = "https://myqr24-staging-test-pwa.pages.dev"
+
+[[env.staging.services]]
+binding = "APP_API"
+service = "myqr24-tag-app-api-staging"
+
+[env.production]
+name = "myqr24-tag-app-edge"
+# Production stays unconfigured until the release gate: separate Pages project,
+# separate API Worker and explicit route ownership for app.myqr24.com.

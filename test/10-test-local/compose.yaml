@@ -93,7 +93,7 @@ services:
       [
         "sh",
         "-c",
-        "npm install --no-audit --no-fund --package-lock=false && printf 'FEISTEL_SECRET=%s\\nTAG_CODEC_API_KEY=%s\\n' \"$$FEISTEL_SECRET\" \"$$TAG_CODEC_API_KEY\" > .dev.vars && npx wrangler dev --local --persist-to /tmp/wrangler --config wrangler.codec.toml --ip 0.0.0.0 --port 8788",
+        "npm install --no-audit --no-fund --package-lock=false && npx wrangler dev --local --persist-to /tmp/wrangler --config wrangler.codec.toml --var \"FEISTEL_SECRET:$$FEISTEL_SECRET\" --var \"TAG_CODEC_API_KEY:$$TAG_CODEC_API_KEY\" --ip 0.0.0.0 --port 8788 --show-interactive-dev-session=false",
       ]
     networks:
       - local_test
@@ -129,7 +129,10 @@ services:
     image: node:22-alpine
     working_dir: /workspace/tag-app
     environment:
-      VITE_TAG_APP_DATA_SOURCE: fixtures
+      # `api` rendert echte TAG-Daten über den /api-Proxy (Default), `fixtures`
+      # zeigt die lokalen Beispieldaten ohne API.
+      VITE_TAG_APP_DATA_SOURCE: ${LOCAL_TAG_APP_DATA_SOURCE:-api}
+      TAG_APP_API_PROXY_TARGET: http://tag-app-api:8787
     command:
       [
         "sh",
@@ -143,6 +146,7 @@ services:
     volumes:
       - ../../apps/tag-app:/workspace/tag-app
       - tag_app_node_modules:/workspace/tag-app/node_modules
+
 
   tag-media-signer:
     profiles:
@@ -189,6 +193,8 @@ services:
       ]
     ports:
       - "${LOCAL_TAG_APP_API_PORT:-8787}:8787"
+    networks:
+      - local_test
     volumes:
       - ../../apps/tag-app:/workspace/tag-app
       - tag_app_api_node_modules:/workspace/tag-app/node_modules
@@ -226,21 +232,21 @@ services:
   tag-app-pwa:
     profiles:
       - pwa
-    image: node:22-alpine
-    working_dir: /workspace/tag-app
-    command:
-      [
-        "sh",
-        "-c",
-        "npm install --no-audit --no-fund --package-lock=false && npm run preview -- --host 0.0.0.0 --port 4173 --strictPort",
-      ]
+    # Echtes statisches Image: nginx liefert `dist` aus und proxy't `/api/*`
+    # an die Application API (siehe apps/tag-app/Dockerfile.pwa).
+    build:
+      context: ../..
+      dockerfile: apps/tag-app/Dockerfile.pwa
+      args:
+        VITE_TAG_APP_DATA_SOURCE: ${LOCAL_TAG_APP_DATA_SOURCE:-api}
+    image: myqr24-local-tag-app-pwa:latest
+    environment:
+      TAG_APP_API_PROXY_TARGET: http://tag-app-api:8787
     ports:
-      - "${LOCAL_TAG_APP_BIND_ADDRESS:-0.0.0.0}:${LOCAL_TAG_APP_PWA_PORT:-4174}:4173"
+      - "${LOCAL_TAG_APP_BIND_ADDRESS:-0.0.0.0}:${LOCAL_TAG_APP_PWA_PORT:-4174}:80"
     networks:
       - local_test
-    volumes:
-      - ../../apps/tag-app:/workspace/tag-app
-      - tag_app_pwa_node_modules:/workspace/tag-app/node_modules
+
 
 networks:
   local_test:
@@ -252,7 +258,6 @@ volumes:
   tcc_node_modules:
   codec_node_modules:
   tag_app_node_modules:
-  tag_app_pwa_node_modules:
   tag_app_api_node_modules:
   tag_media_signer_node_modules:
   edge_router_node_modules:
