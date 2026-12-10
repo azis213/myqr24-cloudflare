@@ -1,0 +1,163 @@
+name = "myqr24-account"
+main = "src/index.ts"
+compatibility_date = "2026-10-31"
+compatibility_flags = ["nodejs_compat"]
+
+# `nodejs_compat` is required by `worker-mailer` (cloudflare:sockets).
+#
+# Region model (spec chapter 3): every region has exactly one D1 database and
+# there is NO fallback between regions. A region listed in REGIONS_ENABLED must
+# have its binding here, otherwise requests answer 503 region_unavailable.
+#
+# Jurisdiction can only be set at creation time:
+#   npx wrangler d1 create account-db-eu --jurisdiction=eu
+#   npx wrangler d1 create account-db-world
+# Wrangler 4.144 has no `jurisdiction` field for [[d1_databases]].
+#
+# Schema: `database/main.sql` is the single source and is applied idempotently:
+#   npx wrangler d1 execute account-db-eu --local --file database/main.sql --env local
+#
+# Routing (docs/10-Architecture/CLOUDFLARE_DNS_AND_TLS_CONFIGURATION.md, chapter 2):
+#   account-staging.myqr24.com -> myqr24-account-staging (Worker route, this file)
+#   account.myqr24.com         -> myqr24-account        (custom domain, dashboard)
+# Under `myqr24.com` a proxied wildcard record already exists, so a Worker route
+# needs no DNS change. A route only matches its host; other wildcard hosts keep
+# their current behaviour.
+
+[env.local]
+name = "myqr24-account-local"
+
+[env.local.vars]
+API_BASE_PATH = "/api/v1"
+REGIONS_ENABLED = "eu,world"
+WORKER_REGION = "eu"
+PUBLIC_BASE_URL = "http://localhost:8787"
+SESSION_COOKIE_SECURE = "false"
+MAIL_DELIVERY = "log"
+CORS_ALLOWED_ORIGINS = "http://localhost:8787,http://127.0.0.1:8787"
+
+# Placeholder ids: Miniflare keys its local store by these values and never
+# contacts the network while `remote` is not set.
+[[env.local.d1_databases]]
+binding = "DB_EU"
+database_name = "account-db-eu"
+database_id = "00000000000000000000000000000001"
+
+[[env.local.d1_databases]]
+binding = "DB_WORLD"
+database_name = "account-db-world"
+database_id = "00000000000000000000000000000002"
+
+[env.staging]
+name = "myqr24-account-staging"
+# Binds the worker to the staging host. The proxied DNS record comes from the
+# `*.myqr24.com` wildcard, so nothing has to be created up front.
+routes = [
+  { pattern = "account-staging.myqr24.com/*", zone_name = "myqr24.com" }
+]
+
+[env.staging.vars]
+API_BASE_PATH = "/api/v1"
+REGIONS_ENABLED = "eu,world"
+WORKER_REGION = "eu"
+PUBLIC_BASE_URL = "https://account-staging.myqr24.com"
+SESSION_COOKIE_SECURE = "true"
+MAIL_DELIVERY = "smtp"
+CORS_ALLOWED_ORIGINS = "https://account-staging.myqr24.com,https://app-staging.myqr24.com"
+SMTP_HOST = "web218.dogado.net"
+SMTP_PORT = "465"
+SMTP_SECURE = "true"
+SMTP_USER = "no-reply@myqr24.com"
+MAIL_FROM = "no-reply@myqr24.com"
+MAIL_FROM_NAME = "myQR24"
+# Exact return targets for Muster B. Empty string disables the hosted-login return.
+APP_REDIRECT_URIS = "https://app-staging.myqr24.com/auth/callback"
+AUTH_CODE_TTL_SECONDS = "60"
+SESSION_COOKIE_SAME_SITE = "Lax"
+# Muster C (native/origin-less clients) stays disabled until a security review.
+CLIENT_TRANSPORT_POLICY = "browser-only"
+
+[[env.staging.d1_databases]]
+binding = "DB_EU"
+database_name = "account-db-eu-stg"
+database_id = "319258ee-8ef7-474f-b54e-89daaa5fab92"
+
+[[env.staging.d1_databases]]
+binding = "DB_WORLD"
+database_name = "account-db-world-stg"
+database_id = "d91aa615-1ec0-4b55-b9fa-d3ccab23ca13"
+
+# Region `us`: prepared. Create the database, set database_id, uncomment,
+# extend REGIONS_ENABLED and deploy.
+# [[env.staging.d1_databases]]
+# binding = "DB_US"
+# database_name = "account-db-us-stg"
+# database_id = "<uuid account-db-us-stg>"
+
+# Secrets: Der Binding-Name ist umgebungsunabhaengig, nur `secret_name`
+# unterscheidet Staging (`*_S01`) und Production (`*_P01`). Der Code liest
+# ausschliesslich den Binding-Namen (src/secrets.ts, SECRET_BINDINGS); lokal
+# traegt derselbe Name den Klartext aus `.dev.vars`.
+[[env.staging.secrets_store_secrets]]
+binding = "ACCOUNT_SESSION_SIGNING_SECRET"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "ACCOUNT_SESSION_SIGNING_SECRET_S01"
+
+[[env.staging.secrets_store_secrets]]
+binding = "ACCOUNT_EMAIL_ACCOUNT_PWD"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "ACCOUNT_EMAIL_ACCOUNT_PWD_S01"
+
+[[env.staging.secrets_store_secrets]]
+binding = "ACCOUNT_FRONTEND_API_KEY"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "ACCOUNT_FRONTEND_API_KEY_S01"
+
+[env.production]
+name = "myqr24-account"
+
+[env.production.vars]
+API_BASE_PATH = "/api/v1"
+REGIONS_ENABLED = "eu,world"
+WORKER_REGION = "eu"
+PUBLIC_BASE_URL = "https://account.myqr24.com"
+SESSION_COOKIE_SECURE = "true"
+MAIL_DELIVERY = "smtp"
+CORS_ALLOWED_ORIGINS = "https://account.myqr24.com,https://app.myqr24.com"
+SMTP_HOST = "web218.dogado.net"
+SMTP_PORT = "465"
+SMTP_SECURE = "true"
+SMTP_USER = "no-reply@myqr24.com"
+MAIL_FROM = "no-reply@myqr24.com"
+MAIL_FROM_NAME = "myQR24"
+APP_REDIRECT_URIS = "https://app.myqr24.com/auth/callback"
+AUTH_CODE_TTL_SECONDS = "60"
+SESSION_COOKIE_SAME_SITE = "Lax"
+CLIENT_TRANSPORT_POLICY = "browser-only"
+
+[[env.production.d1_databases]]
+binding = "DB_EU"
+database_name = "account-db-eu"
+database_id = "<uuid account-db-eu>"
+
+[[env.production.d1_databases]]
+binding = "DB_WORLD"
+database_name = "account-db-world"
+database_id = "<uuid account-db-world>"
+
+# `*_P01` account secrets must exist in the store before a production deploy;
+# until then the deploy fails instead of starting without key material.
+[[env.production.secrets_store_secrets]]
+binding = "ACCOUNT_SESSION_SIGNING_SECRET"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "ACCOUNT_SESSION_SIGNING_SECRET_P01"
+
+[[env.production.secrets_store_secrets]]
+binding = "ACCOUNT_EMAIL_ACCOUNT_PWD"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "ACCOUNT_EMAIL_ACCOUNT_PWD_P01"
+
+[[env.production.secrets_store_secrets]]
+binding = "ACCOUNT_FRONTEND_API_KEY"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "ACCOUNT_FRONTEND_API_KEY_P01"

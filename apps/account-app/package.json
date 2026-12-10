@@ -1,0 +1,29 @@
+{
+  "name": "@myqr24/account-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "myQR24 account service: registration, e-mail verification, region aware login and session tokens.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --env local",
+    "build": "wrangler deploy --dry-run --env staging",
+    "build:production": "wrangler deploy --dry-run --env production",
+    "db:local": "wrangler d1 execute account-db-eu --local --file database/main.sql --env local && wrangler d1 execute account-db-world --local --file database/main.sql --env local",
+    "db:staging": "wrangler d1 execute account-db-eu-stg --remote --file database/main.sql --env staging && wrangler d1 execute account-db-world-stg --remote --file database/main.sql --env staging",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "deploy:local": "pwsh -NoProfile -File scripts/deploy-account-app.ps1 -Target local",
+    "deploy:staging": "pwsh -NoProfile -File scripts/deploy-account-app.ps1 -Target staging",
+    "deploy:production": "pwsh -NoProfile -File scripts/deploy-account-app.ps1 -Target production -AllowProduction",
+    "deploy": "pwsh -NoProfile -File scripts/deploy-account-app.ps1 -Target production -AllowProduction"
+  },
+  "dependencies": {
+    "hono": "^4.13.19",
+    "worker-mailer": "^1.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260926.1",
+    "vitest": "^3.2.7",
+    "wrangler": "^4.144.0"
+  }
+}

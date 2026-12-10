@@ -126,15 +126,16 @@ dieselben Middleware-Regeln (`no-store`, `nosniff`, Fehlerform).
 `v1.<base64url(payload)>.<base64url(hmac-sha256)>`, Claims `sub`, `email`, `region`, `iat`, `exp`,
 `jti`. Kein `alg`-Feld, keine JWT-Bibliothek. `verifySessionToken()` liegt in einem Modul ohne
 D1-Zugriff und ist für andere Worker importierbar. Rotation über
-`SESSION_SIGNING_SECRET_PREVIOUS`. Bewusste Grenze: Logout löscht das Cookie, das Token bleibt
+`ACCOUNT_SESSION_SIGNING_SECRET_PREVIOUS`. Bewusste Grenze: Logout löscht das Cookie, das Token bleibt
 bis `exp` (max. 12 h) kryptografisch gültig.
 
 ### AC-ADR-07 – Secrets wie im Repo üblich
 
-Secrets-Store-Bindings (`SESSION_SIGNING_SECRET`, `SMTP_PASSWORD`, `FRONTEND_API_KEY`, optional
-`SESSION_SIGNING_SECRET_PREVIOUS`), `secret_name` je Umgebung `*_S01`/`*_P01`, gelesen über
-`readSecret()` (String aus `.dev.vars` oder `{ get() }`), identisch zu
-`apps/edge-router/src/secrets.ts`.
+Secrets-Store-Bindings mit **umgebungsunabhängigem Binding-Namen**
+(`ACCOUNT_SESSION_SIGNING_SECRET`, `ACCOUNT_EMAIL_ACCOUNT_PWD`, `ACCOUNT_FRONTEND_API_KEY`,
+optional `ACCOUNT_SESSION_SIGNING_SECRET_PREVIOUS`); nur `secret_name` unterscheidet Staging
+(`*_S01`) und Production (`*_P01`). Gelesen über `readSecret()` (String aus `.dev.vars` oder
+`{ get() }`), identisch zu `apps/edge-router/src/secrets.ts`.
 
 ### AC-ADR-08 – Mail gekapselt mit `log`-Fallback
 
@@ -238,9 +239,9 @@ Vollständig in Spezifikation 2.2 bis 2.4; hier die für die Umsetzung maßgebli
 | `DB_EU` | D1 (`eu`) | Miniflare-Platzhalter | `account-db-eu-stg` | `account-db-eu` |
 | `DB_WORLD` | D1 (keine Jurisdiktion) | Miniflare-Platzhalter | `account-db-world-stg` | `account-db-world` |
 | `DB_US` | D1 (`us`) | – | vorbereitet | vorbereitet |
-| `SESSION_SIGNING_SECRET` | Secret | `.dev.vars` | `…_S01` | `…_P01` |
-| `SMTP_PASSWORD` | Secret | `.dev.vars` (leer) | `…_S01` | `…_P01` |
-| `FRONTEND_API_KEY` | Secret | `.dev.vars` | `…_S01` | `…_P01` |
+| `ACCOUNT_SESSION_SIGNING_SECRET` | Secret | `.dev.vars` | `…_S01` | `…_P01` |
+| `ACCOUNT_EMAIL_ACCOUNT_PWD` | Secret | `.dev.vars` (leer) | `…_S01` | `…_P01` |
+| `ACCOUNT_FRONTEND_API_KEY` | Secret | `.dev.vars` | `…_S01` | `…_P01` |
 | `OAUTH_GOOGLE_CLIENT_SECRET` | Secret | – | vorbereitet, nicht aktiv | vorbereitet, nicht aktiv |
 
 ---
@@ -292,7 +293,7 @@ Reihenfolge ist verbindlich; jedes Paket endet mit grünen Tests.
 
 | ID | Arbeitspaket | Inhalt | Akzeptanzkriterien |
 | --- | --- | --- | --- |
-| ACC-WP-01 | Projektgerüst | `package.json`, `tsconfig.json`, `wrangler.toml` (3 Envs, `DB_EU` + `DB_WORLD` aktiv, `DB_US` kommentiert), `.dev.vars.example`, `.gitignore`-Eintrag, Root-Skripte `dev:account`/`test:account` | `wrangler deploy --dry-run --env staging` läuft durch; `npx tsc --noEmit` ohne Fehler; keine Secrets im Repo |
+| ACC-WP-01 | Projektgerüst | `package.json`, `tsconfig.json`, `wrangler.toml` (3 Envs, `DB_EU` + `DB_WORLD` aktiv, `DB_US` kommentiert), `.dev.vars.example`, `.gitignore`-Eintrag, Root-Skripte `dev:account` / `test:account` / `build:account`, Deployment-Skript `apps/account-app/scripts/deploy-account-app.ps1` | `wrangler deploy --dry-run --env staging` läuft durch; `npx tsc --noEmit` ohne Fehler; keine Secrets im Repo |
 | ACC-WP-02 | Konfiguration | `src/config.ts`, `src/env.ts`, `src/secrets.ts` | ACC-TC-CFG-001…005 grün: Normalisierung von `API_BASE_PATH`, ungültige Werte → `config_invalid`, fehlende Secrets → `""` |
 | ACC-WP-03 | Regionen | `src/regions.ts`: Katalog, Aktivierung, 4-stufige Auflösung, DB-Auflösung | ACC-TC-REGION-001…008 grün |
 | ACC-WP-04 | Schema | `database/main.sql` mit `accounts`, `account_roles`, `account_email_verifications`, `auth_request_throttles`, `account_auth_codes`, `account_identities` | ACC-TC-SCHEMA-001…007 grün; `PRAGMA foreign_key_check` leer; zweites Anwenden verlustfrei |
@@ -355,7 +356,7 @@ Reihenfolge ist verbindlich; jedes Paket endet mit grünen Tests.
   unveränderten `state`; **kein** Token in der URL.
 - `POST /token` mit gültigem Code → `200` mit Token; zweiter Aufruf → `400 code_used`; nach
   `AUTH_CODE_TTL_SECONDS` → `400 code_expired`; falsche `redirect_uri` → `400 invalid_redirect_uri`.
-- `POST /token` ohne API-Key bei `FRONTEND_API_KEY`-Konfiguration → `401 unauthorized`.
+- `POST /token` ohne API-Key bei konfiguriertem `ACCOUNT_FRONTEND_API_KEY` → `401 unauthorized`.
 - `GET /csrf` setzt Cookie und liefert denselben Wert in `csrf_token`; danach ist `POST /login`
   (Muster A) mit `x-csrf-token` erfolgreich.
 - `POST /verify` mit `redirect_uri` stellt ebenfalls einen Einmal-Code aus und leitet gemäß 6.4
@@ -426,7 +427,7 @@ zugeordnet.
 | ACC-TC-SEC-003 | CSRF-Cookie ≠ `_csrf` | `403 csrf_invalid` |
 | ACC-TC-SEC-004 | Preflight erlaubter Origin | `204` mit CORS-Headern |
 | ACC-TC-SEC-005 | API-Key falsch/fehlend | `401 unauthorized` |
-| ACC-TC-SEC-006 | kein `FRONTEND_API_KEY` konfiguriert | `503 api_key_disabled` |
+| ACC-TC-SEC-006 | kein `ACCOUNT_FRONTEND_API_KEY` konfiguriert | `503 api_key_disabled` |
 | ACC-TC-ROLE-001 | Token ohne Rollen | Payload enthält `roles: []`, `verifySessionToken` liefert `claims.roles` als leeres Array |
 | ACC-TC-ROLE-002 | Token mit `support` und `owner` | `claims.roles` = `["owner","support"]` (sortiert), `user.roles` in `/session` identisch |
 | ACC-TC-ROLE-003 | Token-Payload ohne `roles` | `malformed` (kein stilles Defaulting) |
@@ -440,7 +441,7 @@ zugeordnet.
 | ACC-TC-DB-004 | zweite Einlösung | `token_used` |
 | ACC-TC-DB-005 | Throttle-Fenster | Zähler steigt, Fensterwechsel setzt zurück |
 | ACC-TC-MAIL-001 | `MAIL_DELIVERY = "log"` | Rückgabe `delivery = "log"`, kein Netzwerk |
-| ACC-TC-MAIL-002 | fehlendes `SMTP_PASSWORD` | `log`-Fallback plus Warnung |
+| ACC-TC-MAIL-002 | fehlendes `ACCOUNT_EMAIL_ACCOUNT_PWD` | `log`-Fallback plus Warnung |
 | ACC-TC-MAIL-003 | SMTP wirft | Fehler `mail_unavailable`, Datensatz bleibt |
 | ACC-TC-MAIL-004 | Linkaufbau | `PUBLIC_BASE_URL/verify?token=…&region=…` |
 | ACC-TC-API-001…003 | `register`: gültig, doppelt, ungültige E-Mail | `202`, `202`, `400` |
@@ -554,3 +555,44 @@ ACC-TC-Fälle im Testlauf erscheinen.
     fehlgeschlagener Login in der falschen Region zeigt Regionshinweis und Wechselmöglichkeit.
 16. Dieselbe E-Mail kann in zwei Regionen registriert werden, ohne dass eine Identität, ein Token
     oder eine Sitzung zwischen den Regionen geteilt wird.
+
+---
+
+## 12. Umsetzungsstand
+
+Stand 2026-12-10. Evidenz: `npx vitest run` (78 Tests in 10 Dateien), `npx tsc --noEmit`,
+`wrangler deploy --dry-run --env staging` und `--env production` ohne Befund.
+
+| Arbeitspaket | Status | Nachweis |
+| --- | --- | --- |
+| ACC-WP-01 Projektgerüst | umgesetzt | `package.json`, `tsconfig.json`, `wrangler.toml` (drei Envs), Root-Skripte `dev:account` / `test:account` / `build:account` |
+| ACC-WP-02 Konfiguration | umgesetzt | `src/config.ts`, `test/config.test.mjs` |
+| ACC-WP-03 Regionen | umgesetzt | `src/regions.ts`, `test/regions.test.mjs` |
+| ACC-WP-04 Schema | umgesetzt | `database/main.sql`, `test/schema.test.mjs` (Idempotenz, Constraints, Cascade) |
+| ACC-WP-05 Krypto | umgesetzt | `src/security/password.ts`, `session-token.ts`, `test/password.test.mjs`, `test/session-token.test.mjs` |
+| ACC-WP-06 CSRF/Origin/API-Key | umgesetzt | `src/security/{csrf,client-transport,api-key}.ts`, `test/security.test.mjs` |
+| ACC-WP-07 Datenzugriff | umgesetzt | `src/db/{accounts,verifications,throttle,auth-codes}.ts` |
+| ACC-WP-08 Mail | umgesetzt | `src/mail/{mailer,templates}.ts`, `log`-Fallback getestet |
+| ACC-WP-09 JSON-API | umgesetzt | `src/api/app.ts` (10 Endpunkte), `test/api-*.test.mjs` |
+| ACC-WP-10 HTML-UI | umgesetzt | `src/ui/{app,pages,layout}.ts`, `test/ui.test.mjs` |
+| ACC-WP-11 Dispatch & Härtung | umgesetzt | `src/index.ts`, Dispatch-Fälle in `test/security.test.mjs` |
+| ACC-WP-12 Verifier-Integration | umgesetzt | `verifySessionToken` ohne D1, Beispiel in Spezifikation 10.2 |
+| ACC-WP-13 Nachweise | umgesetzt | Tests, Typprüfung, beide Dry-Runs, `apps/account-app/scripts/deploy-account-app.ps1 -Target local` (Gates, Schema, Start-Hinweis) |
+| ACC-WP-14 App-Integration (B + A) | umgesetzt | `POST /token`, `GET /csrf`, Rückleitung, `test/integration.test.mjs` |
+| ACC-WP-15 Muster C vorbereitet | umgesetzt, deaktiviert | `CLIENT_TRANSPORT_POLICY = "browser-only"`, CLIENT-001/002 |
+| ACC-WP-16 OAuth vorbereitet | Schema umgesetzt, Vertrag dokumentiert | `account_identities` in `main.sql`, kein `/auth/*` |
+| ACC-WP-17 Rollen im Token | umgesetzt | `roles`-Claim, `account_roles`, ROLE-Tests |
+
+Bewusste Abweichung bei der Umsetzung: `POST /token` verlangt zwingend einen API-Key (kein
+Public-Fallback); Spezifikation 5.2 und 5.12 sind entsprechend angepasst.
+
+**Offen vor dem ersten echten Deployment:**
+
+1. `database_id` der Staging- und Production-Datenbanken in `wrangler.toml` einsetzen.
+2. Secrets im Store anlegen: `ACCOUNT_SESSION_SIGNING_SECRET_S01`, `ACCOUNT_FRONTEND_API_KEY_S01`
+   (`ACCOUNT_EMAIL_ACCOUNT_PWD_S01` existiert bereits); für Production zusätzlich die
+   `*_P01`-Werte. Binding-Name und Secret-Name sind identisch.
+3. Deployment starten: `pwsh -NoProfile -File apps/account-app/scripts/deploy-account-app.ps1 -Target staging`
+   (Vorprüfung, Gates, Schema `--remote`, Deploy, Smoke-Test). Lokal genügt `-Target local`.
+4. Custom Domain `account-staging.myqr24.com` im Dashboard auf den Worker zeigen.
+5. Erst danach Staging-Abnahme, inklusive Muster B von einem zweiten Client aus.

@@ -47,7 +47,8 @@ gerenderte HTML-Oberfläche und eine JSON-API unter einem konfigurierbaren Pfadp
 
 1. **Fail-closed:** Jede ungültige oder fehlende Konfiguration führt zu einer neutralen
    Fehlerantwort, nie zu einem stillen Fallback auf unsichere Defaults.
-2. **Keine Secrets im Client:** `FRONTEND_API_KEY`, `SESSION_SIGNING_SECRET` und `SMTP_PASSWORD`
+2. **Keine Secrets im Client:** `ACCOUNT_SESSION_SIGNING_SECRET`, `ACCOUNT_EMAIL_ACCOUNT_PWD` und
+   `ACCOUNT_FRONTEND_API_KEY`
    sind reine Server-Werte. Der API-Key wird ausschließlich auf Server-Endpunkten geprüft.
 3. **Region ist Deployment-Konfiguration:** Die Datenbankregion wird über Bindings gewählt,
    nicht über Laufzeitdaten in einer Tabelle.
@@ -120,19 +121,24 @@ Ursache steht ausschließlich im Log.
 
 ### 2.3 Secrets
 
-Secrets sind Cloudflare-**Secrets-Store**-Bindings mit identischem Binding-Namen in allen
-Umgebungen; nur `secret_name` unterscheidet Staging (`*_S01`) und Production (`*_P01`). Gelesen
-werden sie über `readSecret()` (`src/secrets.ts`), das sowohl einen String aus `.dev.vars` als auch
-ein Binding mit `get(): Promise<string>` akzeptiert – dasselbe Muster wie
-`apps/edge-router/src/secrets.ts`. Ein fehlender Wert ergibt `""` und wird von jedem Aufrufer als
-„nicht konfiguriert“ behandelt.
+Secrets sind Cloudflare-**Secrets-Store**-Bindings. Konvention (wie `apps/edge-router`):
+**der Binding-Name ist umgebungsunabhängig** (`ACCOUNT_…` ohne Suffix); nur `secret_name`
+unterscheidet Staging (`*_S01`) und Production (`*_P01`). Der Code liest ausschließlich den
+Binding-Namen (`src/secrets.ts` → `SECRET_BINDINGS`), sodass ein Build in allen Umgebungen läuft und
+eine Rotation ein Store-Schreibvorgang ohne Deployment ist. Gelesen wird über `readSecret()`, das
+sowohl einen String aus `.dev.vars` als auch ein Binding mit `get(): Promise<string>` akzeptiert. Ein
+fehlender Wert ergibt `""` und wird von jedem Aufrufer als „nicht konfiguriert“ behandelt.
 
-| Binding | Pflicht | Verhalten, wenn das Secret fehlt |
-| --- | --- | --- |
-| `SESSION_SIGNING_SECRET` | ja | `/login` und `/session` antworten `503 config_invalid` |
-| `SESSION_SIGNING_SECRET_PREVIOUS` | nein | nur das aktuelle Secret wird akzeptiert (Rotationsfenster) |
-| `FRONTEND_API_KEY` | nein | API-Key-Endpunkte antworten `503 api_key_disabled` |
-| `SMTP_PASSWORD` | nein | mit `MAIL_DELIVERY = "log"` wird nicht versendet |
+| Slot | Binding (umgebungsunabhängig) | `secret_name` Staging / Production | Pflicht | Verhalten, wenn das Secret fehlt |
+| --- | --- | --- | --- | --- |
+| Session-Signatur | `ACCOUNT_SESSION_SIGNING_SECRET` | `…_S01` / `…_P01` | ja | `/login` und `/session` antworten `503 config_invalid` |
+| Rotation | `ACCOUNT_SESSION_SIGNING_SECRET_PREVIOUS` | `…_S01` / `…_P01` | nein | nur das aktuelle Secret wird akzeptiert |
+| API-Key | `ACCOUNT_FRONTEND_API_KEY` | `…_S01` / `…_P01` | nein | API-Key-Endpunkte antworten `503 api_key_disabled` |
+| Mail-Postfach | `ACCOUNT_EMAIL_ACCOUNT_PWD` | `…_S01` / `…_P01` | nein | mit `MAIL_DELIVERY = "log"` wird nicht versendet |
+
+Alte, unversionierte Namen (`SESSION_SIGNING_SECRET`, `EMAIL_ACCOUNT_PWD`, `FRONTEND_API_KEY`) werden
+**nicht** gelesen, ebenso keine Binding-Namen mit Umgebungssuffix. Lokal trägt `.dev.vars` die
+Binding-Namen (ohne Suffix).
 
 Secrets stehen nie in `wrangler.toml`, in Git, in Test-Fixtures oder in Logs. Mehrere
 API-Keys werden als kommaseparierte Liste im Secret unterstützt (Rotation ohne Ausfall).
@@ -222,17 +228,17 @@ database_id = "<uuid>"
 # database_id = "<uuid>"
 
 [[env.staging.secrets_store_secrets]]
-binding = "SESSION_SIGNING_SECRET"
+binding = "ACCOUNT_SESSION_SIGNING_SECRET"
 store_id = "<store-id>"
 secret_name = "ACCOUNT_SESSION_SIGNING_SECRET_S01"
 
 [[env.staging.secrets_store_secrets]]
-binding = "SMTP_PASSWORD"
+binding = "ACCOUNT_EMAIL_ACCOUNT_PWD"
 store_id = "<store-id>"
-secret_name = "ACCOUNT_SMTP_PASSWORD_S01"
+secret_name = "ACCOUNT_EMAIL_ACCOUNT_PWD_S01"
 
 [[env.staging.secrets_store_secrets]]
-binding = "FRONTEND_API_KEY"
+binding = "ACCOUNT_FRONTEND_API_KEY"
 store_id = "<store-id>"
 secret_name = "ACCOUNT_FRONTEND_API_KEY_S01"
 ```
@@ -460,7 +466,7 @@ liegt und keine externen Ressourcen geladen werden. Es gibt kein `<script>`-Elem
 | **Public** | `Origin`/`Referer`-Allowlist + CSRF-Double-Submit + Rate-Limit | `POST /register`, `POST /verify-email`, `POST /resend-verification`, `POST /login` |
 | **Session** | Session-Cookie **oder** `Authorization: Bearer <session-token>` | `POST /logout`, `GET /session` |
 | **ApiKey** | `X-API-Key` **oder** `Authorization: Bearer <api-key>`, konstantzeitverglichen | `GET /session/verify` |
-| **Server** | ApiKey **oder** Public-Klasse (Origin-Allowlist) | `POST /token` (Code-Tausch, 15.2) |
+| **Server** | `X-API-Key` **oder** `Authorization: Bearer <api-key>` (ApiKey ist Pflicht) | `POST /token` (Code-Tausch, 15.2) |
 | **Offen** | keine Authentisierung | `GET /regions`, `GET /csrf` |
 
 CSRF-Details: siehe 8.3. Ein API-Key wird **nie** von Browser-Endpunkten verlangt und **nie** an
@@ -689,7 +695,9 @@ X-API-Key: <FRONTEND_API_KEY>
 
 Prüfreihenfolge:
 
-1. Auth-Klasse **Server** (ApiKey, sonst Public-Klasse mit Origin-Allowlist).
+1. Auth-Klasse **Server**: ApiKey ist Pflicht (ohne konfigurierten Key → `503 api_key_disabled`,
+   mit falschem Key → `401 unauthorized`). Origin- und CSRF-Prüfung entfallen, weil der Aufruf
+   serverseitig erfolgt.
 2. `redirect_uri` muss exakt dem bei der Ausstellung gespeicherten Wert entsprechen, sonst
    `400 invalid_redirect_uri`.
 3. `SHA-256(code)` gegen `account_auth_codes.code_hash` (konstantzeitig), sonst `400 code_invalid`.
@@ -731,7 +739,7 @@ Fehler: `400 code_invalid`, `400 code_expired`, `400 code_used`, `400 invalid_re
 | `config_invalid` | 503 | Konfiguration oder Secret ungültig |
 | `mail_unavailable` | 503 | SMTP-Versand fehlgeschlagen |
 | `region_unavailable` | 503 | keine Datenbank für die gewählte Region (kein Fallback) |
-| `api_key_disabled` | 503 | `FRONTEND_API_KEY` nicht konfiguriert |
+| `api_key_disabled` | 503 | `ACCOUNT_FRONTEND_API_KEY` nicht konfiguriert |
 
 ### 5.14 Rate-Limits
 
@@ -775,6 +783,9 @@ unberührt. Ein `303`-Redirect nach erfolgreichem POST verhindert doppelte Absen
 - Seiten sind `no-store`; nach dem Logout ist `/account` sofort wieder gesperrt.
 - Barrierefreiheit: `<label for>`, `aria-live="polite"` für Statusmeldungen, sichtbarer Fokus,
   `lang="de"`.
+- Die Formular-Handler rufen **intern dieselben API-Handler** auf (`src/ui/app.ts` →
+  `src/api/app.ts`). Validierung, Limits, Lockout und Protokollierung existieren damit genau
+  einmal; die HTML-Schicht setzt nur Cookies, rendert Fehler und leitet weiter.
 
 ### 6.3 Regionsauswahl
 
@@ -1043,7 +1054,8 @@ Regeln:
   Unbekanntes Präfix → `wrong_version`.
 - `exp > now` ist Pflicht; `iat > now + 60` wird als ungültig abgewiesen (Clock-Skew 60 s).
 - Signaturvergleich konstantzeitig; Länge des Tokens ist auf 4096 Zeichen begrenzt.
-- Rotation: `SESSION_SIGNING_SECRET` signiert, `SESSION_SIGNING_SECRET_PREVIOUS` wird nur
+- Rotation: `ACCOUNT_SESSION_SIGNING_SECRET` signiert, `ACCOUNT_SESSION_SIGNING_SECRET_PREVIOUS`
+  wird nur
   verifiziert. Nach Ablauf aller alten Tokens (`SESSION_TTL_SECONDS`) wird das Vorgänger-Secret
   entfernt.
 - Das Token enthält keine Rollen und keine Berechtigungen; Autorisierung entscheidet immer die
@@ -1170,7 +1182,7 @@ await WorkerMailer.send(
 | Zustand | Verhalten |
 | --- | --- |
 | `MAIL_DELIVERY = "log"` | keine Netzwerkverbindung; die komplette Mail inklusive Link wird per `console.log` protokolliert; Rückgabe `{ delivery: "log" }` |
-| `MAIL_DELIVERY = "smtp"`, `SMTP_PASSWORD` fehlt | ebenfalls `log`-Verhalten, plus Warnung im Log |
+| `MAIL_DELIVERY = "smtp"`, `ACCOUNT_EMAIL_ACCOUNT_PWD` fehlt | ebenfalls `log`-Verhalten, plus Warnung im Log |
 | `MAIL_DELIVERY = "smtp"`, Versand wirft | Log ohne PII (`code`, `host`, `port`), API antwortet `503 mail_unavailable` |
 
 Der `log`-Modus ist die Voreinstellung für `[env.local]`, damit lokale Tests ohne Postfach
@@ -1277,9 +1289,11 @@ apps/account-app/
   tsconfig.json                      # ES2022, WebWorker, strict
   wrangler.toml                      # [env.local] [env.staging] [env.production]
   .dev.vars.example
+  scripts/deploy-account-app.ps1     # Deployment nach local/staging/production
   database/main.sql                  # kanonisches D1-Schema (idempotent, einzige Quelle)
   src/index.ts                       # fetch: Config, Region, Dispatch
   src/config.ts                      # Var-Validierung und Normalisierung
+  src/context.ts                     # Request-Kontext: Config, Region, DB, Secrets
   src/regions.ts                     # Katalog, Auflösung, Dropdown-Daten
   src/secrets.ts                     # readSecret() für String und Secrets-Store-Binding
   src/env.ts                         # AccountEnv-Typ
@@ -1291,20 +1305,23 @@ apps/account-app/
   src/security/csrf.ts               # Herkunftsprüfung (Sec-Fetch-Site) + Double-Submit
   src/security/client-transport.ts   # Transport-Policy (Muster C, Default browser-only)
   src/security/redirect.ts           # APP_REDIRECT_URIS-Allowlist für Muster B
+  src/db/accounts.ts                 # Konten und Rollen
   src/db/auth-codes.ts               # Einmal-Codes (Muster B)
-  src/db/identities.ts               # Provider-Verknüpfungen (vorbereitet, Abschnitt 16)
-  src/db/accounts.ts                 # Konten, Rollen
   src/db/verifications.ts
   src/db/throttle.ts
   src/mail/mailer.ts
   src/mail/templates.ts
   src/api/app.ts                     # Hono-App der JSON-API (Routen ohne Präfix)
-  src/ui/app.ts                      # Hono-App der HTML-Seiten
+  src/ui/app.ts                      # Hono-App der HTML-Seiten (ruft intern die API)
   src/ui/layout.ts
   src/ui/pages.ts
-  test/support/sqlite-d1.ts          # D1-Teilmenge über node:sqlite
-  test/*.test.ts
+  test/support/sqlite-d1.mjs         # D1-Teilmenge über node:sqlite
+  test/support/harness.mjs           # Test-Umgebung mit zwei SQLite-Regionen
+  test/*.test.mjs
 ```
+
+`src/db/identities.ts` entsteht mit der OAuth-Umsetzung (Abschnitt 16); die Tabelle
+`account_identities` ist bereits vorhanden.
 
 ---
 
@@ -1327,11 +1344,18 @@ braucht ihre eigene Datenbank – es gibt keinen Fallback (3.4).
 
 ### 12.2 `.dev.vars`
 
+Die Schlüssel sind die **umgebungsunabhängigen Binding-Namen** (ohne `_S01`/`_P01`); nur die
+`secret_name` in `wrangler.toml` tragen das Umgebungssuffix:
+
 ```
-SESSION_SIGNING_SECRET='local-session-signing-secret-change-me-000001'
-FRONTEND_API_KEY='local-frontend-api-key-change-me-0000000002'
-SMTP_PASSWORD=''
+ACCOUNT_SESSION_SIGNING_SECRET='local-session-signing-secret-change-me-000001'
+ACCOUNT_FRONTEND_API_KEY='local-frontend-api-key-change-me-0000000002'
+ACCOUNT_EMAIL_ACCOUNT_PWD=''
 ```
+
+`ACCOUNT_EMAIL_ACCOUNT_PWD` bleibt lokal **leer**, solange `MAIL_DELIVERY = "log"` gilt; dann wird
+kein SMTP-Passwort gebraucht. Für echten Mailversand aus der lokalen Umgebung wird das
+Dogado-Postfach-Passwort dort eingetragen (einfach gequotet) – es ist nie im Repo.
 
 Alle Werte sind synthetisch, einfach gequotet (dotenv-sicher) und niemals produktiv.
 `.dev.vars` steht in `.gitignore`.

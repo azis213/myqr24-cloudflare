@@ -1,0 +1,16 @@
+# Local-only synthetic values. Never commit this file.
+#
+# All values are single-quoted so the examples are dotenv-safe: Wrangler parses
+# `.dev.vars` with dotenv semantics where an unquoted `#` starts a comment and
+# truncates the value.
+#
+# Keys are the environment-independent *binding names* (no `_S01`/`_P01`
+# suffix). Only the Secrets Store secret names in `wrangler.toml` carry the
+# environment suffix.
+ACCOUNT_SESSION_SIGNING_SECRET='local-session-signing-secret-change-me-0000000001'
+# Optional: only set while rotating the signing secret.
+# ACCOUNT_SESSION_SIGNING_SECRET_PREVIOUS='local-session-signing-secret-previous-002'
+ACCOUNT_FRONTEND_API_KEY='local-frontend-api-key-change-me-00000000000002'
+# Dogado mailbox password of no-reply@myqr24.com.
+# Leave empty locally while MAIL_DELIVERY=log (no SMTP connection is opened).
+ACCOUNT_EMAIL_ACCOUNT_PWD=''
