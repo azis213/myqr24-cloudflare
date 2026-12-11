@@ -396,6 +396,23 @@ Reihenfolge ist verbindlich; jedes Paket endet mit grünen Tests.
 - `GET /session` und `POST /login` liefern `user.roles`; `GET /session/verify` liefert
   `claims.roles`.
 
+**ACC-WP-18 (API-Vertrag)**
+- `doc/account-api-v1.md` existiert, trägt `Version: v1` und `Status: implemented-staging` und
+  erfüllt die Contract-Regel 1 des Monorepos: Owner, Version, Datenklassifikation,
+  Authentisierung, Autorisierung, Fehlerform, Caching, Idempotenz, Testreferenzen.
+- § 0 enthält einen Kurzvertrag (alle 10 Endpunkte mit Auth-Klasse, Request, Erfolg, Fehlerauszug).
+- § 6 dokumentiert **jeden** der 10 Endpunkte mit Request-Feldern und Erfolgsform; § 7 listet
+  **alle** 28 Fehlercodes der Implementierung.
+- § 8 stellt je Endpunkt fest, ob er wiederholbar ist; `POST /verify-email` und `POST /token`
+  sind ausdrücklich als **nicht** wiederholbar gekennzeichnet.
+- Die Datei enthält **keine** relativen Links auf Ziele außerhalb von `apps/account-app/doc/`,
+  damit sie bei einem Repository-Split unverändert gilt.
+- `docs/10-Architecture/35-Contracts/account-api-v1.md` ist ein **Zeiger** ohne Payloads und
+  verlinkt die kanonische Datei; die Tabelle in `…/35-Contracts/README.md` nennt Vertrag, Owner,
+  Status und den Hinweis auf die Ablage beim Owner.
+- Spezifikation 4 und 5 tragen eine Kopfnotiz zur Normativität, Kapitel 13 und 15 verweisen auf den
+  Vertrag. Bei Widerspruch gilt der Vertrag; geändert wird zuerst dort.
+
 ---
 
 ## 7. Testkatalog
@@ -492,6 +509,10 @@ zugeordnet.
 | ACC-TC-OAUTH-V-001 | `account_identities`-Constraints | `UNIQUE(provider, subject)` und `CHECK (provider IN ('google'))` wirken |
 | ACC-TC-OAUTH-V-002 | `password_hash = "unusable"` | `verifyPassword` → `false`, keine Ausnahme |
 | ACC-TC-OAUTH-V-003 | `OAUTH_PROVIDERS` leer | jeder `/auth/*`-Pfad → `404 not_found` |
+| ACC-TC-CONTRACT-001 | Vertrag deckt die Implementierung | alle 10 Endpunkte aus `src/api/app.ts` und alle 28 Fehlercodes aus `src/http.ts`/`src/api/app.ts` sind in `doc/account-api-v1.md` genannt |
+| ACC-TC-CONTRACT-002 | Keine zweite Wahrheit | der Zeiger in `docs/10-Architecture/35-Contracts/account-api-v1.md` enthält keine Payloads und verweist auf die kanonische Datei |
+| ACC-TC-CONTRACT-003 | Split-Festigkeit | `doc/account-api-v1.md` verweist nur auf Ziele innerhalb von `apps/account-app/doc/` |
+| ACC-TC-CONTRACT-004 | Normativität | Spezifikation 4/5/13/15 nennen den Vertrag als maßgeblich für Konsumenten |
 
 ---
 
@@ -578,10 +599,12 @@ ACC-TC-Fälle im Testlauf erscheinen.
 
 ## 12. Umsetzungsstand
 
-Stand 2026-12-10. Evidenz: `npx vitest run` (94 Tests in 11 Dateien), `npx tsc --noEmit`,
+Stand 2026-12-12. Evidenz: `npx vitest run` (99 Tests in 11 Dateien), `npx tsc --noEmit`,
 `wrangler deploy --dry-run --env staging` und `--env production` ohne Befund, vollzogenes
 Staging-Deployment `myqr24-account-staging` (Route `account-staging.myqr24.com/*`) mit grünem
-Smoke-Test: `workerRegion=eu`, Regionen `eu` und `world` mit `dbAvailable: true`.
+Smoke-Test: `workerRegion=eu`, Regionen `eu` und `world` mit `dbAvailable: true`. Zusätzlich:
+API-Vertrag `doc/account-api-v1.md` mit Abgleich aller 10 Endpunkte und 28 Fehlercodes gegen die
+Implementierung.
 
 | Arbeitspaket | Status | Nachweis |
 | --- | --- | --- |
@@ -602,6 +625,7 @@ Smoke-Test: `workerRegion=eu`, Regionen `eu` und `world` mit `dbAvailable: true`
 | ACC-WP-15 Muster C vorbereitet | umgesetzt, deaktiviert | `CLIENT_TRANSPORT_POLICY = "browser-only"`, CLIENT-001/002 |
 | ACC-WP-16 OAuth vorbereitet | Schema umgesetzt, Vertrag dokumentiert | `account_identities` in `main.sql`, kein `/auth/*` |
 | ACC-WP-17 Rollen im Token | umgesetzt | `roles`-Claim, `account_roles`, ROLE-Tests |
+| ACC-WP-18 API-Vertrag | umgesetzt | `doc/account-api-v1.md` (672 Zeilen, § 0 Kurzvertrag), Zeiger `docs/10-Architecture/35-Contracts/account-api-v1.md`, Registerzeile + Regel 7 in `…/35-Contracts/README.md`, Normativitäts-Hinweise in Spezifikation 4/5/13/15, Testfälle CONTRACT-001…004 |
 
 Bewusste Abweichung bei der Umsetzung: `POST /token` verlangt zwingend einen API-Key (kein
 Public-Fallback); Spezifikation 5.2 und 5.12 sind entsprechend angepasst.

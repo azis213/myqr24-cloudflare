@@ -390,6 +390,10 @@ Daraus folgt als ausdrückliche Eigenschaft:
 
 ## 4. API-Pfad
 
+> **Außensicht:** Maßgeblich für Konsumenten ist [`account-api-v1.md`](account-api-v1.md). Dieses
+> Kapitel beschreibt die Innensicht (Normalisierung, Dispatch, Header), die der Vertrag nicht
+> wiederholt.
+
 ### 4.1 Normalisierung von `API_BASE_PATH`
 
 | Eingabe                                        | Ergebnis                            |
@@ -450,6 +454,11 @@ liegt und keine externen Ressourcen geladen werden. Es gibt kein `<script>`-Elem
 ---
 
 ## 5. JSON-API
+
+> **Außensicht:** Maßgeblich für Konsumenten ist [`account-api-v1.md`](account-api-v1.md)
+> (§ 6 Endpunkte, § 7 Fehlercodes, § 8 Idempotenz). Dieses Kapitel bleibt die vollständige
+> Innensicht — inklusive Prüfreihenfolgen, Dummy-Hash und Regionssuche — und ist die Grundlage der
+> Implementierung. Widersprechen sich beide, gilt der Vertrag; geändert wird zuerst dort.
 
 ### 5.1 Konventionen
 
@@ -1441,6 +1450,12 @@ git diff --check
 
 ## 13. Abweichungen zur Ausgangsfassung
 
+> **Dokumentstruktur (neu):** Die Außensicht der API liegt seit dieser Fassung in
+> [`account-api-v1.md`](account-api-v1.md) (versionierter Vertrag für Konsumenten, im Monorepo
+> zusätzlich als Zeiger unter `docs/10-Architecture/35-Contracts/`). Kapitel 4 und 5 bleiben als
+> Innensicht vollständig erhalten. Bei Widersprüchen gilt der Vertrag; geändert wird zuerst dort,
+> dann Spezifikation und Code im selben Commit.
+
 | Thema                 | Ausgangsfassung                   | Diese Fassung                                                                                                                                                 | Begründung                                                            |
 | --------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | API-Pfad              | fest `/api/v1`                  | `API_BASE_PATH` konfigurierbar                                                                                                                              | Pfad je Umgebung/Frontend anpassbar                                    |
@@ -1487,6 +1502,11 @@ git diff --check
 ---
 
 ## 15. Integration in andere Apps
+
+> **Verbindlich für Konsumenten:** [`account-api-v1.md`](account-api-v1.md) — § 10 (Muster B inkl.
+> `redirect_uri`-Regeln und Code-Tausch), § 11 (browserseitige Einstiegspunkte) und § 12
+> (Session-Token und Prüfung durch andere Apps). Dieses Kapitel begründet die Muster und zeigt
+> Beispielcode; es wiederholt die Payloads nicht.
 
 ### 15.1 Übersicht
 

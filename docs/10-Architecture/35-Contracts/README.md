@@ -10,6 +10,8 @@
 3. Verträge werden ohne reale Tokens, Secrets, personenbezogene Daten oder vollständige Nachweise dokumentiert.
 4. Breaking Changes benötigen eine neue Version und einen Migrations-/Kompatibilitätsplan.
 5. Ein dokumentierter Vertrag ersetzt keine W0-Gates, keine Hostingbestätigung und keinen Staging-Nachweis.
+6. Statuswerte folgen dieser Leiter: `planned` → `in-progress-local-slice` → `implemented-local` → `implemented-staging` → `implemented-production`. Ein Vertrag wird erst dann höher eingestuft, wenn der Nachweis der jeweiligen Stufe vorliegt.
+7. Liegt die Implementierung in einem **eigenständigen Repository**, liegt der kanonische Vertrag dort beim Owner. Der Eintrag in diesem Ordner ist dann ein **Zeiger** ohne Payloads und nennt den Permalink.
 
 ## Verträge in Lieferreihenfolge
 
@@ -25,11 +27,26 @@
 | [`tag-app-runtime-api-v1.md`](tag-app-runtime-api-v1.md) | TAG Application API | `implemented-local` | Public-/PIN-Runtime plus serverseitiger API-Key-Upload von Original-Items, sessiongeschütztes Lesen und explizites Bild-Delete; keine PWA-Uploads/Derivate |
 | [`tag-app-content-publish-v1.md`](tag-app-content-publish-v1.md) | TAG Application API | `implemented-local` | Publisher-Bearer: Template-Validierung und Publish via PUT sowie Lesen des aktuellen Runtime-Dokuments via GET |
 | [`tag-app-access-v1.md`](tag-app-access-v1.md) | TAG Application API | `implemented-local` | Ergänzende Access-Sicherheitsregeln: Session, Argon2id/Pepper, Throttle und Sichtbarkeit; Details in Runtime-Contract |
+| [`account-api-v1.md`](account-api-v1.md) | myQR24 Account Worker (eigenständiges Repository geplant) | `implemented-staging` | **Zeiger.** Registrierung, Aktivierung, Login, Session-Prüfung und Rückleitung (Muster A/B) mit Regionszuordnung; 10 Endpunkte, 28 Fehlercodes. Kanonischer Vertrag liegt beim Owner: [`apps/account-app/doc/account-api-v1.md`](../../../apps/account-app/doc/account-api-v1.md) |
 | `public-tag-view-v1` | TAG Control Plane | `planned` | Öffentliche, datensparsame TAG-App-Read-API |
 | `public-tag-claim-v1` | TAG Control Plane | `planned` | Neutralisierter öffentlicher Claim-Command |
 | `tag-runtime-projection-v1` | TAG Control Plane | `planned` | Öffentliche Runtime-Projektion |
 | `owner-session-and-content-v1` | TAG Control Plane | `planned` | TAG-gebundene Owner-Session und Inhaltsverwaltung |
 | `collection-api-v1` | TAG Control Plane | `planned` | Accountgebundene Collections |
+
+## Ablage und Normativität
+
+Für jeden Vertrag gilt genau **eine** kanonische Quelle. Sie liegt dort, wo die Implementierung
+versioniert wird — nur so wird der Vertrag im selben Commit wie Code und Spezifikation geändert.
+
+- **Verträge mit Code in diesem Repository:** Datei liegt in diesem Ordner und ist selbst kanonisch.
+- **Verträge mit Code in einem eigenständigen Repository:** Die kanonische Datei liegt im
+  Owner-Repository; der Eintrag hier ist ein Zeiger mit Permalink, Status und Kurzform der
+  Endpunkte — ohne Payloads, damit keine zweite Fassung entsteht.
+
+Normativität bei mehreren Dokumenten: Der Vertrag ist verbindlich für **Konsumenten**, die
+Spezifikation des Owners für die **Implementierung**. Bei Konflikt gilt der Vertrag, und die
+Änderung erfolgt zuerst dort.
 
 ## Versionierte Secret-Grenzen
 

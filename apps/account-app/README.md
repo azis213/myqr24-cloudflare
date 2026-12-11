@@ -200,7 +200,7 @@ sofort dorthin zurückgeleitet.
 
 ```
 apps/account-app/
-  doc/                     Spezifikation und Umsetzungsplan
+  doc/                     Spezifikation, API-Vertrag und Umsetzungsplan
   database/main.sql        Schema (idempotent, einzige Quelle, keine Migrationen)
   wrangler.toml            [env.local] [env.staging] [env.production]
   .dev.vars.example        synthetische lokale Werte
@@ -216,6 +216,19 @@ apps/account-app/
 src/ui/flags.ts               Regionsflaggen als eingebettete PNG-Data-URIs
   test/                    Handler-Tests gegen echtes SQLite
 ```
+
+**Dokumente — welches wofür:**
+
+| Dokument | Rolle | Verbindlich für |
+| --- | --- | --- |
+| [`doc/account-api-v1.md`](doc/account-api-v1.md) | **API-Vertrag** (Außensicht): 10 Endpunkte, 28 Fehlercodes, Idempotenz, Muster A/B | Konsumenten (andere Apps) |
+| [`doc/Account-Specification.md`](doc/Account-Specification.md) | Spezifikation (Innensicht): Regionen, Datenmodell, Sicherheit, Betrieb, UI | diese Implementierung |
+| [`doc/Umsetzungsplan.md`](doc/Umsetzungsplan.md) | Arbeitspakete, Testkatalog, Abnahme | Projektsteuerung |
+| [`../../docs/10-Architecture/35-Contracts/account-api-v1.md`](../../docs/10-Architecture/35-Contracts/account-api-v1.md) | Zeiger im Monorepo auf den Vertrag | Auffindbarkeit repo-weit (entfällt beim Repository-Split) |
+
+Der Vertrag ist für die Außensicht maßgeblich, die Spezifikation für die Innensicht. Bei Konflikt
+gilt der Vertrag; geändert wird zuerst dort, dann Spezifikation und Code im selben Commit. Der
+Vertrag liegt bewusst in `doc/`, damit er bei einem Repository-Split ohne Nacharbeit mitwandert.
 
 ## 10. Integration in andere Apps
 

@@ -12,6 +12,7 @@ Vor wesentlichen Änderungen diese Dokumente lesen:
 
 - `docs/ARCHITECTURE.md` – verbindliche Gesamtarchitektur, Sicherheitsmodell, KV-Datenmodell und Deployment-Regeln
 - `docs/DOMAIN_RULES.md` – Geschäftsregeln, URL-Formate, Range- und Feature-Modell
+- `docs/10-Architecture/35-Contracts/account-api-v1.md` – **Zeiger** auf den Account-API-Vertrag (Login, Session, Muster A/B). Kanonische Datei: `apps/account-app/doc/account-api-v1.md`; dort § 0 Kurzvertrag für den Überblick, § 6.x je Endpunkt. Die Account-D1-Datenbank ist von außen **nicht** zu nutzen.
 - `docs/10-Architecture/CLOUDFLARE_PWA_COMPONENT.md` – Abgrenzung von Edge Router, PWA, API, D1/R2 und späteren Komponenten
 - `docs/40-Implementation/STATUS.md` – aktueller Implementierungsstatus
 - `docs/40-Implementation/20-TEST-STRATEGY.md` und `21-TEST-CASES.md` – Teststrategie und Testfälle
