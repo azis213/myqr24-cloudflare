@@ -20,6 +20,7 @@ import {
   sha256Hex,
 } from "../http";
 import { findAccountById, findAccountByEmail, listAccountRoles } from "../db/accounts";
+import { findRegistrationByTokenHash } from "../db/registrations";
 import { regionDatabase } from "../regions";
 import { guardWriteRequest } from "../security/csrf";
 import { buildRedirectUrl, createRedirectCode } from "../security/redirect";
@@ -107,6 +108,13 @@ async function callApi(
     }
   }
 
+  /* Der Origin der eingehenden Anfrage wurde oben bereits geprüft. Fehlt er im
+   * Browser-Request (kommt vor), gibt der eigene Origin die Herkunft wahrheits-
+   * gemäß weiter – sonst könnte die zweite Prüfung im API-Layer nie bestehen. */
+  if (!headers.has("origin")) {
+    headers.set("origin", new URL(c.req.url).origin);
+  }
+
   /* Das CSRF-Cookie muss mitgehen: der Double-Submit vergleicht Cookie und Header. */
   const cookie = c.req.header("cookie");
 
@@ -128,6 +136,26 @@ interface SessionInfo {
   roles: string[];
   status: string;
   emailVerifiedAt: string | null;
+}
+
+/**
+ * „Ist ein gültiges Session-Cookie vorhanden?" – nur Signatur und Ablauf, **ohne**
+ * D1-Zugriff. Reicht für die Kopfzeile und für Weiterleitungen; `/account` prüft
+ * weiterhin strikt über `currentSession()`.
+ */
+async function sessionEmailOf(c: Context<{ Bindings: UiBindings }>): Promise<string | null> {
+  const { config, secrets } = contextOf(c);
+  const token = readCookie(c.req.raw, config.sessionCookieName);
+
+  if (token === null || secrets.sessionSigning === "") {
+    return null;
+  }
+
+  const verification = await verifySessionToken(token, secrets.sessionSigning, {
+    previousSecret: secrets.sessionSigningPrevious || undefined,
+  });
+
+  return verification.valid ? verification.claims.email : null;
 }
 
 /** Aktuelle Session aus dem Cookie, inklusive D1-Prüfung gegen die Token-Region. */
@@ -180,7 +208,7 @@ async function currentSession(
   };
 }
 
-app.get("/", (c) => {
+app.get("/", async (c) => {
   const csrf = csrfFor(c);
   const context = contextOf(c);
 
@@ -189,6 +217,7 @@ app.get("/", (c) => {
     region: context.region,
     action: "/",
     csrfToken: csrf.token,
+    sessionEmail: await sessionEmailOf(c),
   });
 
   return withCookie(response, csrf.setCookie);
@@ -211,10 +240,74 @@ function formValue(form: FormData, name: string): string {
   return typeof value === "string" ? value : "";
 }
 
-app.get("/login", (c) => {
+/**
+ * Liest den Formular-Body. Ein fremder Content-Type würde in `formData()`
+ * werfen; daraus darf kein `500` werden (6.2).
+ */
+async function readForm(c: Context<{ Bindings: UiBindings }>): Promise<FormData | null> {
+  const contentType = (c.req.header("content-type") ?? "").toLowerCase();
+
+  if (
+    !contentType.startsWith("application/x-www-form-urlencoded") &&
+    !contentType.startsWith("multipart/form-data")
+  ) {
+    return null;
+  }
+
+  try {
+    return await c.req.formData();
+  } catch {
+    return null;
+  }
+}
+
+/** Antwort auf einen Body, der kein Formular ist. */
+async function unsupportedForm(c: Context<{ Bindings: UiBindings }>): Promise<Response> {
+  const context = contextOf(c);
+  const csrf = csrfFor(c);
+
+  const response = renderMessagePage(
+    {
+      config: context.config,
+      region: context.region,
+      action: "/",
+      csrfToken: csrf.token,
+      sessionEmail: await sessionEmailOf(c),
+    },
+    {
+      title: "Nicht unterstützt",
+      message: "Dieses Formular erwartet Formulardaten.",
+      error: true,
+      status: 415,
+    },
+  );
+
+  return withCookie(response, csrf.setCookie);
+}
+
+app.get("/login", async (c) => {
   const csrf = csrfFor(c);
   const context = contextOf(c);
   const url = new URL(c.req.url);
+  const redirectUriRaw = url.searchParams.get("redirect_uri");
+  const sessionEmail = await sessionEmailOf(c);
+
+  /*
+   * Bereits angemeldet: kein Loginformular zeigen. Ein Aufruf mit
+   * `redirect_uri` (Muster B) bleibt bewusst beim Formular – ohne
+   * Zustimmung des Nutzers wird kein Einmal-Code ausgestellt.
+   */
+  if (sessionEmail !== null && (redirectUriRaw === null || redirectUriRaw === "")) {
+    const query = new URLSearchParams();
+
+    if (context.region.code !== context.config.workerRegion) {
+      query.set("region", context.region.code);
+    }
+
+    const suffix = query.toString();
+
+    return redirect(`/account${suffix === "" ? "" : `?${suffix}`}`);
+  }
 
   const response = renderLoginPage(
     {
@@ -222,14 +315,15 @@ app.get("/login", (c) => {
       region: context.region,
       action: "/login",
       csrfToken: csrf.token,
-      redirectUri: url.searchParams.get("redirect_uri"),
+      redirectUri: redirectUriRaw,
       state: url.searchParams.get("state"),
+      sessionEmail,
     },
     {
       email: url.searchParams.get("email") ?? "",
       flash:
-        url.searchParams.get("verified") === "1"
-          ? "Deine E-Mail-Adresse ist bestätigt. Du kannst dich jetzt anmelden."
+        url.searchParams.get("activated") === "1" || url.searchParams.get("verified") === "1"
+          ? "Dein Konto ist aktiv. Du kannst dich jetzt anmelden."
           : null,
     },
   );
@@ -241,7 +335,12 @@ app.post("/login", async (c) => {
   const context = contextOf(c);
   const { config } = context;
 
-  const form = await c.req.formData();
+  const form = await readForm(c);
+
+  if (form === null) {
+    return unsupportedForm(c);
+  }
+
   const csrf = formValue(form, "_csrf");
   const email = formValue(form, "email").trim();
   const redirectUriRaw = formValue(form, "redirect_uri");
@@ -313,7 +412,7 @@ app.post("/login", async (c) => {
   return new Response(null, { status: 303, headers });
 });
 
-app.get("/register", (c) => {
+app.get("/register", async (c) => {
   const csrf = csrfFor(c);
   const context = contextOf(c);
   const url = new URL(c.req.url);
@@ -325,6 +424,7 @@ app.get("/register", (c) => {
     csrfToken: csrf.token,
     redirectUri: url.searchParams.get("redirect_uri"),
     state: url.searchParams.get("state"),
+    sessionEmail: await sessionEmailOf(c),
   });
 
   return withCookie(response, csrf.setCookie);
@@ -334,7 +434,12 @@ app.post("/register", async (c) => {
   const context = contextOf(c);
   const { config } = context;
 
-  const form = await c.req.formData();
+  const form = await readForm(c);
+
+  if (form === null) {
+    return unsupportedForm(c);
+  }
+
   const csrf = formValue(form, "_csrf");
   const email = formValue(form, "email").trim();
   const redirectUriRaw = formValue(form, "redirect_uri");
@@ -360,9 +465,9 @@ app.post("/register", async (c) => {
     );
   }
 
+  /* Kein Passwort an dieser Stelle (5.3): es wird erst auf /verify gesetzt. */
   const response = await callApi(c, "/register", {
     email,
-    password: formValue(form, "password"),
     region: context.region.code,
     ...(redirectUri === null ? {} : { redirect_uri: redirectUri, state: stateRaw }),
   });
@@ -389,26 +494,54 @@ app.post("/register", async (c) => {
   return redirect(`/verify?${query.toString()}`);
 });
 
-app.get("/verify", (c) => {
+app.get("/verify", async (c) => {
   const csrf = csrfFor(c);
   const context = contextOf(c);
   const url = new URL(c.req.url);
   const pending = url.searchParams.get("pending") === "1";
+  const token = (url.searchParams.get("token") ?? "").trim();
+  const ttlHours = Math.max(1, Math.round(context.config.verifyTokenTtlSeconds / 3600));
 
-  const response = renderVerifyPage(
-    {
-      config: context.config,
-      region: context.region,
-      action: "/verify",
-      csrfToken: csrf.token,
-      redirectUri: url.searchParams.get("redirect_uri"),
-      state: url.searchParams.get("state"),
-    },
-    {
-      token: url.searchParams.get("token"),
-      flash: pending ? "Prüfe dein Postfach. Der Link ist 48 Stunden gültig." : null,
-    },
-  );
+  const pageContext = {
+    config: context.config,
+    region: context.region,
+    action: "/verify",
+    csrfToken: csrf.token,
+    redirectUri: url.searchParams.get("redirect_uri"),
+    state: url.searchParams.get("state"),
+    sessionEmail: await sessionEmailOf(c),
+  };
+
+  if (token !== "") {
+    /* Token nur lesen: verbraucht wird er erst beim Absenden des Passwortformulars. */
+    const registration = await findRegistrationByTokenHash(context.db, await sha256Hex(token));
+    const nowMillis = Date.now();
+    let email: string | null = null;
+
+    if (registration !== null && registration.used_at === null) {
+      const expiresMillis = Date.parse(registration.expires_at);
+
+      if (Number.isFinite(expiresMillis) && expiresMillis > nowMillis) {
+        email = registration.email;
+      }
+    }
+
+    if (email !== null) {
+      return withCookie(renderVerifyPage(pageContext, { token, email }), csrf.setCookie);
+    }
+
+    return withCookie(
+      renderVerifyPage(pageContext, {
+        error:
+          "Dieser Aktivierungslink ist ungültig, abgelaufen oder bereits verwendet. Fordere einen neuen Link an.",
+      }),
+      csrf.setCookie,
+    );
+  }
+
+  const response = renderVerifyPage(pageContext, {
+    flash: pending ? `Prüfe dein Postfach. Der Link ist ${ttlHours} Stunden gültig.` : null,
+  });
 
   return withCookie(response, csrf.setCookie);
 });
@@ -417,25 +550,36 @@ app.post("/verify", async (c) => {
   const context = contextOf(c);
   const { config } = context;
 
-  const form = await c.req.formData();
+  const form = await readForm(c);
+
+  if (form === null) {
+    return unsupportedForm(c);
+  }
+
   const csrf = formValue(form, "_csrf");
   const token = formValue(form, "token").trim();
   const redirectUriRaw = formValue(form, "redirect_uri");
   const stateRaw = formValue(form, "state");
   const redirectUri =
     redirectUriRaw !== "" && config.appRedirectUris.includes(redirectUriRaw) ? redirectUriRaw : null;
+  const pageContext = {
+    config,
+    region: context.region,
+    action: "/verify",
+    csrfToken: csrf,
+    redirectUri,
+    state: stateRaw,
+  };
 
   const guard = guardWriteRequest(c.req.raw, config, csrf);
 
   if (!guard.ok) {
     const message = await errorMessage(guard.response, "Sicherheitsprüfung fehlgeschlagen.");
 
-    return renderVerifyPage(
-      { config, region: context.region, action: "/verify", csrfToken: csrf, redirectUri, state: stateRaw },
-      { token, error: message },
-    );
+    return renderVerifyPage(pageContext, { error: message });
   }
 
+  /* Ohne Token: neuen Aktivierungslink anfordern (5.5). */
   if (token === "") {
     const response = await callApi(c, "/resend-verification", {
       email: formValue(form, "email").trim(),
@@ -445,30 +589,39 @@ app.post("/verify", async (c) => {
     if (!response.ok) {
       const message = await errorMessage(response, "Versand nicht möglich.");
 
-      return renderVerifyPage(
-        { config, region: context.region, action: "/verify", csrfToken: csrf, redirectUri, state: stateRaw },
-        { error: message },
-      );
+      return renderVerifyPage(pageContext, { error: message });
     }
 
-    return renderVerifyPage(
-      { config, region: context.region, action: "/verify", csrfToken: csrf, redirectUri, state: stateRaw },
-      { flash: "Wenn ein unbestätigtes Konto existiert, ist die E-Mail unterwegs." },
-    );
+    return renderVerifyPage(pageContext, {
+      flash: "Wenn eine offene Registrierung existiert, ist die E-Mail unterwegs.",
+    });
+  }
+
+  /* Adresse zum Token nur für die Anzeige; verbraucht wird er erst durch die API. */
+  const registration = await findRegistrationByTokenHash(context.db, await sha256Hex(token));
+  const emailOfToken = registration === null ? null : registration.email;
+
+  const password = formValue(form, "password");
+  const passwordConfirm = formValue(form, "password_confirm");
+
+  if (password !== passwordConfirm) {
+    return renderVerifyPage(pageContext, {
+      token,
+      email: emailOfToken,
+      error: "Die beiden Passwörter stimmen nicht überein.",
+    });
   }
 
   const response = await callApi(c, "/verify-email", {
     token,
+    password,
     region: context.region.code,
   });
 
   if (!response.ok) {
-    const message = await errorMessage(response, "Bestätigung nicht möglich.");
+    const message = await errorMessage(response, "Aktivierung nicht möglich.");
 
-    return renderVerifyPage(
-      { config, region: context.region, action: "/verify", csrfToken: csrf, redirectUri, state: stateRaw },
-      { token, error: message },
-    );
+    return renderVerifyPage(pageContext, { token, email: emailOfToken, error: message });
   }
 
   const payload = (await response.json()) as { email: string };
@@ -492,7 +645,7 @@ app.post("/verify", async (c) => {
     }
   }
 
-  const query = new URLSearchParams({ verified: "1" });
+  const query = new URLSearchParams({ activated: "1" });
 
   if (context.region.code !== config.workerRegion) {
     query.set("region", context.region.code);
@@ -524,6 +677,7 @@ app.get("/account", async (c) => {
       region: context.region,
       action: "/account",
       csrfToken: csrf.token,
+      sessionEmail: session.email,
     },
     {
       email: session.email,
@@ -541,7 +695,12 @@ app.post("/logout", async (c) => {
   const context = contextOf(c);
   const { config } = context;
 
-  const form = await c.req.formData();
+  const form = await readForm(c);
+
+  if (form === null) {
+    return unsupportedForm(c);
+  }
+
   const guard = guardWriteRequest(c.req.raw, config, formValue(form, "_csrf"));
 
   if (!guard.ok) {
@@ -563,7 +722,7 @@ app.post("/logout", async (c) => {
   return new Response(null, { status: 303, headers });
 });
 
-app.notFound((c) => {
+app.notFound(async (c) => {
   const context = contextOf(c);
   const csrf = csrfFor(c);
 
@@ -573,6 +732,7 @@ app.notFound((c) => {
       region: context.region,
       action: "/",
       csrfToken: csrf.token,
+      sessionEmail: await sessionEmailOf(c),
     },
     { title: "Nicht gefunden", message: "Diese Seite existiert nicht.", error: true, status: 404 },
   );

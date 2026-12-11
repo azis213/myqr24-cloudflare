@@ -36,8 +36,8 @@ describe("D1-Schema (ACC-TC-SCHEMA-001…007)", () => {
 
     expect(tables).toEqual([
       "account_auth_codes",
-      "account_email_verifications",
       "account_identities",
+      "account_registrations",
       "account_roles",
       "accounts",
       "auth_request_throttles",
@@ -49,8 +49,8 @@ describe("D1-Schema (ACC-TC-SCHEMA-001…007)", () => {
 
     expect(indexes).toEqual([
       "account_auth_codes_account_idx",
-      "account_email_verifications_account_idx",
       "account_identities_account_idx",
+      "account_registrations_token_idx",
       "accounts_region_idx",
       "accounts_status_idx",
     ]);
@@ -117,6 +117,25 @@ describe("D1-Schema (ACC-TC-SCHEMA-001…007)", () => {
          VALUES ('i3', 'a1', 'github', 'sub-2', 'x@example.com', 'now')`,
       ),
     ).toThrow();
+  });
+
+  it("bindet offene Registrierungen an Adresse und Token (SCHEMA-008)", () => {
+    const db = open();
+    const insert = (id, email, tokenHash, region = "eu") =>
+      db.rows(
+        `INSERT INTO account_registrations (id, email, region, token_hash, expires_at, created_at)
+         VALUES ('${id}', '${email}', '${region}', '${tokenHash}', 'later', 'now')`,
+      );
+
+    expect(() => insert("r1", "anna@example.com", "h1")).not.toThrow();
+    /* Eine Adresse hat genau eine offene Registrierung … */
+    expect(() => insert("r2", "anna@example.com", "h2")).toThrow();
+    /* … und ein Token gehört zu genau einer Registrierung. */
+    expect(() => insert("r3", "bob@example.com", "h1")).toThrow();
+    expect(() => insert("r4", "carl@example.com", "h4", "mars")).toThrow();
+
+    /* Der Konto-Datensatz entsteht erst bei der Aktivierung. */
+    expect(db.count("accounts")).toBe(0);
   });
 
   it("erzwingt Rollen-Primärschlüssel und Länge (SCHEMA-007)", () => {

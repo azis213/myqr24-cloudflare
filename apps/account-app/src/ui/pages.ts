@@ -3,7 +3,8 @@
  * gerendert; Formulare tragen `_csrf` und die gewählte Region.
  */
 import type { AccountConfig } from "../config";
-import { REGION_CATALOG, type RegionSelection } from "../regions";
+import { REGION_CATALOG, isRegionCode, type RegionSelection } from "../regions";
+import { regionFlagImg } from "./flags";
 import { escapeHtml, renderPage } from "./layout";
 
 export interface PageContext {
@@ -13,6 +14,8 @@ export interface PageContext {
   csrfToken: string;
   redirectUri?: string | null;
   state?: string | null;
+  /** E-Mail aus einem gültigen Session-Cookie (steuert die Kopfzeile). */
+  sessionEmail?: string | null;
 }
 
 function hiddenFields(ctx: PageContext): Record<string, string> {
@@ -42,14 +45,28 @@ function regionQuery(ctx: PageContext): string {
   return ctx.region.code === ctx.config.workerRegion ? "" : `?region=${ctx.region.code}`;
 }
 
+/**
+ * Region als Flagge **und** ausgeschriebener Name (3.5). Unbekannte Codes
+ * bleiben roh stehen, damit nie eine falsche Region behauptet wird.
+ */
+function regionBadge(code: string): string {
+  return isRegionCode(code)
+    ? `${regionFlagImg(code)} ${escapeHtml(REGION_CATALOG[code].label)}`
+    : escapeHtml(code);
+}
+
 export function renderHomePage(ctx: PageContext): Response {
   const descriptor = REGION_CATALOG[ctx.region.code];
+  const accountLinks =
+    typeof ctx.sessionEmail === "string" && ctx.sessionEmail !== ""
+      ? `<a href="/account">Mein Konto</a>`
+      : `<a href="/login">Anmelden</a> · <a href="/register">Registrieren</a>`;
 
   const body = `<h1>Willkommen</h1>
 <p class="lead">Anmeldung und Registrierung für alle ${escapeHtml(ctx.config.siteName)}-Anwendungen.</p>
 <ul class="meta">
-  <li><span>Gewählte Region</span><span>${escapeHtml(`${descriptor.flag} ${descriptor.label}`)}</span></li>
-  <li><span>Konto</span><span><a href="/login">Anmelden</a> · <a href="/register">Registrieren</a></span></li>
+  <li><span>Gewählte Region</span><span>${regionFlagImg(descriptor.code)} ${escapeHtml(descriptor.label)}</span></li>
+  <li><span>Konto</span><span>${accountLinks}</span></li>
 </ul>
 <p class="hint">Eine Anmeldung gilt immer nur für die gewählte Region.</p>`;
 
@@ -87,6 +104,8 @@ export function renderLoginPage(ctx: PageContext, options: LoginPageOptions = {}
     body,
     alert: options.error ?? null,
     flash: options.flash ?? null,
+    /* Nur hier ist die durchsuchte Region eine sinnvolle Information (6.5). */
+    regionHint: options.error != null,
   });
 }
 
@@ -95,34 +114,40 @@ export interface RegisterPageOptions {
   error?: string | null;
 }
 
+/**
+ * Registrierungsformular: nur die E-Mail-Adresse. Die Region ergibt sich aus dem
+ * Standort des Workers (`WORKER_REGION`) und wird hier nur angezeigt – es gibt
+ * beim Anlegen nichts zu prüfen, weil noch kein Konto existiert. Das Passwort
+ * wird erst nach dem Klick auf den Aktivierungslink festgelegt (5.3/5.4).
+ */
 export function renderRegisterPage(
   ctx: PageContext,
   options: RegisterPageOptions = {},
 ): Response {
-  const body = `<h1>Registrieren</h1>
-<p class="lead">Lege ein Konto in der gewählten Region an. Du erhältst eine E-Mail zur Bestätigung.</p>
+  const descriptor = REGION_CATALOG[ctx.region.code];
+
+  const body = `<h1>Konto anlegen</h1>
+<p class="lead">Trage deine E-Mail-Adresse ein. Wir schicken dir einen Aktivierungslink, über den du dein Passwort festlegst.</p>
+<ul class="meta">
+  <li><span>Region</span><span>${regionFlagImg(descriptor.code)} ${escapeHtml(descriptor.label)}</span></li>
+</ul>
 <form method="post" action="/register">
   ${hiddenInputs(hiddenFields(ctx))}
   <div class="field">
     <label for="email">E-Mail</label>
-    <input id="email" name="email" type="email" autocomplete="username" required value="${escapeHtml(
+    <input id="email" name="email" type="email" autocomplete="username" required autofocus value="${escapeHtml(
       options.email ?? "",
     )}">
+    <span class="hint">An diese Adresse geht der Aktivierungslink.</span>
   </div>
-  <div class="field">
-    <label for="password">Passwort</label>
-    <input id="password" name="password" type="password" autocomplete="new-password" required minlength="${
-      ctx.config.passwordMinLength
-    }">
-    <span class="hint">Mindestens ${ctx.config.passwordMinLength} Zeichen.</span>
-  </div>
-  <button type="submit">Konto anlegen</button>
+  <button type="submit">Aktivierungslink anfordern</button>
 </form>
+<p class="hint">Die Region wird automatisch aus dem Standort des Servers gewählt. Ein Konto gilt immer nur für eine Region.</p>
 <p class="links">Du hast schon ein Konto? <a href="/login${regionQuery(ctx)}">Anmelden</a></p>`;
 
   return renderPage({
     ...ctx,
-    title: "Registrieren",
+    title: "Konto anlegen",
     body,
     alert: options.error ?? null,
   });
@@ -130,42 +155,73 @@ export function renderRegisterPage(
 
 export interface VerifyPageOptions {
   token?: string | null;
+  /** Adresse der offenen Registrierung, nur lesend angezeigt. */
+  email?: string | null;
   error?: string | null;
   flash?: string | null;
 }
 
+/**
+ * Aktivierungsseite (6.1):
+ * - mit gültigem `token`: Passwort festlegen und bestätigen, dann ist das Konto aktiv
+ * - ohne bzw. mit ungültigem `token`: erneuten Aktivierungslink anfordern
+ */
 export function renderVerifyPage(ctx: PageContext, options: VerifyPageOptions = {}): Response {
   const fields = hiddenFields(ctx);
 
-  if (options.token) {
-    const body = `<h1>E-Mail bestätigen</h1>
-<p class="lead">Bestätige deine E-Mail-Adresse für die Region ${escapeHtml(ctx.region.code)}.</p>
+  if (options.token && options.email) {
+    const body = `<h1>Konto aktivieren</h1>
+<p class="lead">Bestätige deine E-Mail-Adresse und lege dein Passwort fest.</p>
+<ul class="meta">
+  <li><span>E-Mail</span><span>${escapeHtml(options.email)}</span></li>
+</ul>
 <form method="post" action="/verify">
   ${hiddenInputs({ ...fields, token: options.token })}
-  <button type="submit">E-Mail-Adresse bestätigen</button>
-</form>`;
+  <div class="field">
+    <label for="password">Passwort</label>
+    <input id="password" name="password" type="password" autocomplete="new-password" required minlength="${
+      ctx.config.passwordMinLength
+    }" autofocus>
+    <span class="hint">Mindestens ${ctx.config.passwordMinLength} Zeichen. Ein Satz als Passphrase ist gut geeignet.</span>
+  </div>
+  <div class="field">
+    <label for="password_confirm">Passwort bestätigen</label>
+    <input id="password_confirm" name="password_confirm" type="password" autocomplete="new-password" required minlength="${
+      ctx.config.passwordMinLength
+    }">
+  </div>
+  <button type="submit">Konto aktivieren</button>
+</form>
+<p class="hint">Erst mit dem Absenden ist dein Konto aktiv und für die Anmeldung freigeschaltet.</p>`;
 
-    return renderPage({ ...ctx, title: "E-Mail bestätigen", body, alert: options.error ?? null });
+    return renderPage({
+      ...ctx,
+      title: "Konto aktivieren",
+      body,
+      alert: options.error ?? null,
+      showRegionSelector: false,
+    });
   }
 
-  const body = `<h1>Fast geschafft</h1>
-<p class="lead">Wir haben dir eine E-Mail mit einem Bestätigungslink geschickt.</p>
+  const body = `<h1>Aktivierungslink anfordern</h1>
+<p class="lead">Wir schicken dir eine E-Mail mit einem Link. Erst danach legst du dein Passwort fest.</p>
 <form method="post" action="/verify">
   ${hiddenInputs(fields)}
   <div class="field">
-    <label for="email">Bestätigungs-Mail erneut senden an</label>
-    <input id="email" name="email" type="email" autocomplete="username" required>
+    <label for="email">E-Mail</label>
+    <input id="email" name="email" type="email" autocomplete="username" required autofocus>
   </div>
-  <button type="submit">E-Mail erneut senden</button>
+  <button type="submit">Aktivierungslink senden</button>
 </form>
 <p class="links"><a href="/login${regionQuery(ctx)}">Zur Anmeldung</a></p>`;
 
   return renderPage({
     ...ctx,
-    title: "E-Mail bestätigen",
+    title: "Konto aktivieren",
     body,
     alert: options.error ?? null,
     flash: options.flash ?? null,
+    showRegionSelector: false,
   });
 }
 
@@ -182,10 +238,10 @@ export function renderAccountPage(ctx: PageContext, options: AccountPageOptions)
   const roles = options.roles.length === 0 ? "—" : options.roles.join(", ");
 
   const body = `<h1>Dein Konto</h1>
-<p class="lead">Angemeldet in ${escapeHtml(`${descriptor.flag} ${descriptor.label}`)}.</p>
+<p class="lead">Angemeldet in ${regionFlagImg(descriptor.code)} ${escapeHtml(descriptor.label)}.</p>
 <ul class="meta">
   <li><span>E-Mail</span><span>${escapeHtml(options.email)}</span></li>
-  <li><span>Region</span><span>${escapeHtml(options.accountRegion)}</span></li>
+  <li><span>Region</span><span>${regionBadge(options.accountRegion)}</span></li>
   <li><span>Status</span><span>${escapeHtml(options.status)}</span></li>
   <li><span>Bestätigt am</span><span>${escapeHtml(options.emailVerifiedAt ?? "—")}</span></li>
   <li><span>Rollen</span><span>${escapeHtml(roles)}</span></li>
@@ -195,7 +251,7 @@ export function renderAccountPage(ctx: PageContext, options: AccountPageOptions)
   <button type="submit">Abmelden</button>
 </form>`;
 
-  return renderPage({ ...ctx, title: "Konto", body });
+  return renderPage({ ...ctx, title: "Konto", body, showRegionSelector: false });
 }
 
 export interface MessagePageOptions {
@@ -215,6 +271,7 @@ export function renderMessagePage(ctx: PageContext, options: MessagePageOptions)
     title: options.title,
     body,
     alert: options.error ? options.message : null,
+    showRegionSelector: false,
   });
 
   if (options.status === undefined || options.status === 200) {

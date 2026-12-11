@@ -12,6 +12,7 @@ const SCHEMA = readFileSync(new URL("../../database/main.sql", import.meta.url),
 export const BASE_URL = "https://account.test";
 export const APP_ORIGIN = "https://app.test";
 export const REDIRECT_URI = "https://app.test/auth/callback";
+export const PASSWORD = "korrekt-horse-battery";
 
 export function createEnv(overrides = {}) {
   const eu = new TestD1(SCHEMA);
@@ -111,15 +112,15 @@ export function extractVerificationToken(text) {
   return match ? match[1] : null;
 }
 
-/** Registriert ein Konto (Standardweg über die JSON-API). */
-export async function registerAccount(env, { email, password = "korrekt-horse-battery", region = "eu" }) {
+/** Registriert eine Adresse (nur E-Mail) und liefert den Aktivierungs-Token aus dem Mail-Log. */
+export async function registerAccount(env, { email, region = "eu" }) {
   const csrf = await fetchCsrf(env, region);
 
   const captured = await captureMails(() =>
     call(env, `/api/v1/register?region=${region}`, {
       method: "POST",
       headers: jsonHeaders(csrf),
-      body: JSON.stringify({ email, password, region }),
+      body: JSON.stringify({ email, region }),
     }),
   );
 
@@ -131,15 +132,23 @@ export async function registerAccount(env, { email, password = "korrekt-horse-ba
   };
 }
 
-/** Verifiziert ein Konto über den Einmal-Token. */
-export async function verifyAccount(env, token, region = "eu") {
+/** Löst den Aktivierungslink ein und legt dabei das Passwort fest. */
+export async function verifyAccount(env, token, { password = PASSWORD, region = "eu" } = {}) {
   const csrf = await fetchCsrf(env, region);
 
   return call(env, `/api/v1/verify-email?region=${region}`, {
     method: "POST",
     headers: jsonHeaders(csrf),
-    body: JSON.stringify({ token, region }),
+    body: JSON.stringify({ token, password, region }),
   });
+}
+
+/** Registriert und aktiviert in einem Schritt. */
+export async function createAccount(env, { email, password = PASSWORD, region = "eu" }) {
+  const { token } = await registerAccount(env, { email, region });
+  const response = await verifyAccount(env, token, { password, region });
+
+  return { token, response };
 }
 
 export async function login(env, { email, password = "korrekt-horse-battery", region = "eu" }) {

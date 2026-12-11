@@ -55,8 +55,10 @@ export interface CreateAccountInput {
 }
 
 /**
- * Legt ein Konto mit Status `unverified` an. Eine `UNIQUE`-Verletzung wird
- * durchgereicht; Aufrufer prüfen vorher auf Existenz.
+ * Legt ein **aktives** Konto an. Der Aufruf passiert erst nach bestätigtem
+ * Aktivierungslink (5.4), deshalb sind Status und `email_verified_at` gesetzt
+ * und `password_hash`/`password_salt` immer gefüllt. Eine `UNIQUE`-Verletzung
+ * wird durchgereicht; Aufrufer prüfen vorher auf Existenz.
  */
 export async function createAccount(db: D1Database, input: CreateAccountInput): Promise<void> {
   await db
@@ -65,24 +67,9 @@ export async function createAccount(db: D1Database, input: CreateAccountInput): 
          id, email, region, status, password_hash, password_salt,
          email_verified_at, failed_login_count, locked_until, last_login_at,
          created_at, updated_at
-       ) VALUES (?1, ?2, ?3, 'unverified', ?4, ?5, NULL, 0, NULL, NULL, ?6, ?6)`,
+       ) VALUES (?1, ?2, ?3, 'active', ?4, ?5, ?6, 0, NULL, NULL, ?6, ?6)`,
     )
     .bind(input.id, input.email, input.region, input.passwordHash, input.passwordSalt, input.now)
-    .run();
-}
-
-export async function markEmailVerified(
-  db: D1Database,
-  accountId: string,
-  now: string,
-): Promise<void> {
-  await db
-    .prepare(
-      `UPDATE accounts
-          SET status = 'active', email_verified_at = ?2, updated_at = ?2
-        WHERE id = ?1`,
-    )
-    .bind(accountId, now)
     .run();
 }
 

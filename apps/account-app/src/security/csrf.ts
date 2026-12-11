@@ -33,6 +33,14 @@ function requestOrigin(request: Request): string | null {
 /**
  * Prüft eine zustandsändernde Anfrage der Public-/Session-Klasse.
  * `submittedCsrf` ist `X-CSRF-Token` (JSON) oder das Formularfeld `_csrf`.
+ *
+ * Reihenfolge nach Spezifikation 8.3: Transport-Policy → `Sec-Fetch-Site` →
+ * `Origin`/`Referer` → Double-Submit. `Sec-Fetch-Site: same-origin` belegt die
+ * eigene Herkunft bereits; manche Browser und Datenschutz-Einstellungen senden
+ * beim Same-Origin-POST dann weder `Origin` noch `Referer` (unser eigener
+ * `Referrer-Policy: no-referrer` entfernt den Referer zusaetzlich). Solche
+ * Anfragen duerfen nicht an der Herkunftsprüfung scheitern – der Double-Submit
+ * schuetzt weiterhin.
  */
 export function guardWriteRequest(
   request: Request,
@@ -50,24 +58,29 @@ export function guardWriteRequest(
     };
   }
 
-  const candidate = requestOrigin(request);
+  const fetchSite = request.headers.get("sec-fetch-site");
+  const sameOriginEvidence =
+    fetchSite === "same-origin" || fetchSite === "same-site" || fetchSite === "none";
 
-  if (candidate !== null) {
-    const ownOrigin = new URL(request.url).origin;
-    const allowed = candidate === ownOrigin || config.corsAllowedOrigins.includes(candidate);
+  if (!sameOriginEvidence) {
+    const candidate = requestOrigin(request);
 
-    if (!allowed) {
+    if (candidate !== null) {
+      const ownOrigin = new URL(request.url).origin;
+
+      if (candidate !== ownOrigin && !config.corsAllowedOrigins.includes(candidate)) {
+        return {
+          ok: false,
+          response: fail(403, "origin_forbidden", "Herkunft nicht zugelassen."),
+        };
+      }
+    } else if (!isOriginlessRequest(request)) {
+      /* `Sec-Fetch-Site: cross-site` (o. ä.), aber kein auswertbarer Origin/Referer. */
       return {
         ok: false,
         response: fail(403, "origin_forbidden", "Herkunft nicht zugelassen."),
       };
     }
-  } else if (!isOriginlessRequest(request)) {
-    /* `Sec-Fetch-Site` vorhanden, aber kein auswertbarer Origin/Referer. */
-    return {
-      ok: false,
-      response: fail(403, "origin_forbidden", "Herkunft nicht zugelassen."),
-    };
   }
 
   const cookie = readCookie(request, config.csrfCookieName);

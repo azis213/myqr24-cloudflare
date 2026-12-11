@@ -8,13 +8,16 @@ async function verifiedAccount(env, email = "anna@example.com") {
 }
 
 describe("Login (ACC-TC-API-008…011, LOGIN-001/002)", () => {
-  it("verweigert die Anmeldung vor der Bestätigung (API-008)", async () => {
-    const { env } = createEnv();
+  it("verweigert die Anmeldung vor der Aktivierung (API-008)", async () => {
+    const { env, eu } = createEnv();
     await registerAccount(env, { email: "anna@example.com" });
 
     const { response } = await login(env, { email: "anna@example.com" });
-    expect(response.status).toBe(403);
-    expect((await response.json()).error.code).toBe("email_unverified");
+
+    /* Ohne Aktivierung existiert kein Konto: neutrale Antwort wie bei falschem Passwort. */
+    expect(response.status).toBe(401);
+    expect((await response.json()).error.code).toBe("invalid_credentials");
+    expect(eu.count("accounts")).toBe(0);
   });
 
   it("antwortet bei unbekannter E-Mail und falschem Passwort byte-gleich (API-009)", async () => {
@@ -90,6 +93,10 @@ describe("Login (ACC-TC-API-008…011, LOGIN-001/002)", () => {
 
     expect(inEu.response.status).toBe(202);
     expect(inWorld.response.status).toBe(202);
+
+    await verifyAccount(env, inEu.token, { region: "eu" });
+    await verifyAccount(env, inWorld.token, { region: "world" });
+
     expect(eu.count("accounts")).toBe(1);
     expect(world.count("accounts")).toBe(1);
 

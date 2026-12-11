@@ -10,7 +10,8 @@ Fuehrt in dieser Reihenfolge aus:
   3. Schema aus `database/main.sql` auf jede Region-Datenbank (idempotent, wiederholbar)
   4. Deployment: `wrangler deploy --env <ziel>`; fuer `local` wird nur der Startbefehl
      ausgegeben (oder mit -Run direkt gestartet)
-  5. Smoke-Test auf `/api/v1/regions` (nur staging/production)
+  5. Smoke-Test auf `/api/v1/regions` (nur staging/production), mit Wiederholung, weil
+     eine neue Worker-Route erst nach einigen Sekunden greift
 
 Das Schema wird direkt angewendet; Migrationen gibt es in diesem Teilprojekt nicht.
 Der Aufrufort ist beliebig: alle Pfade werden relativ zum Skript aufgeloest.
@@ -399,11 +400,31 @@ if ($Target -ne 'local' -and -not $DryRun) {
     $baseUrl = ([string]$config.Vars['PUBLIC_BASE_URL']).TrimEnd('/')
     $uri = "$baseUrl/api/v1/regions"
 
-    try {
-        $response = Invoke-RestMethod -Uri $uri -Method Get -TimeoutSec 20
+    # Eine neu ausgerollte Worker-Route ist nicht sofort aktiv: direkt nach dem Upload
+    # beantwortet die Edge die Anfrage noch aus dem vorherigen Ziel (in dieser Zone der
+    # Wildcard-Origin) und liefert 404. Deshalb mit Wiederholung pruefen.
+    $maxAttempts = 6
+    $delaySeconds = 10
+    $response = $null
+    $lastError = ''
+
+    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+        try {
+            $response = Invoke-RestMethod -Uri $uri -Method Get -TimeoutSec 20
+            break
+        }
+        catch {
+            $lastError = $_.Exception.Message
+
+            if ($attempt -lt $maxAttempts) {
+                Write-Detail ("Versuch {0}/{1} fehlgeschlagen ({2}) - neue Routen brauchen meist ~30 s." -f $attempt, $maxAttempts, $lastError)
+                Start-Sleep -Seconds $delaySeconds
+            }
+        }
     }
-    catch {
-        throw ("Smoke-Test fehlgeschlagen: {0} - {1}" -f $uri, $_.Exception.Message)
+
+    if ($null -eq $response) {
+        throw ("Smoke-Test fehlgeschlagen: {0} - {1} (nach {2} Versuchen)" -f $uri, $lastError, $maxAttempts)
     }
 
     if (-not ($response.PSObject.Properties.Name -contains 'workerRegion')) {

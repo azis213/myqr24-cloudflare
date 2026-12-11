@@ -10,18 +10,17 @@ import {
   findAccountById,
   findAccountByEmail,
   listAccountRoles,
-  markEmailVerified,
   recordFailedLogin,
   recordSuccessfulLogin,
 } from "../db/accounts";
 import { consumeAuthCode } from "../db/auth-codes";
-import { consumeThrottle } from "../db/throttle";
 import {
-  createEmailVerification,
-  findEmailVerification,
-  invalidateOpenVerifications,
-  markEmailVerificationUsed,
-} from "../db/verifications";
+  findRegistrationByEmail,
+  findRegistrationByTokenHash,
+  markRegistrationUsed,
+  upsertRegistration,
+} from "../db/registrations";
+import { consumeThrottle } from "../db/throttle";
 import type { AccountEnv } from "../env";
 import {
   NO_STORE_HEADERS,
@@ -37,7 +36,7 @@ import {
   sha256Hex,
 } from "../http";
 import { deliverMail } from "../mail/mailer";
-import { renderAccountExistsMail, renderVerificationMail } from "../mail/templates";
+import { renderAccountExistsMail, renderActivationMail } from "../mail/templates";
 import { REGION_CATALOG, isRegionCode, otherRegions, regionDatabase, type RegionCode } from "../regions";
 import { hasValidApiKey } from "../security/api-key";
 import { guardWriteRequest } from "../security/csrf";
@@ -233,16 +232,6 @@ app.post("/register", async (c) => {
     return fail(400, "invalid_email", "Bitte gib eine gültige E-Mail-Adresse an.");
   }
 
-  const password = typeof body.body.password === "string" ? body.body.password : "";
-
-  if (password.length < config.passwordMinLength || password.length > MAX_PASSWORD_LENGTH) {
-    return fail(
-      400,
-      "weak_password",
-      `Das Passwort muss mindestens ${config.passwordMinLength} Zeichen lang sein.`,
-    );
-  }
-
   const target = resolveRegionTarget(c.env, config, context, body.body.region);
 
   if (!target.ok) {
@@ -280,6 +269,7 @@ app.post("/register", async (c) => {
     return rateLimited(throttle.retryAfterSeconds);
   }
 
+  /* Bereits aktives Konto: kein neuer Token, nur der Hinweis auf die Anmeldung. */
   const existing = await findAccountByEmail(target.db, email);
 
   if (existing !== null) {
@@ -299,34 +289,19 @@ app.post("/register", async (c) => {
     return json({ status: "pending_verification", region: target.region }, 202);
   }
 
-  const { hash, salt } = await hashPassword(password);
-  const accountId = crypto.randomUUID();
-
-  try {
-    await createAccount(target.db, {
-      id: accountId,
-      email,
-      region: target.region,
-      passwordHash: hash,
-      passwordSalt: salt,
-      now,
-    });
-  } catch {
-    /* Parallele Registrierung derselben Adresse: neutral bleiben. */
-    return json({ status: "pending_verification", region: target.region }, 202);
-  }
-
+  /* Noch kein Konto anlegen (5.3): nur Adresse, Region und Token-Hash merken. */
   const token = randomToken(32);
 
-  await createEmailVerification(target.db, {
+  await upsertRegistration(target.db, {
     id: crypto.randomUUID(),
-    accountId,
+    email,
+    region: target.region,
     tokenHash: await sha256Hex(token),
     expiresAt: new Date(nowMillis + config.verifyTokenTtlSeconds * 1000).toISOString(),
     now,
   });
 
-  const verifyUrl =
+  const activateUrl =
     `${config.publicBaseUrl}/verify?token=${encodeURIComponent(token)}` +
     `&region=${target.region}${redirectSuffix}`;
 
@@ -336,9 +311,10 @@ app.post("/register", async (c) => {
       secrets.emailAccountPwd,
       {
         to: email,
-        ...renderVerificationMail({
+        ...renderActivationMail({
           siteName: config.siteName,
-          verifyUrl,
+          email,
+          activateUrl,
           ttlHours: Math.max(1, Math.round(config.verifyTokenTtlSeconds / 3600)),
         }),
       },
@@ -348,7 +324,7 @@ app.post("/register", async (c) => {
     return fail(
       503,
       "mail_unavailable",
-      "Die Bestätigungs-Mail konnte nicht versendet werden. Bitte fordere sie erneut an.",
+      "Die Aktivierungs-Mail konnte nicht versendet werden. Bitte fordere sie erneut an.",
     );
   }
 
@@ -375,7 +351,17 @@ app.post("/verify-email", async (c) => {
   const token = typeof body.body.token === "string" ? body.body.token.trim() : "";
 
   if (token.length < 16 || token.length > 512) {
-    return fail(400, "token_invalid", "Der Bestätigungslink ist ungültig.");
+    return fail(400, "token_invalid", "Der Aktivierungslink ist ungültig.");
+  }
+
+  const password = typeof body.body.password === "string" ? body.body.password : "";
+
+  if (password.length < config.passwordMinLength || password.length > MAX_PASSWORD_LENGTH) {
+    return fail(
+      400,
+      "weak_password",
+      `Das Passwort muss mindestens ${config.passwordMinLength} Zeichen lang sein.`,
+    );
   }
 
   const target = resolveRegionTarget(c.env, config, context, body.body.region);
@@ -385,37 +371,50 @@ app.post("/verify-email", async (c) => {
   }
 
   const nowMillis = Date.now();
-  const verification = await findEmailVerification(target.db, await sha256Hex(token));
+  const registration = await findRegistrationByTokenHash(target.db, await sha256Hex(token));
 
-  if (verification === null) {
-    return fail(400, "token_invalid", "Der Bestätigungslink ist ungültig.");
+  if (registration === null) {
+    return fail(400, "token_invalid", "Der Aktivierungslink ist ungültig.");
   }
 
-  if (verification.used_at !== null) {
-    return fail(400, "token_used", "Der Bestätigungslink wurde bereits verwendet.");
+  if (registration.used_at !== null) {
+    return fail(400, "token_used", "Der Aktivierungslink wurde bereits verwendet.");
   }
 
-  const expiresMillis = Date.parse(verification.expires_at);
+  const expiresMillis = Date.parse(registration.expires_at);
 
   if (!Number.isFinite(expiresMillis) || expiresMillis <= nowMillis) {
-    return fail(400, "token_expired", "Der Bestätigungslink ist abgelaufen.");
+    return fail(400, "token_expired", "Der Aktivierungslink ist abgelaufen.");
   }
 
-  const account = await findAccountById(target.db, verification.account_id);
-
-  if (account === null) {
-    return fail(400, "token_invalid", "Der Bestätigungslink ist ungültig.");
+  /* Zwischenzeitlich angelegtes Konto (parallele Registrierung): nicht überschreiben. */
+  if ((await findAccountByEmail(target.db, registration.email)) !== null) {
+    return fail(409, "account_exists", "Für diese Adresse existiert bereits ein Konto. Bitte melde dich an.");
   }
 
   const now = nowIso(nowMillis);
+  const { hash, salt } = await hashPassword(password);
 
-  await markEmailVerificationUsed(target.db, verification.id, now);
-
-  if (account.status === "unverified") {
-    await markEmailVerified(target.db, account.id, now);
+  try {
+    await createAccount(target.db, {
+      id: crypto.randomUUID(),
+      email: registration.email,
+      region: registration.region,
+      passwordHash: hash,
+      passwordSalt: salt,
+      now,
+    });
+  } catch {
+    return fail(409, "account_exists", "Für diese Adresse existiert bereits ein Konto. Bitte melde dich an.");
   }
 
-  return json({ status: "verified", email: account.email, region: account.region });
+  await markRegistrationUsed(target.db, registration.id, now);
+
+  return json({
+    status: "verified",
+    email: registration.email,
+    region: registration.region,
+  });
 });
 
 /** Erneut senden – neutral, rate-limitiert je E-Mail-Adresse (5.5). */
@@ -461,36 +460,41 @@ app.post("/resend-verification", async (c) => {
     return rateLimited(throttle.retryAfterSeconds);
   }
 
-  const account = await findAccountByEmail(target.db, email);
+  /*
+   * Nur eine offene Registrierung bekommt einen neuen Link. Ein bestehendes
+   * Konto und eine unbekannte Adresse antworten identisch (Anti-Enumeration).
+   */
+  const registration = await findRegistrationByEmail(target.db, email);
+  const existingAccount = await findAccountByEmail(target.db, email);
 
-  if (account === null || account.status !== "unverified") {
+  if (registration === null || existingAccount !== null) {
     return json({ status: "pending_verification" }, 202);
   }
 
-  await invalidateOpenVerifications(target.db, account.id, now);
-
   const token = randomToken(32);
 
-  await createEmailVerification(target.db, {
-    id: crypto.randomUUID(),
-    accountId: account.id,
+  await upsertRegistration(target.db, {
+    id: registration.id,
+    email: registration.email,
+    region: registration.region,
     tokenHash: await sha256Hex(token),
     expiresAt: new Date(nowMillis + config.verifyTokenTtlSeconds * 1000).toISOString(),
     now,
   });
 
-  const verifyUrl =
+  const activateUrl =
     `${config.publicBaseUrl}/verify?token=${encodeURIComponent(token)}` +
-    `&region=${target.region}`;
+    `&region=${registration.region}`;
 
   await deliverMail(
     config,
     secrets.emailAccountPwd,
     {
-      to: email,
-      ...renderVerificationMail({
+      to: registration.email,
+      ...renderActivationMail({
         siteName: config.siteName,
-        verifyUrl,
+        email: registration.email,
+        activateUrl,
         ttlHours: Math.max(1, Math.round(config.verifyTokenTtlSeconds / 3600)),
       }),
     },
@@ -589,12 +593,7 @@ app.post("/login", async (c) => {
     return loginFailed(target.region, config);
   }
 
-  if (account.status === "unverified") {
-    return fail(403, "email_unverified", "Bitte bestätige zuerst deine E-Mail-Adresse.", {
-      region: account.region,
-    });
-  }
-
+  /* Nur aktive Konten dürfen sich anmelden; alles andere antwortet neutral (8.6). */
   if (account.status !== "active") {
     return loginFailed(target.region, config);
   }

@@ -21,17 +21,27 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE INDEX IF NOT EXISTS accounts_status_idx ON accounts(status);
 CREATE INDEX IF NOT EXISTS accounts_region_idx ON accounts(region);
 
-CREATE TABLE IF NOT EXISTS account_email_verifications (
+-- Offene Registrierungen (Abschnitt 5.3 der Spezifikation).
+-- Der Konto-Datensatz in `accounts` entsteht erst, wenn der Aktivierungslink
+-- geoeffnet und das Passwort festgelegt wurde. Bis dahin liegt hier nur die
+-- Adresse, die Region und der SHA-256-Hash des Einmal-Tokens.
+CREATE TABLE IF NOT EXISTS account_registrations (
   id         TEXT PRIMARY KEY,
-  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  email      TEXT NOT NULL UNIQUE,
+  region     TEXT NOT NULL CHECK (region IN ('eu', 'us', 'world')),
   token_hash TEXT NOT NULL UNIQUE,
   expires_at TEXT NOT NULL,
   used_at    TEXT NULL,
   created_at TEXT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS account_email_verifications_account_idx
-  ON account_email_verifications(account_id, used_at);
+CREATE INDEX IF NOT EXISTS account_registrations_token_idx
+  ON account_registrations(token_hash, used_at);
+
+-- Abloesung der frueheren E-Mail-Verifikation am bestehenden Konto: Tokens
+-- gehoerten zu einem bereits angelegten `accounts`-Datensatz. Idempotent, weil
+-- `IF EXISTS`; auf einer frischen Datenbank entsteht die Tabelle nie.
+DROP TABLE IF EXISTS account_email_verifications;
 
 -- Rollen werden im Session-Token als `roles` mitgefuehrt (Abschnitt 8.2).
 -- Bewusst ohne feste Werteliste im CHECK, damit neue Rollen keine Migration brauchen.

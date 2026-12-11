@@ -4,7 +4,7 @@ Registrierung, E-Mail-Verifikation und Login für alle myQR24-Anwendungen – al
 eigenständiger Cloudflare Worker mit JSON-API, schlanker HTML-Oberfläche,
 regionalen D1-Datenbanken und signiertem Session-Token.
 
-**Status:** umgesetzt (78 Tests grün), Deployment offen
+**Status:** umgesetzt (94 Tests grün), Staging deployt
 **Spezifikation:** [`doc/Account-Specification.md`](doc/Account-Specification.md) (Version 2, normativ)
 **Umsetzungsplan:** [`doc/Umsetzungsplan.md`](doc/Umsetzungsplan.md)
 
@@ -29,7 +29,7 @@ regionalen D1-Datenbanken und signiertem Session-Token.
 
 | Gate | Ergebnis |
 | --- | --- |
-| `npx vitest run` | 78 Tests in 10 Dateien, alle grün |
+| `npx vitest run` | 94 Tests in 11 Dateien, alle grün |
 | `npx tsc --noEmit` | ohne Befund |
 | `wrangler deploy --dry-run --env staging` | ohne Befund |
 | `wrangler deploy --dry-run --env production` | ohne Befund |
@@ -57,7 +57,7 @@ Verifikationslink erscheint im Terminal.
 | Aufruf | Wirkung |
 | --- | --- |
 | `pwsh -NoProfile -File apps/account-app/scripts/deploy-account-app.ps1 -Target local` | Gates, Schema auf die lokalen Miniflare-Datenbanken, Start-Hinweis (`-Run` startet `wrangler dev`) |
-| `... -Target staging` | Gates, Schema `--remote`, `wrangler deploy --env staging`, Smoke-Test auf `/api/v1/regions` |
+| `... -Target staging` | Gates, Schema `--remote`, `wrangler deploy --env staging`, Smoke-Test auf `/api/v1/regions` (mit Wiederholung, weil eine neue Route erst nach einigen Sekunden greift) |
 | `... -Target staging -DryRun` | wie oben, Deployment aber nur als `--dry-run` |
 | `... -Target production -AllowProduction` | Production ist ohne diese Freigabe gesperrt |
 
@@ -127,9 +127,9 @@ Alle Routen relativ zu `API_BASE_PATH`. Fehler haben immer die Form
 
 | Methode | Pfad | Auth | Zweck |
 | --- | --- | --- | --- |
-| `POST` | `/register` | Public + CSRF | Konto anlegen, immer `202 pending_verification` |
-| `POST` | `/verify-email` | Public + CSRF | Einmal-Token einlösen |
-| `POST` | `/resend-verification` | Public + CSRF | erneut senden, immer `202` |
+| `POST` | `/register` | Public + CSRF | **nur E-Mail**: offene Registrierung + Aktivierungslink, immer `202`; legt noch kein Konto an |
+| `POST` | `/verify-email` | Public + CSRF | Token einlösen **und** Passwort setzen → Konto entsteht `active` |
+| `POST` | `/resend-verification` | Public + CSRF | neuen Aktivierungslink senden, immer `202` |
 | `POST` | `/login` | Public + CSRF | Token + Cookies, Fehler mit Regionshinweis |
 | `POST` | `/logout` | Session | Cookies löschen |
 | `GET` | `/session` | Session (Cookie/Bearer) | eigenes Konto (`roles` inklusive) |
@@ -151,9 +151,33 @@ Login-Fehler bei falscher Region:
 
 `/` · `/login` · `/register` · `/verify` · `/account` · `POST /logout`
 
+Ablauf beim Konto anlegen:
+
+1. `GET /register` – Feld **E-Mail**, die Region steht nur als Information da (aus
+   `WORKER_REGION`); es gibt nichts zu prüfen, weil noch kein Konto existiert.
+2. `POST /register` – schickt den Aktivierungslink. `303` auf `/verify?pending=1`.
+3. Mail: „Aktiviere dein myQR24-Konto“ mit Link, Gültigkeit (48 h) und dem Hinweis
+   „Wenn du diese Registrierung nicht angefordert hast, ignoriere diese E-Mail.“
+4. `GET /verify?token=…` – zeigt die Adresse und verlangt **Passwort + Passwort
+   bestätigen**. Der Token wird dabei nur gelesen, nicht verbraucht.
+5. `POST /verify` – löst den Token ein, legt das Konto mit Passwort-Hash an, `303` auf
+   `/login?activated=1`. Erst jetzt ist eine Anmeldung möglich.
+
 Die Formular-Handler rufen **intern dieselben API-Handler** auf: Validierung,
 Limits und Lockout existieren nur einmal. Die HTML-Schicht setzt Cookies, rendert
 Fehler und leitet weiter. Kein `<script>`, CSP ohne Inline-Skripte.
+
+**Kopfzeile und Regionsauswahl richten sich nach dem Zustand:**
+
+| Zustand | Kopfzeile | Regionsauswahl |
+| --- | --- | --- |
+| abgemeldet | „Anmelden" · „Registrieren" | auf `/`, `/login`, `/register` |
+| angemeldet | E-Mail-Adresse als Link auf `/account` | **nirgends** — Region steht als Flagge + Name in Meta-Liste, Lead und Footer |
+
+`GET /login` eines angemeldeten Besuchers leitet mit `303` auf `/account` um; ein Aufruf mit
+`redirect_uri` (Muster B) bleibt beim Formular, damit kein Einmal-Code ohne Zustimmung entsteht.
+`/account` ist der Zielschirm des **direkten** Logins — wer aus einer anderen App kommt, wird
+sofort dorthin zurückgeleitet.
 
 ## 8. Regionsmodell
 
@@ -163,6 +187,14 @@ Fehler und leitet weiter. Kein `<script>`, CSP ohne Inline-Skripte.
   Regionen registrieren und erhält dabei **eigenständige Identitäten**.
 - Fehlt das Binding einer aktivierten Region, antwortet der Worker mit
   `503 region_unavailable` (Deployment-Fehler).
+- **Darstellung:** Regionen werden in der Oberfläche immer ausgeschrieben (`Europa`,
+  `USA`, `Welt (übrige Regionen)`) und mit Flagge gezeigt — im Footer, in den
+  Meta-Listen, auf `/account` und im „Gesucht in"-Hinweis. Die Flaggen sind
+  40×30-PNGs von `flagcdn.com`, als Data-URI in `src/ui/flags.ts` eingebettet
+  (kein externes CDN, kein zusätzlicher Request, `img-src 'self' data:` genügt).
+  Für „Welt" gibt es keinen ISO-Code — dort steht `un.png` (Vereinte Nationen).
+  Im `<option>` des Dropdowns ist nur Text möglich; die Flagge steht daneben.
+  Das JSON-Feld `flag` in `GET /regions` bleibt das Emoji für SPAs.
 
 ## 9. Projektstruktur
 
@@ -177,10 +209,11 @@ apps/account-app/
   src/{config,regions,secrets,env,http}.ts
   src/security/            password, session-token, email, api-key, csrf,
                            client-transport, redirect
-  src/db/                  accounts, auth-codes, verifications, throttle
+  src/db/                  accounts, registrations, auth-codes, throttle
   src/mail/                mailer (worker-mailer + log), templates
   src/api/app.ts           Hono-App der JSON-API
   src/ui/{app,layout,pages}.ts  Hono-App der HTML-Seiten
+src/ui/flags.ts               Regionsflaggen als eingebettete PNG-Data-URIs
   test/                    Handler-Tests gegen echtes SQLite
 ```
 
@@ -205,14 +238,24 @@ npx wrangler deploy --dry-run --env staging
 npx wrangler deploy --dry-run --env production
 ```
 
-## 12. Vor dem ersten Deployment
+## 12. Deployment-Stand und nächste Schritte
 
-1. `database_id` für `account-db-eu-stg` / `account-db-world-stg` (und Production)
-   in `wrangler.toml` einsetzen – aktuell `"<uuid …>"`.
-2. Secrets im Store anlegen: `ACCOUNT_SESSION_SIGNING_SECRET_S01`,
-   `ACCOUNT_FRONTEND_API_KEY_S01` (`ACCOUNT_EMAIL_ACCOUNT_PWD_S01` existiert bereits);
-   für Production zusätzlich die `*_P01`-Werte. Die Bindings in `wrangler.toml` bleiben
-   umgebungsunabhängig (`ACCOUNT_SESSION_SIGNING_SECRET` usw.).
-3. Schema anwenden: `npm run db:staging`.
-4. Custom Domain `account-staging.myqr24.com` im Dashboard auf den Worker zeigen.
-5. Staging-Abnahme, inklusive Muster B von einem zweiten Client aus.
+**Staging ist deployt (2026-12-10).** `myqr24-account-staging` läuft unter
+`https://account-staging.myqr24.com`; gebunden über die Worker-Route
+`account-staging.myqr24.com/*` in der Zone `myqr24.com`. Ein DNS-Eingriff war nicht nötig, weil
+dort bereits ein proxied Wildcard-Record existiert (siehe
+`docs/10-Architecture/CLOUDFLARE_DNS_AND_TLS_CONFIGURATION.md`, Kapitel 2). Das Schema wurde auf
+`account-db-eu-stg` und `account-db-world-stg` angewendet, der Smoke-Test antwortet mit
+`workerRegion=eu` und `eu`/`world` jeweils `dbAvailable: true`.
+
+| Schritt | Stand Staging | Offen für Production |
+| --- | --- | --- |
+| `database_id` in `wrangler.toml` | gesetzt (`account-db-eu-stg`, `account-db-world-stg`) | `account-db-eu`, `account-db-world` eintragen |
+| Secrets im Store | `ACCOUNT_SESSION_SIGNING_SECRET_S01`, `ACCOUNT_EMAIL_ACCOUNT_PWD_S01`, `ACCOUNT_FRONTEND_API_KEY_S01` aktiv | `*_P01`-Werte anlegen |
+| Schema `--remote` | angewendet (6 Tabellen je Datenbank) | folgt beim ersten Production-Lauf |
+| Route | `account-staging.myqr24.com/*` (in `wrangler.toml`) | Custom Domain `account.myqr24.com` im Dashboard |
+| Deployment | `myqr24-account-staging` (`scripts/deploy-account-app.ps1 -Target staging`) | `... -Target production -AllowProduction` |
+
+Nächster Schritt ist die Abnahme im Browser: Registrierung, Bestätigungsmail über SMTP,
+Login, `/account`, Logout sowie Muster B (`GET /login?redirect_uri=…` → Code →
+`POST /api/v1/token` mit `x-api-key`) von einem zweiten Client aus.

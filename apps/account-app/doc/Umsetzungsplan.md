@@ -254,7 +254,7 @@ Vollständig in Spezifikation 2.2 bis 2.4; hier die für die Umsetzung maßgebli
 | --- | --- | --- |
 | `accounts` | Konto, Region, Status, Hash, Lockout | `email UNIQUE`, `CHECK` auf `region`/`status`, `failed_login_count >= 0` |
 | `account_roles` | Rollen je Konto (Claim `roles`) | PK `(account_id, role)`, `role` 1 … 32 Zeichen, FK cascade |
-| `account_email_verifications` | Einmal-Token je Konto | `token_hash UNIQUE`, FK mit `ON DELETE CASCADE` |
+| `account_registrations` | offene Registrierung je Adresse | `email UNIQUE`, `token_hash UNIQUE`, Region-CHECK |
 | `auth_request_throttles` | Anfrage-Limits je Aktion und IP-Hash | `request_count >= 0` |
 | `account_auth_codes` | Einmal-Codes für Muster B | `code_hash` PK, FK auf `accounts`, `redirect_uri` gebunden |
 | `account_identities` | Provider-Verknüpfung (vorbereitet) | `UNIQUE(provider, subject)`, `CHECK` auf `google` |
@@ -280,7 +280,7 @@ nicht idempotent ausdrückbar ist.
 | `src/http.ts` | `json`, `fail`, Header, Cookies, `timingSafeEqual`, `bearerToken` |
 | `src/security/*` | `password`, `session-token`, `api-key`, `email`, `csrf`, `client-transport`, `redirect` |
 | `src/api/app.ts` | Hono-App der JSON-API (10 Endpunkte, inkl. `/csrf` und `/token`) |
-| `src/db/*` | `accounts`, `roles`, `verifications`, `throttle`, `auth-codes`, `identities` (Module; Tabellen heißen `accounts`, `account_roles`, `account_*`, `auth_request_throttles`) |
+| `src/db/*` | `accounts`, `roles`, `registrations`, `throttle`, `auth-codes`, `identities` (Module; Tabellen heißen `accounts`, `account_roles`, `account_*`, `auth_request_throttles`) |
 | `src/mail/*` | `mailer` (`worker-mailer` + `log`), `templates` |
 | `src/ui/*` | Hono-App, Layout, Seiten, Dropdown-Baustein, Rückleitung (Muster B) |
 | `test/*` | Unit- und Handler-Tests, `support/sqlite-d1.ts` |
@@ -296,10 +296,10 @@ Reihenfolge ist verbindlich; jedes Paket endet mit grünen Tests.
 | ACC-WP-01 | Projektgerüst | `package.json`, `tsconfig.json`, `wrangler.toml` (3 Envs, `DB_EU` + `DB_WORLD` aktiv, `DB_US` kommentiert), `.dev.vars.example`, `.gitignore`-Eintrag, Root-Skripte `dev:account` / `test:account` / `build:account`, Deployment-Skript `apps/account-app/scripts/deploy-account-app.ps1` | `wrangler deploy --dry-run --env staging` läuft durch; `npx tsc --noEmit` ohne Fehler; keine Secrets im Repo |
 | ACC-WP-02 | Konfiguration | `src/config.ts`, `src/env.ts`, `src/secrets.ts` | ACC-TC-CFG-001…005 grün: Normalisierung von `API_BASE_PATH`, ungültige Werte → `config_invalid`, fehlende Secrets → `""` |
 | ACC-WP-03 | Regionen | `src/regions.ts`: Katalog, Aktivierung, 4-stufige Auflösung, DB-Auflösung | ACC-TC-REGION-001…008 grün |
-| ACC-WP-04 | Schema | `database/main.sql` mit `accounts`, `account_roles`, `account_email_verifications`, `auth_request_throttles`, `account_auth_codes`, `account_identities` | ACC-TC-SCHEMA-001…007 grün; `PRAGMA foreign_key_check` leer; zweites Anwenden verlustfrei |
+| ACC-WP-04 | Schema | `database/main.sql` mit `accounts`, `account_roles`, `account_registrations`, `auth_request_throttles`, `account_auth_codes`, `account_identities` | ACC-TC-SCHEMA-001…007 grün; `PRAGMA foreign_key_check` leer; zweites Anwenden verlustfrei |
 | ACC-WP-05 | Krypto | `src/security/password.ts`, `session-token.ts` | ACC-TC-PWD-001…004, ACC-TC-TOKEN-001…007 grün |
 | ACC-WP-06 | CSRF/Origin/API-Key | `src/security/csrf.ts`, `api-key.ts`, `src/http.ts` | ACC-TC-SEC-001…006 grün |
-| ACC-WP-07 | Datenzugriff | `src/db/accounts.ts` (inkl. Rollen), `verifications.ts`, `throttle.ts`, `auth-codes.ts` | ACC-TC-DB-001…005, ACC-TC-ROLE-001…003 grün (über `sqlite-d1`) |
+| ACC-WP-07 | Datenzugriff | `src/db/accounts.ts` (inkl. Rollen), `registrations.ts`, `throttle.ts`, `auth-codes.ts` | ACC-TC-DB-001…005, ACC-TC-ROLE-001…003 grün (über `sqlite-d1`) |
 | ACC-WP-08 | Mail | `src/mail/mailer.ts`, `templates.ts` | ACC-TC-MAIL-001…004 grün; `log`-Modus ohne Netzwerk |
 | ACC-WP-09 | JSON-API | `src/api/app.ts` mit `register`, `verify-email`, `resend-verification`, `login`, `logout`, `session`, `session/verify`, `regions`, `csrf`, `token` | ACC-TC-API-001…016 grün |
 | ACC-WP-10 | HTML-UI | `src/ui/app.ts`, `layout.ts`, `pages.ts`, Regions-Dropdown | manueller Smoke aller Routen; kein `<script>`; CSP-Header gesetzt; Formulare nur mit CSRF |
@@ -330,7 +330,10 @@ Reihenfolge ist verbindlich; jedes Paket endet mit grünen Tests.
 
 **ACC-WP-09 (API)**
 - Jeder Endpunkt liefert die in Spezifikation 5 dokumentierten Status und Bodies.
-- Registrierung ist doppelt aufrufbar, ohne zweiten Datensatz oder zweiten Token zu erzeugen.
+- Registrierung legt **kein** Konto an: nur eine Zeile in `account_registrations`. Ein zweiter
+  Aufruf erzeugt keine zweite Zeile, sondern rotiert den Token (nur der neueste Link gilt).
+- Mit dem Aktivierungslink entsteht das Konto (`status = 'active'`, `email_verified_at`, PBKDF2-Hash);
+  vorher antwortet der Login neutral mit `401 invalid_credentials`.
 - Login setzt beide Cookies (`SESSION_COOKIE_NAME`, `CSRF_COOKIE_NAME`) mit den korrekten Flags.
 - `session/verify` antwortet ohne API-Key `401`, ohne konfigurierten Key `503`.
 - Fehlgeschlagener Login liefert `401 invalid_credentials` mit `region`, `hint = "check_region"` und
@@ -340,7 +343,18 @@ Reihenfolge ist verbindlich; jedes Paket endet mit grünen Tests.
   `id`, und ein Token aus `eu` authentisiert in `world` kein Konto.
 
 **ACC-WP-10 (UI)**
-- `/login`, `/register`, `/account` zeigen das Dropdown mit Flagge und Bezeichnung.
+- `/register` fragt **nur die E-Mail** ab; die Region erscheint als Information aus `WORKER_REGION`,
+  nicht als Prüfung.
+- `/verify?token=…` zeigt die Adresse und verlangt Passwort **und** Passwort-Wiederholung; eine
+  Abweichung bleibt auf der Seite, ohne den Token zu verbrauchen.
+- „Gesucht in: <Region>“ erscheint ausschließlich in der Login-Fehlermeldung.
+- `/login`, `/login`-Fehlerseite und `/account` zeigen das Dropdown; die Flagge steht als
+  eingebettete PNG-Data-URI **neben** dem `select` (`<option>` kann nur Text), Regionen werden
+  ausgeschrieben und nicht als Code angezeigt (Footer, Meta-Listen, `/account`, „Gesucht in").
+- Die Regionsauswahl erscheint nur auf `/`, `/login` und `/register`; auf `/account`, `/verify`
+  und Fehlerseiten nicht.
+- Kopfzeile: abgemeldet „Anmelden"/„Registrieren"; mit gültigem Session-Cookie die E-Mail als Link
+  auf `/account`. `GET /login` leitet mit Session (ohne `redirect_uri`) auf `/account` um.
 - Ohne Cookie ist im Dropdown `WORKER_REGION` ausgewählt.
 - Auswahl einer Region ändert die Seite über `GET ?region=` und setzt das Cookie.
 - Nach fehlgeschlagenem Login: Fehlerbox mit Region, Dropdown auf der durchsuchten Region,
@@ -436,24 +450,28 @@ zugeordnet.
 | ACC-TC-LOGIN-003 | gleiche E-Mail in `eu` und `world` registriert | zwei verschiedene `accounts.id`, je eigener Hash, Login nur in der passenden Region erfolgreich |
 | ACC-TC-LOGIN-004 | Token aus `eu`, Aufruf mit Region `world` | `401 unauthorized`, kein Konto-Lookup in `DB_WORLD` |
 | ACC-TC-DB-001 | `createAccount` + `findAccountByEmail` | Konto lesbar, Felder vollständig |
-| ACC-TC-DB-002 | doppelte Registrierung | kein zweiter Datensatz |
-| ACC-TC-DB-003 | Verifikation einlösen | `status = active`, `used_at` gesetzt |
+| ACC-TC-DB-002 | doppelte Registrierung | keine zweite Zeile in `account_registrations`, Token rotiert |
+| ACC-TC-DB-003 | Aktivierung einlösen | Konto `active`, Hash gesetzt, `used_at` gesetzt |
 | ACC-TC-DB-004 | zweite Einlösung | `token_used` |
 | ACC-TC-DB-005 | Throttle-Fenster | Zähler steigt, Fensterwechsel setzt zurück |
 | ACC-TC-MAIL-001 | `MAIL_DELIVERY = "log"` | Rückgabe `delivery = "log"`, kein Netzwerk |
 | ACC-TC-MAIL-002 | fehlendes `ACCOUNT_EMAIL_ACCOUNT_PWD` | `log`-Fallback plus Warnung |
 | ACC-TC-MAIL-003 | SMTP wirft | Fehler `mail_unavailable`, Datensatz bleibt |
 | ACC-TC-MAIL-004 | Linkaufbau | `PUBLIC_BASE_URL/verify?token=…&region=…` |
-| ACC-TC-API-001…003 | `register`: gültig, doppelt, ungültige E-Mail | `202`, `202`, `400` |
-| ACC-TC-API-004 | `register` mit zu kurzem Passwort | `400 weak_password` |
-| ACC-TC-API-005…007 | `verify-email`: gültig, abgelaufen, verbraucht | `200`, `400 token_expired`, `400 token_used` |
-| ACC-TC-API-008 | `login` mit unverifiziertem Konto | `403 email_unverified` |
+| ACC-TC-API-001…003 | `register`: gültig, doppelt, ungültige E-Mail | `202` ohne Konto, `202` mit rotiertem Link, `400` |
+| ACC-TC-API-004 | `verify-email` ohne/mit zu kurzem Passwort | `400 weak_password`, kein Konto |
+| ACC-TC-API-005…007 | `verify-email`: gültig, abgelaufen, verbraucht | `200` (Konto entsteht), `400 token_expired`, `400 token_used` |
+| ACC-TC-API-008 | `login` vor der Aktivierung | `401 invalid_credentials`, kein Konto-Datensatz |
 | ACC-TC-API-009 | `login` falsches Passwort / unbekannte E-Mail | identisch `401 invalid_credentials` |
 | ACC-TC-API-010 | `login` nach 5 Fehlversuchen | `429 account_locked` |
 | ACC-TC-API-011 | `login` erfolgreich | `200`, beide Cookies, `token` prüfbar |
 | ACC-TC-API-012 | `session` mit Cookie/Bearer | `200`; manipuliert `401` |
 | ACC-TC-API-013 | `session/verify` mit gültigem API-Key | `200 valid = true`; ungültiges Token `200 valid = false` |
 | ACC-TC-API-014 | `regions` | Katalog mit Flaggen, `enabled`/`dbAvailable` |
+| ACC-TC-UI-001 | Regionsauswahl | `<option>` nur Text, Flagge als `data:image/png;base64` daneben, Footer mit ausgeschriebenem Label |
+| ACC-TC-UI-002 | `/account` nach Login | Region ausgeschrieben + Flagge statt Code |
+| ACC-TC-UI-003 | Kopfzeile | abgemeldet „Anmelden"/„Registrieren"; mit Session die E-Mail als Link auf `/account`; Startseite ohne Anmelde-Links |
+| ACC-TC-UI-004 | `GET /login` mit Session | `303` auf `/account`; mit `redirect_uri` bleibt das Formular (kein stiller Code) |
 | ACC-TC-DISP-001 | `API_BASE_PATH = "/auth/v1"` | `/auth/v1/login` funktioniert, `/api/v1/login` `404` |
 | ACC-TC-DISP-002 | unbekannter Pfad | `404`, `no-store` |
 | ACC-TC-DISP-003 | falsche Methode auf bekannter Route | `405` |
@@ -560,8 +578,10 @@ ACC-TC-Fälle im Testlauf erscheinen.
 
 ## 12. Umsetzungsstand
 
-Stand 2026-12-10. Evidenz: `npx vitest run` (78 Tests in 10 Dateien), `npx tsc --noEmit`,
-`wrangler deploy --dry-run --env staging` und `--env production` ohne Befund.
+Stand 2026-12-10. Evidenz: `npx vitest run` (94 Tests in 11 Dateien), `npx tsc --noEmit`,
+`wrangler deploy --dry-run --env staging` und `--env production` ohne Befund, vollzogenes
+Staging-Deployment `myqr24-account-staging` (Route `account-staging.myqr24.com/*`) mit grünem
+Smoke-Test: `workerRegion=eu`, Regionen `eu` und `world` mit `dbAvailable: true`.
 
 | Arbeitspaket | Status | Nachweis |
 | --- | --- | --- |
@@ -571,7 +591,7 @@ Stand 2026-12-10. Evidenz: `npx vitest run` (78 Tests in 10 Dateien), `npx tsc -
 | ACC-WP-04 Schema | umgesetzt | `database/main.sql`, `test/schema.test.mjs` (Idempotenz, Constraints, Cascade) |
 | ACC-WP-05 Krypto | umgesetzt | `src/security/password.ts`, `session-token.ts`, `test/password.test.mjs`, `test/session-token.test.mjs` |
 | ACC-WP-06 CSRF/Origin/API-Key | umgesetzt | `src/security/{csrf,client-transport,api-key}.ts`, `test/security.test.mjs` |
-| ACC-WP-07 Datenzugriff | umgesetzt | `src/db/{accounts,verifications,throttle,auth-codes}.ts` |
+| ACC-WP-07 Datenzugriff | umgesetzt | `src/db/{accounts,registrations,throttle,auth-codes}.ts` |
 | ACC-WP-08 Mail | umgesetzt | `src/mail/{mailer,templates}.ts`, `log`-Fallback getestet |
 | ACC-WP-09 JSON-API | umgesetzt | `src/api/app.ts` (10 Endpunkte), `test/api-*.test.mjs` |
 | ACC-WP-10 HTML-UI | umgesetzt | `src/ui/{app,pages,layout}.ts`, `test/ui.test.mjs` |
@@ -586,13 +606,29 @@ Stand 2026-12-10. Evidenz: `npx vitest run` (78 Tests in 10 Dateien), `npx tsc -
 Bewusste Abweichung bei der Umsetzung: `POST /token` verlangt zwingend einen API-Key (kein
 Public-Fallback); Spezifikation 5.2 und 5.12 sind entsprechend angepasst.
 
-**Offen vor dem ersten echten Deployment:**
+**Stand des Deployments (2026-12-10):**
 
-1. `database_id` der Staging- und Production-Datenbanken in `wrangler.toml` einsetzen.
-2. Secrets im Store anlegen: `ACCOUNT_SESSION_SIGNING_SECRET_S01`, `ACCOUNT_FRONTEND_API_KEY_S01`
-   (`ACCOUNT_EMAIL_ACCOUNT_PWD_S01` existiert bereits); für Production zusätzlich die
-   `*_P01`-Werte. Binding-Name und Secret-Name sind identisch.
-3. Deployment starten: `pwsh -NoProfile -File apps/account-app/scripts/deploy-account-app.ps1 -Target staging`
-   (Vorprüfung, Gates, Schema `--remote`, Deploy, Smoke-Test). Lokal genügt `-Target local`.
-4. Custom Domain `account-staging.myqr24.com` im Dashboard auf den Worker zeigen.
-5. Erst danach Staging-Abnahme, inklusive Muster B von einem zweiten Client aus.
+| Schritt | Stand |
+| --- | --- |
+| `database_id` in `wrangler.toml` | Staging gesetzt: `account-db-eu-stg` = `319258ee-8ef7-474f-b54e-89daaa5fab92` (Jurisdiktion `eu`), `account-db-world-stg` = `d91aa615-1ec0-4b55-b9fa-d3ccab23ca13`. Production weiterhin Platzhalter. |
+| Secrets im Secrets Store | `ACCOUNT_SESSION_SIGNING_SECRET_S01`, `ACCOUNT_EMAIL_ACCOUNT_PWD_S01`, `ACCOUNT_FRONTEND_API_KEY_S01` angelegt und `active`; Bindings in `wrangler.toml` ohne Umgebungssuffix. |
+| Schema `--remote` | `database/main.sql` auf beide Staging-Datenbanken angewendet (je 6 Tabellen, inkl. `account_registrations`). |
+| Deployment | `myqr24-account-staging` ausgerollt; Route `account-staging.myqr24.com/*` in Zone `myqr24.com`. |
+| Smoke-Test | `GET https://account-staging.myqr24.com/api/v1/regions` → `workerRegion=eu`, `eu`/`world` `dbAvailable: true`. |
+| Härtung stichprobenartig geprüft | `GET /` und `/login` → 200 mit CSP/`nosniff`/`X-Frame-Options: DENY`; unbekannte Route → 404; `POST /api/v1/login` ohne CSRF → `403 csrf_invalid`; ohne Browser-Transport → `403 client_transport_forbidden`; falsche Zugangsdaten → `401 invalid_credentials` mit `region`, `hint: "check_region"`, `retryWithRegion`; `POST /api/v1/token` ohne API-Key → `401 unauthorized`. |
+| Registrierung/Aktivierung (2026-12-10 nachgezogen) | `POST /register` legt nur `account_registrations` an (kein Konto, kein Passwort-Hash); `POST /verify-email` setzt das Passwort und erzeugt das Konto `active`. Live geprüft: `GET /register` ohne Passwortfeld, `POST /register` mit ausschließlich `Sec-Fetch-Site: same-origin` erreicht die E-Mail-Prüfung (kein `origin_forbidden` mehr), `GET /verify?token=<ungültig>` zeigt Meldung + Resend-Formular, `POST /api/v1/verify-email` mit unbekanntem Token `400 token_invalid` und mit zu kurzem Passwort `400 weak_password`. |
+
+Routing-Entscheidung: **Worker-Route statt Custom Domain.** Unter `myqr24.com` existiert bereits
+ein proxied Wildcard-Record, eine Route braucht deshalb keinen DNS-Eingriff
+(`docs/10-Architecture/CLOUDFLARE_DNS_AND_TLS_CONFIGURATION.md`, Kapitel 2). Eine Custom Domain
+hätte mit dem bestehenden Record kollidiert. Eine frisch ausgerollte Route greift erst nach
+wenigen Sekunden; das Deployment-Skript wiederholt den Smoke-Test deshalb bis zu 60 s.
+
+**Offen:**
+
+1. Production: `database_id` für `account-db-eu` / `account-db-world` eintragen, `*_P01`-Secrets
+   anlegen, dann `deploy-account-app.ps1 -Target production -AllowProduction`.
+2. Staging-Abnahme: Registrierung mit **echter Adresse** → Aktivierungsmail über SMTP → Link →
+   Passwort festlegen → Login → `/account` → Logout, dazu Muster B von einem zweiten Client aus.
+3. Aufräumen: Im Secrets Store liegt ein ungenutztes `ACCOUNT_PWD_S01` neben dem korrekten
+   `ACCOUNT_EMAIL_ACCOUNT_PWD_S01`.

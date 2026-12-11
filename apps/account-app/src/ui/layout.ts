@@ -5,6 +5,7 @@
 import type { AccountConfig } from "../config";
 import { html } from "../http";
 import { REGION_CATALOG, type RegionSelection } from "../regions";
+import { regionFlagImg } from "./flags";
 
 export function escapeHtml(value: string): string {
   return value
@@ -37,6 +38,10 @@ button:hover{background:#1746b0}
 .region{display:flex;gap:10px;align-items:flex-end;margin-bottom:4px}
 .region .field{flex:1;margin:0}
 .region button{width:auto;margin:0;padding:10px 14px;background:#eef2ff;color:#1746b0}
+.region-control{display:flex;align-items:center;gap:8px}
+.region-control select{flex:1}
+.flag{height:1.05em;width:auto;border-radius:2px;vertical-align:-0.16em}
+.region-control .flag{height:20px;flex:0 0 auto}
 .alert{margin:0 0 16px;padding:12px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fca5a5;color:#7f1d1d;font-size:14px}
 .flash{margin:0 0 16px;padding:12px 14px;border-radius:10px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;font-size:14px}
 .meta{margin:0;padding:0;list-style:none;font-size:14px}
@@ -65,9 +70,9 @@ export function renderRegionForm(options: RegionFormOptions): string {
   const selected = REGION_CATALOG[region.code];
 
   if (config.regionsEnabled.length <= 1) {
-    return `<div class="field"><span class="hint">Region</span><p style="margin:0;font-weight:600">${escapeHtml(
-      `${selected.flag} ${selected.label}`,
-    )}</p></div>`;
+    return `<div class="field"><span class="hint">Region</span><p style="margin:0;font-weight:600">${regionFlagImg(
+      selected.code,
+    )} ${escapeHtml(selected.label)}</p></div>`;
   }
 
   const hiddenFields = Object.entries(hidden ?? {})
@@ -83,16 +88,18 @@ export function renderRegionForm(options: RegionFormOptions): string {
       const descriptor = REGION_CATALOG[code];
       const isSelected = code === region.code ? " selected" : "";
 
-      return `<option value="${code}"${isSelected}>${escapeHtml(
-        `${descriptor.flag} ${descriptor.label}`,
-      )}</option>`;
+      /* In `<option>` ist nur Text erlaubt; die Flagge steht deshalb daneben (3.5). */
+      return `<option value="${code}"${isSelected}>${escapeHtml(descriptor.label)}</option>`;
     })
     .join("");
 
   return `<form method="get" action="${escapeHtml(action)}" class="region">${hiddenFields}
     <div class="field">
       <label for="region-switch">Region</label>
-      <select id="region-switch" name="region">${options_}</select>
+      <div class="region-control">
+        <span>${regionFlagImg(selected.code, { height: 20 })}</span>
+        <select id="region-switch" name="region">${options_}</select>
+      </div>
     </div>
     <button type="submit">Wechseln</button>
   </form>
@@ -108,6 +115,23 @@ export interface LayoutOptions {
   hidden?: Record<string, string | null | undefined>;
   alert?: string | null;
   flash?: string | null;
+  /**
+   * Zeigt unter der Fehlerbox die durchsuchte Region. Nur die Login-Fehlermeldung
+   * braucht das (Spezifikation 6.5); auf allen anderen Seiten waere der Zusatz
+   * irrefuehrend, weil dort keine Suche stattgefunden hat.
+   */
+  regionHint?: boolean;
+  /**
+   * Regionsauswahl nur dort, wo sie hingehoert (3.5): Anmelden, Registrieren,
+   * Startseite. Angemeldet (`/account`) und bei der Aktivierung (`/verify`) wird
+   * die Region nur angezeigt.
+   */
+  showRegionSelector?: boolean;
+  /**
+   * E-Mail aus einem gueltigen Session-Cookie. Ist sie gesetzt, zeigt die
+   * Kopfzeile den Kontolink statt „Anmelden"/„Registrieren".
+   */
+  sessionEmail?: string | null;
 }
 
 export function renderPage(options: LayoutOptions): Response {
@@ -115,10 +139,19 @@ export function renderPage(options: LayoutOptions): Response {
 
   const descriptor = REGION_CATALOG[region.code];
 
+  const navHtml =
+    typeof options.sessionEmail === "string" && options.sessionEmail !== ""
+      ? `<nav><a href="/account">${escapeHtml(options.sessionEmail)}</a></nav>`
+      : `<nav><a href="/login">Anmelden</a><a href="/register">Registrieren</a></nav>`;
+  const regionFormHtml =
+    options.showRegionSelector === false ? "" : renderRegionForm({ config, region, action, hidden });
+
   const alertHtml = alert
-    ? `<div class="alert" role="alert">${escapeHtml(alert)}<span class="hint">Gesucht in: ${escapeHtml(
-        `${descriptor.flag} ${descriptor.label}`,
-      )}</span></div>`
+    ? `<div class="alert" role="alert">${escapeHtml(alert)}${
+        options.regionHint === true
+          ? `<span class="hint">Gesucht in: ${regionFlagImg(descriptor.code)} ${escapeHtml(descriptor.label)}</span>`
+          : ""
+      }</div>`
     : "";
   const flashHtml = flash ? `<div class="flash">${escapeHtml(flash)}</div>` : "";
 
@@ -134,17 +167,19 @@ export function renderPage(options: LayoutOptions): Response {
 <body>
 <header>
   <a class="brand" href="/">${escapeHtml(config.siteName)}</a>
-  <nav><a href="/login">Anmelden</a><a href="/register">Registrieren</a></nav>
+  ${navHtml}
 </header>
 <main>
   <div class="card">
     ${alertHtml}
     ${flashHtml}
-    ${renderRegionForm({ config, region, action, hidden })}
+    ${regionFormHtml}
     ${body}
   </div>
 </main>
-<footer>${escapeHtml(config.siteName)} · Region ${escapeHtml(descriptor.code)}</footer>
+<footer>${regionFlagImg(descriptor.code, { height: 13 })} ${escapeHtml(config.siteName)} · Region ${escapeHtml(
+      descriptor.label,
+    )}</footer>
 </body>
 </html>`;
 

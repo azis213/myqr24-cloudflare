@@ -18,19 +18,19 @@ gerenderte HTML-Oberfläche und eine JSON-API unter einem konfigurierbaren Pfadp
 
 ### 1.2 Fähigkeiten des MVP
 
-| Fähigkeit | Umfang |
-| --- | --- |
-| Registrierung | E-Mail + Passwort, PBKDF2-Hash, Status `unverified`, Verifikationsmail |
-| E-Mail-Verifikation | Einmal-Token mit Ablaufzeit, JSON-Endpunkt und HTML-Seite |
-| Erneute Verifikationsmail | neutral, rate-limitiert |
-| Login | E-Mail + Passwort, Verifikationspflicht, Lockout, signiertes Session-Token |
-| Session-Prüfung | `GET /session` (Cookie/Bearer) und `GET /session/verify` (API-Key, ohne D1) |
-| Regionen | Europa/Welt im Dropdown, eigene D1 je Region, Vorauswahl = `WORKER_REGION`, kein Fallback |
-| API-Schutz | CORS-Allowlist, CSRF-Double-Submit, API-Key für Server-zu-Server |
-| Mailversand | `worker-mailer` über SMTP/TLS (Port 465), `log`-Fallback lokal |
-| App-Integration | Hosted Login mit Einmal-Code-Tausch (Muster B) und eingebettetes JSON-Login (Muster A) – siehe Abschnitt 15 |
-| Identitätsanbieter | Schema und Vertrag für Google/OAuth **vorbereitet**, Implementierung nicht im MVP – siehe Abschnitt 16 |
-| Rollen | im Session-Token als `roles` mitgeführt (vorbereitet, keine Verwaltung im MVP) – siehe 8.2.1 |
+| Fähigkeit                | Umfang                                                                                                         |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Registrierung             | Nur E-Mail, Aktivierungslink per Mail, Passwort erst bei der Bestätigung (PBKDF2)             |
+| E-Mail-Verifikation       | Aktivierungslink per Mail; Konto und Passwort entstehen erst bei der Bestätigung           |
+| Erneute Verifikationsmail | neutral, rate-limitiert                                                                                        |
+| Login                     | E-Mail + Passwort, Verifikationspflicht, Lockout, signiertes Session-Token                                     |
+| Session-Prüfung          | `GET /session` (Cookie/Bearer) und `GET /session/verify` (API-Key, ohne D1)                                |
+| Regionen                  | Europa/Welt im Dropdown, eigene D1 je Region, Vorauswahl = `WORKER_REGION`, kein Fallback                    |
+| API-Schutz                | CORS-Allowlist, CSRF-Double-Submit, API-Key für Server-zu-Server                                              |
+| Mailversand               | `worker-mailer` über SMTP/TLS (Port 465), `log`-Fallback lokal                                            |
+| App-Integration           | Hosted Login mit Einmal-Code-Tausch (Muster B) und eingebettetes JSON-Login (Muster A) – siehe Abschnitt 15   |
+| Identitätsanbieter       | Schema und Vertrag für Google/OAuth **vorbereitet**, Implementierung nicht im MVP – siehe Abschnitt 16 |
+| Rollen                    | im Session-Token als `roles` mitgeführt (vorbereitet, keine Verwaltung im MVP) – siehe 8.2.1               |
 
 ### 1.3 Nicht im Scope des MVP
 
@@ -47,8 +47,7 @@ gerenderte HTML-Oberfläche und eine JSON-API unter einem konfigurierbaren Pfadp
 
 1. **Fail-closed:** Jede ungültige oder fehlende Konfiguration führt zu einer neutralen
    Fehlerantwort, nie zu einem stillen Fallback auf unsichere Defaults.
-2. **Keine Secrets im Client:** `ACCOUNT_SESSION_SIGNING_SECRET`, `ACCOUNT_EMAIL_ACCOUNT_PWD` und
-   `ACCOUNT_FRONTEND_API_KEY`
+2. **Keine Secrets im Client:** `FRONTEND_API_KEY`, `SESSION_SIGNING_SECRET` und `SMTP_PASSWORD`
    sind reine Server-Werte. Der API-Key wird ausschließlich auf Server-Endpunkten geprüft.
 3. **Region ist Deployment-Konfiguration:** Die Datenbankregion wird über Bindings gewählt,
    nicht über Laufzeitdaten in einer Tabelle.
@@ -69,11 +68,11 @@ gerenderte HTML-Oberfläche und eine JSON-API unter einem konfigurierbaren Pfadp
 
 ### 2.1 Umgebungen
 
-| Umgebung | Worker | Host | D1 | Secrets |
-| --- | --- | --- | --- | --- |
-| lokal | `myqr24-account-local` | `http://localhost:8787` | `account-db-eu`, `account-db-world` (Miniflare, Platzhalter-IDs) | `.dev.vars` |
-| staging | `myqr24-account-staging` | `account-staging.myqr24.com` | `account-db-eu-stg`, `account-db-world-stg` | Secrets Store `*_S01` |
-| production | `myqr24-account` | `account.myqr24.com` | `account-db-eu`, `account-db-world` | Secrets Store `*_P01` |
+| Umgebung   | Worker                     | Host                           | D1                                                                   | Secrets                 |
+| ---------- | -------------------------- | ------------------------------ | -------------------------------------------------------------------- | ----------------------- |
+| lokal      | `myqr24-account-local`   | `http://localhost:8787`      | `account-db-eu`, `account-db-world` (Miniflare, Platzhalter-IDs) | `.dev.vars`           |
+| staging    | `myqr24-account-staging` | `account-staging.myqr24.com` | `account-db-eu-stg`, `account-db-world-stg`                      | Secrets Store `*_S01` |
+| production | `myqr24-account`         | `account.myqr24.com`         | `account-db-eu`, `account-db-world`                              | Secrets Store `*_P01` |
 
 Staging und Production sind vollständig getrennt: eigene Worker, eigene Datenbanken, eigene
 Secrets. Ein Secret wird nie zwischen Umgebungen geteilt. Die Hostnamen sind Festlegung dieses
@@ -86,59 +85,54 @@ Dokuments und werden als Worker-Route beziehungsweise Custom Domain gebunden.
 
 Jeder Wert wird pro Request gelesen, validiert und normalisiert (`src/config.ts`).
 
-| Variable | Default | Regel | Bedeutung |
-| --- | --- | --- | --- |
-| `API_BASE_PATH` | `/api/v1` | Pfadpräfix, siehe 4.1 | Präfix aller JSON-API-Routen |
-| `REGIONS_ENABLED` | `eu,world` | kommaseparierte Codes aus dem Katalog | aktive und sichtbare Regionen |
-| `WORKER_REGION` | `eu` | Code aus `REGIONS_ENABLED` | Region dieses Deployments; Vorauswahl im Regionsdialog (3.3) |
-| `PUBLIC_BASE_URL` | `http://localhost:8787` | absolute URL ohne Pfadende | Basis für Links in E-Mails |
-| `SESSION_TTL_SECONDS` | `43200` | 300 … 604800 | Laufzeit des Session-Tokens (12 h) |
-| `VERIFY_TOKEN_TTL_SECONDS` | `172800` | 900 … 604800 | Gültigkeit des Verifikationslinks (48 h) |
-| `LOGIN_MAX_FAILED_ATTEMPTS` | `5` | 1 … 100 | Fehlversuche bis zur Sperre |
-| `LOGIN_LOCK_SECONDS` | `900` | 60 … 86400 | Sperrdauer |
-| `REQUEST_THROTTLE_WINDOW_SECONDS` | `300` | 60 … 86400 | Fenster für Anfrage-Limits |
-| `REQUEST_THROTTLE_MAX` | `5` | 1 … 1000 | Anfragen je Fenster und Schlüssel |
-| `PASSWORD_MIN_LENGTH` | `10` | 8 … 128 | Mindestlänge des Passworts |
-| `CORS_ALLOWED_ORIGINS` | `""` | exakte Origins, kein `*` | erlaubte Browser-Origins |
-| `SESSION_COOKIE_NAME` | `myqr24_account_session` | `[A-Za-z0-9_-]{3,64}` | Name des Session-Cookies |
-| `SESSION_COOKIE_SECURE` | `true` | `true`/`false`, lokal `false` | `Secure`-Flag des Cookies |
-| `MAIL_DELIVERY` | `smtp` | `smtp` oder `log` | `log` versendet nichts, protokolliert |
-| `SMTP_HOST` | `web218.dogado.net` | Hostname | SMTP-Server |
-| `SMTP_PORT` | `465` | 1 … 65535, nicht 25 | SMTP-Port (25 ist auf Workers gesperrt) |
-| `SMTP_SECURE` | `true` | `true`/`false` | implizites TLS (Port 465) |
-| `SMTP_USER` | `no-reply@myqr24.com` | E-Mail-Adresse | SMTP-Benutzername |
-| `MAIL_FROM` | `no-reply@myqr24.com` | E-Mail-Adresse | Absenderadresse |
-| `MAIL_FROM_NAME` | `myQR24` | max. 64 Zeichen | Anzeigename des Absenders |
-| `SITE_NAME` | `myQR24` | max. 64 Zeichen | Titel der HTML-Oberfläche |
-| `APP_REDIRECT_URIS` | `""` | exakte URLs, kommasepariert, kein Muster/Wildcard | erlaubte Rücksprungziele für Muster B (15.2) |
-| `AUTH_CODE_TTL_SECONDS` | `60` | 30 … 300 | Gültigkeit des Einmal-Codes |
-| `CSRF_COOKIE_NAME` | `myqr24_account_csrf` | `[A-Za-z0-9_-]{3,64}` | Name des CSRF-Cookies |
-| `SESSION_COOKIE_SAME_SITE` | `Lax` | `Lax` oder `None` (`None` erfordert `SESSION_COOKIE_SECURE=true`) | SameSite des Session-Cookies |
-| `CLIENT_TRANSPORT_POLICY` | `browser-only` | `browser-only` oder `browser-and-native` | gibt origin-lose Clients frei (**Muster C**, 15.4) |
+| Variable                            | Default                    | Regel                                                                     | Bedeutung                                                    |
+| ----------------------------------- | -------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `API_BASE_PATH`                   | `/api/v1`                | Pfadpräfix, siehe 4.1                                                    | Präfix aller JSON-API-Routen                                |
+| `REGIONS_ENABLED`                 | `eu,world`               | kommaseparierte Codes aus dem Katalog                                     | aktive und sichtbare Regionen                                |
+| `WORKER_REGION`                   | `eu`                     | Code aus `REGIONS_ENABLED`                                              | Region dieses Deployments; Vorauswahl im Regionsdialog (3.3) |
+| `PUBLIC_BASE_URL`                 | `http://localhost:8787`  | absolute URL ohne Pfadende                                                | Basis für Links in E-Mails                                  |
+| `SESSION_TTL_SECONDS`             | `43200`                  | 300 … 604800                                                             | Laufzeit des Session-Tokens (12 h)                           |
+| `VERIFY_TOKEN_TTL_SECONDS`        | `172800`                 | 900 … 604800                                                             | Gültigkeit des Verifikationslinks (48 h)                    |
+| `LOGIN_MAX_FAILED_ATTEMPTS`       | `5`                      | 1 … 100                                                                  | Fehlversuche bis zur Sperre                                  |
+| `LOGIN_LOCK_SECONDS`              | `900`                    | 60 … 86400                                                               | Sperrdauer                                                   |
+| `REQUEST_THROTTLE_WINDOW_SECONDS` | `300`                    | 60 … 86400                                                               | Fenster für Anfrage-Limits                                  |
+| `REQUEST_THROTTLE_MAX`            | `5`                      | 1 … 1000                                                                 | Anfragen je Fenster und Schlüssel                           |
+| `PASSWORD_MIN_LENGTH`             | `10`                     | 8 … 128                                                                  | Mindestlänge des Passworts                                  |
+| `CORS_ALLOWED_ORIGINS`            | `""`                     | exakte Origins, kein `*`                                                | erlaubte Browser-Origins                                     |
+| `SESSION_COOKIE_NAME`             | `myqr24_account_session` | `[A-Za-z0-9_-]{3,64}`                                                   | Name des Session-Cookies                                     |
+| `SESSION_COOKIE_SECURE`           | `true`                   | `true`/`false`, lokal `false`                                       | `Secure`-Flag des Cookies                                  |
+| `MAIL_DELIVERY`                   | `smtp`                   | `smtp` oder `log`                                                     | `log` versendet nichts, protokolliert                      |
+| `SMTP_HOST`                       | `web218.dogado.net`      | Hostname                                                                  | SMTP-Server                                                  |
+| `SMTP_PORT`                       | `465`                    | 1 … 65535, nicht 25                                                      | SMTP-Port (25 ist auf Workers gesperrt)                      |
+| `SMTP_SECURE`                     | `true`                   | `true`/`false`                                                        | implizites TLS (Port 465)                                    |
+| `SMTP_USER`                       | `no-reply@myqr24.com`    | E-Mail-Adresse                                                            | SMTP-Benutzername                                            |
+| `MAIL_FROM`                       | `no-reply@myqr24.com`    | E-Mail-Adresse                                                            | Absenderadresse                                              |
+| `MAIL_FROM_NAME`                  | `myQR24`                 | max. 64 Zeichen                                                           | Anzeigename des Absenders                                    |
+| `SITE_NAME`                       | `myQR24`                 | max. 64 Zeichen                                                           | Titel der HTML-Oberfläche                                   |
+| `APP_REDIRECT_URIS`               | `""`                     | exakte URLs, kommasepariert, kein Muster/Wildcard                         | erlaubte Rücksprungziele für Muster B (15.2)               |
+| `AUTH_CODE_TTL_SECONDS`           | `60`                     | 30 … 300                                                                 | Gültigkeit des Einmal-Codes                                 |
+| `CSRF_COOKIE_NAME`                | `myqr24_account_csrf`    | `[A-Za-z0-9_-]{3,64}`                                                   | Name des CSRF-Cookies                                        |
+| `SESSION_COOKIE_SAME_SITE`        | `Lax`                    | `Lax` oder `None` (`None` erfordert `SESSION_COOKIE_SECURE=true`) | SameSite des Session-Cookies                                 |
+| `CLIENT_TRANSPORT_POLICY`         | `browser-only`           | `browser-only` oder `browser-and-native`                              | gibt origin-lose Clients frei (**Muster C**, 15.4)     |
 
 Unbekannte oder unplausible Werte führen zu `503 config_invalid` mit neutraler Meldung; die
 Ursache steht ausschließlich im Log.
 
 ### 2.3 Secrets
 
-Secrets sind Cloudflare-**Secrets-Store**-Bindings. Konvention (wie `apps/edge-router`):
-**der Binding-Name ist umgebungsunabhängig** (`ACCOUNT_…` ohne Suffix); nur `secret_name`
-unterscheidet Staging (`*_S01`) und Production (`*_P01`). Der Code liest ausschließlich den
-Binding-Namen (`src/secrets.ts` → `SECRET_BINDINGS`), sodass ein Build in allen Umgebungen läuft und
-eine Rotation ein Store-Schreibvorgang ohne Deployment ist. Gelesen wird über `readSecret()`, das
-sowohl einen String aus `.dev.vars` als auch ein Binding mit `get(): Promise<string>` akzeptiert. Ein
-fehlender Wert ergibt `""` und wird von jedem Aufrufer als „nicht konfiguriert“ behandelt.
+Secrets sind Cloudflare-**Secrets-Store**-Bindings mit identischem Binding-Namen in allen
+Umgebungen; nur `secret_name` unterscheidet Staging (`*_S01`) und Production (`*_P01`). Gelesen
+werden sie über `readSecret()` (`src/secrets.ts`), das sowohl einen String aus `.dev.vars` als auch
+ein Binding mit `get(): Promise<string>` akzeptiert – dasselbe Muster wie
+`apps/edge-router/src/secrets.ts`. Ein fehlender Wert ergibt `""` und wird von jedem Aufrufer als
+„nicht konfiguriert“ behandelt.
 
-| Slot | Binding (umgebungsunabhängig) | `secret_name` Staging / Production | Pflicht | Verhalten, wenn das Secret fehlt |
-| --- | --- | --- | --- | --- |
-| Session-Signatur | `ACCOUNT_SESSION_SIGNING_SECRET` | `…_S01` / `…_P01` | ja | `/login` und `/session` antworten `503 config_invalid` |
-| Rotation | `ACCOUNT_SESSION_SIGNING_SECRET_PREVIOUS` | `…_S01` / `…_P01` | nein | nur das aktuelle Secret wird akzeptiert |
-| API-Key | `ACCOUNT_FRONTEND_API_KEY` | `…_S01` / `…_P01` | nein | API-Key-Endpunkte antworten `503 api_key_disabled` |
-| Mail-Postfach | `ACCOUNT_EMAIL_ACCOUNT_PWD` | `…_S01` / `…_P01` | nein | mit `MAIL_DELIVERY = "log"` wird nicht versendet |
-
-Alte, unversionierte Namen (`SESSION_SIGNING_SECRET`, `EMAIL_ACCOUNT_PWD`, `FRONTEND_API_KEY`) werden
-**nicht** gelesen, ebenso keine Binding-Namen mit Umgebungssuffix. Lokal trägt `.dev.vars` die
-Binding-Namen (ohne Suffix).
+| Binding                             | Pflicht | Verhalten, wenn das Secret fehlt                             |
+| ----------------------------------- | ------- | ------------------------------------------------------------ |
+| `SESSION_SIGNING_SECRET`          | ja      | `/login` und `/session` antworten `503 config_invalid` |
+| `SESSION_SIGNING_SECRET_PREVIOUS` | nein    | nur das aktuelle Secret wird akzeptiert (Rotationsfenster)   |
+| `FRONTEND_API_KEY`                | nein    | API-Key-Endpunkte antworten `503 api_key_disabled`         |
+| `SMTP_PASSWORD`                   | nein    | mit `MAIL_DELIVERY = "log"` wird nicht versendet           |
 
 Secrets stehen nie in `wrangler.toml`, in Git, in Test-Fixtures oder in Logs. Mehrere
 API-Keys werden als kommaseparierte Liste im Secret unterstützt (Rotation ohne Ausfall).
@@ -158,11 +152,11 @@ npx wrangler d1 create account-db-us --jurisdiction=us
 `jurisdiction` ist in Wrangler 4.144 **kein** Feld von `[[d1_databases]]` (nur R2-Buckets und
 Container besitzen es). Die Zuordnung wird deshalb als Kommentar in `wrangler.toml` dokumentiert.
 
-| Binding | Datenbank (Staging) | Jurisdiktion | Status im MVP |
-| --- | --- | --- | --- |
+| Binding      | Datenbank (Staging)      | Jurisdiktion   | Status im MVP                        |
+| ------------ | ------------------------ | -------------- | ------------------------------------ |
 | `DB_WORLD` | `account-db-world-stg` | keine (global) | **aktiv, alleinige Datenbank** |
-| `DB_EU` | `account-db-eu-stg` | `eu` | vorbereitet, auskommentiert |
-| `DB_US` | `account-db-us-stg` | `us` | vorbereitet, auskommentiert |
+| `DB_EU`    | `account-db-eu-stg`    | `eu`         | vorbereitet, auskommentiert          |
+| `DB_US`    | `account-db-us-stg`    | `us`         | vorbereitet, auskommentiert          |
 
 Alle Bindings verwenden dieselbe Schemaquelle `database/main.sql` (7.1). Es gibt **kein**
 `migrations_dir`: das Schema wird idempotent per `d1 execute --file` angewendet, solange keine
@@ -228,17 +222,17 @@ database_id = "<uuid>"
 # database_id = "<uuid>"
 
 [[env.staging.secrets_store_secrets]]
-binding = "ACCOUNT_SESSION_SIGNING_SECRET"
+binding = "SESSION_SIGNING_SECRET"
 store_id = "<store-id>"
 secret_name = "ACCOUNT_SESSION_SIGNING_SECRET_S01"
 
 [[env.staging.secrets_store_secrets]]
-binding = "ACCOUNT_EMAIL_ACCOUNT_PWD"
+binding = "SMTP_PASSWORD"
 store_id = "<store-id>"
-secret_name = "ACCOUNT_EMAIL_ACCOUNT_PWD_S01"
+secret_name = "ACCOUNT_SMTP_PASSWORD_S01"
 
 [[env.staging.secrets_store_secrets]]
-binding = "ACCOUNT_FRONTEND_API_KEY"
+binding = "FRONTEND_API_KEY"
 store_id = "<store-id>"
 secret_name = "ACCOUNT_FRONTEND_API_KEY_S01"
 ```
@@ -256,11 +250,11 @@ für `DB_WORLD` (Miniflare speichert lokal und kontaktiert die Cloudflare-API ni
 Der Katalog steht im Code (`src/regions.ts`) und ist die einzige Quelle für Codes, Anzeigenamen
 und Flaggen. Er ist unabhängig davon, welche Regionen aktiviert sind.
 
-| Code | Label | Flagge | D1-Binding | Rolle im Modell |
-| --- | --- | --- | --- | --- |
-| `eu` | Europa | 🇪🇺 | `DB_EU` | eigenständige Region mit eigener Datenbank |
-| `us` | USA | 🇺🇸 | `DB_US` | eigenständige Region mit eigener Datenbank |
-| `world` | Welt (übrige Regionen) | 🌍 | `DB_WORLD` | Auffangregion ohne Jurisdiktion |
+| Code      | Label                   | Flagge | D1-Binding   | Rolle im Modell                             |
+| --------- | ----------------------- | ------ | ------------ | ------------------------------------------- |
+| `eu`    | Europa                  | 🇪🇺   | `DB_EU`    | eigenständige Region mit eigener Datenbank |
+| `us`    | USA                     | 🇺🇸   | `DB_US`    | eigenständige Region mit eigener Datenbank |
+| `world` | Welt (übrige Regionen) | 🌍     | `DB_WORLD` | Auffangregion ohne Jurisdiktion             |
 
 Es gibt **keine** geografische Ableitung: die Region wird ausschließlich aus Auswahl, Cookie oder
 `WORKER_REGION` bestimmt. Land und Kontinent des Requests werden nicht ausgewertet.
@@ -272,6 +266,7 @@ Die Reihenfolge der Liste ist die Anzeigereihenfolge. Eine Region darf nur aktiv
 ihre Datenbank existiert und das Binding gesetzt ist (3.4).
 
 Regeln:
+
 - Ein Code außerhalb des Katalogs macht die Konfiguration ungültig (`503 config_invalid`).
 - Duplikate werden entfernt, leere Einträge ignoriert, Codes sind kleingeschrieben.
 - Ist `REGIONS_ENABLED` leer, ist die Konfiguration ungültig.
@@ -319,29 +314,44 @@ Die Auswahl ist ein serverseitig gerendertes `<select name="region">` innerhalb 
 `<form method="get">`. Es benötigt kein JavaScript.
 
 Anforderungen:
-- Jeder Eintrag zeigt Flagge **und** Regionsbezeichnung, z. B. `🇪🇺 Europa` und `🌍 Welt`.
-  Die Flagge steht als Text im `<option>`-Label; kein Icon-Font, kein externes Asset.
+
+- Das `<option>`-Label enthält **nur Text** (`Europa`, `Welt (übrige Regionen)`). In `<option>` ist
+  kein Bild möglich; ein Emoji ist dort ebenfalls unbrauchbar, weil Windows keine Flaggen-Glyphen
+  kennt und `🇪🇺` als „EU" anzeigt.
+- Die Flagge steht deshalb **neben** der Auswahl als `<img>` mit eingebettetem PNG
+  (`data:image/png;base64,…`), erzeugt von `src/ui/flags.ts`. Kein Icon-Font, kein externes CDN:
+  die CSP erlaubt `img-src 'self' data:`, es gibt keinen Dritten und keinen zusätzlichen Request.
+- Quelle der Bilder: `https://flagcdn.com/40x30/<code>.png` (gemeinfrei). Die Region „Welt" hat
+  keinen ISO-3166-Code; dort wird `un.png` (Vereinte Nationen) verwendet.
+- Die Flagge ist dekorativ: `alt=""`, `aria-hidden="true"`, die Bedeutung trägt immer der Text.
+- Regionen werden in der Oberfläche **ausgeschrieben** (Label), nie als Code: Footer
+  (`myQR24 · Region Welt (übrige Regionen)`), Meta-Listen, `/account` und der „Gesucht in"-Hinweis
+  zeigen Flagge + Label.
 - `<option value="eu" selected>` entspricht der aufgelösten Region; ohne Auswahl und ohne Cookie
   ist das **`WORKER_REGION`** (die Region, für die dieses Deployment läuft).
 - Ein `label`-Element ist mit `for`/`id` verbunden; das Formular hat `action` auf den aktuellen Pfad.
 - Absenden der Auswahl (`?region=xx`) setzt das Cookie `myqr24_account_region` in derselben
   Antwort (`Set-Cookie`), damit die Wahl auf allen Seiten gilt.
-- Unter dem Dropdown steht der Hinweis „Wähle die Region deiner Registrierung“ – ein Konto existiert
+- Unter dem Dropdown steht der Hinweis „Wähle die Region deiner Registrierung" – ein Konto existiert
   immer nur in einer Region (3.7).
 - Ist nur eine Region aktiviert, wird das Dropdown als statischer Text mit Flagge gerendert.
-- Das Dropdown erscheint auf `/login`, `/register` und `/account`, nicht auf `/verify`.
+- Das Dropdown erscheint nur dort, wo die Region gewählt wird: `/`, `/login`, `/register`.
+  Auf `/account` (angemeldet), `/verify` (Aktivierung) und Fehlerseiten erscheint es **nicht**;
+  dort wird die Region nur angezeigt (Flagge + Label in Meta-Liste, Lead und Footer).
 - Das Region-Cookie ist kein Authentisierungsmerkmal und enthält keine personenbezogenen Daten.
 - Nach einem fehlgeschlagenen Login bleibt die Seite stehen, die gewählte Region ist im Dropdown
   gesetzt, und die E-Mail ist im Formular vorbelegt (Passwort nie). So ist der Regionswechsel ein
   einziger Klick (6.5).
+- Das JSON-Feld `flag` in `GET /regions` (5.10) bleibt unverändert das Emoji; die Bildlösung gilt
+  nur für die HTML-Oberfläche.
 
 ### 3.6 Fehlerverhalten
 
-| Situation | Antwort |
-| --- | --- |
-| `?region=` unbekannt oder deaktiviert | `403 region_not_enabled` (JSON) bzw. Fehlerseite (HTML) |
-| Cookie mit unbekanntem/deaktiviertem Code | ignoriert, nächste Stufe der Auflösung |
-| Region ohne Binding | `503 region_unavailable` (Deployment-Fehler, kein Fallback) |
+| Situation                                 | Antwort                                                       |
+| ----------------------------------------- | ------------------------------------------------------------- |
+| `?region=` unbekannt oder deaktiviert   | `403 region_not_enabled` (JSON) bzw. Fehlerseite (HTML)     |
+| Cookie mit unbekanntem/deaktiviertem Code | ignoriert, nächste Stufe der Auflösung                      |
+| Region ohne Binding                       | `503 region_unavailable` (Deployment-Fehler, kein Fallback) |
 
 ### 3.7 Heimatregion und eigenständige Identitäten
 
@@ -382,12 +392,12 @@ Daraus folgt als ausdrückliche Eigenschaft:
 
 ### 4.1 Normalisierung von `API_BASE_PATH`
 
-| Eingabe | Ergebnis |
-| --- | --- |
-| `api/v1` | `/api/v1` |
-| `/api/v1/` | `/api/v1` |
-| `/api/v1` | `/api/v1` |
-| `` (leer), `/`, `//` | ungültig → `503 config_invalid` |
+| Eingabe                                        | Ergebnis                            |
+| ---------------------------------------------- | ----------------------------------- |
+| `api/v1`                                     | `/api/v1`                         |
+| `/api/v1/`                                   | `/api/v1`                         |
+| `/api/v1`                                    | `/api/v1`                         |
+| `` (leer), `/`, `//`                       | ungültig → `503 config_invalid` |
 | `/api/v1?x=1`, `/api/../v1`, `/api/v1#a` | ungültig → `503 config_invalid` |
 
 Regeln: führender `/` wird ergänzt, abschließende `/` werden entfernt, erlaubt sind nur
@@ -431,11 +441,11 @@ liegt und keine externen Ressourcen geladen werden. Es gibt kein `<script>`-Elem
 
 ### 4.4 Pfadübersicht
 
-| Pfad | Zuständig | Beispiel |
-| --- | --- | --- |
-| `{API_BASE_PATH}/*` | API-App (JSON) | `/api/v1/login` |
-| `/`, `/login`, `/register`, `/verify`, `/account`, `/logout` | UI-App (HTML) | `/login?region=eu` |
-| alles andere | `404` | `/foo` |
+| Pfad                                                                     | Zuständig     | Beispiel             |
+| ------------------------------------------------------------------------ | -------------- | -------------------- |
+| `{API_BASE_PATH}/*`                                                    | API-App (JSON) | `/api/v1/login`    |
+| `/`, `/login`, `/register`, `/verify`, `/account`, `/logout` | UI-App (HTML)  | `/login?region=eu` |
+| alles andere                                                             | `404`        | `/foo`             |
 
 ---
 
@@ -452,7 +462,6 @@ liegt und keine externen Ressourcen geladen werden. Es gibt kein `<script>`-Elem
   ```json
   { "error": { "code": "invalid_credentials", "message": "E-Mail oder Passwort ist nicht korrekt." } }
   ```
-
 - Meldungen sind deutsch, neutral und enthalten keine internen Details, keine IDs und keine
   Hinweise auf Existenz oder Nichtexistenz eines Kontos.
 - Nur `POST` verändert Zustand. `GET`-Endpunkte sind seiteneffektfrei.
@@ -461,13 +470,13 @@ liegt und keine externen Ressourcen geladen werden. Es gibt kein `<script>`-Elem
 
 ### 5.2 Auth-Klassen
 
-| Klasse | Prüfung | Endpunkte |
-| --- | --- | --- |
-| **Public** | `Origin`/`Referer`-Allowlist + CSRF-Double-Submit + Rate-Limit | `POST /register`, `POST /verify-email`, `POST /resend-verification`, `POST /login` |
-| **Session** | Session-Cookie **oder** `Authorization: Bearer <session-token>` | `POST /logout`, `GET /session` |
-| **ApiKey** | `X-API-Key` **oder** `Authorization: Bearer <api-key>`, konstantzeitverglichen | `GET /session/verify` |
-| **Server** | `X-API-Key` **oder** `Authorization: Bearer <api-key>` (ApiKey ist Pflicht) | `POST /token` (Code-Tausch, 15.2) |
-| **Offen** | keine Authentisierung | `GET /regions`, `GET /csrf` |
+| Klasse            | Prüfung                                                                                 | Endpunkte                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| **Public**  | `Origin`/`Referer`-Allowlist + CSRF-Double-Submit + Rate-Limit                       | `POST /register`, `POST /verify-email`, `POST /resend-verification`, `POST /login` |
+| **Session** | Session-Cookie **oder** `Authorization: Bearer <session-token>`                  | `POST /logout`, `GET /session`                                                         |
+| **ApiKey**  | `X-API-Key` **oder** `Authorization: Bearer <api-key>`, konstantzeitverglichen | `GET /session/verify`                                                                    |
+| **Server**  | ApiKey **oder** Public-Klasse (Origin-Allowlist)                                   | `POST /token` (Code-Tausch, 15.2)                                                        |
+| **Offen**   | keine Authentisierung                                                                    | `GET /regions`, `GET /csrf`                                                            |
 
 CSRF-Details: siehe 8.3. Ein API-Key wird **nie** von Browser-Endpunkten verlangt und **nie** an
 den Browser ausgeliefert. Für Server-zu-Server-Aufrufe entfallen Origin- und CSRF-Prüfung.
@@ -476,44 +485,54 @@ Origin-lose Clients ohne jeden Browser-Kontext sind nur bei
 
 ### 5.3 `POST /register`
 
-Body: `{ "email": "anna@example.com", "password": "…", "region": "eu", "redirect_uri": "…", "state": "…" }`
+Body: `{ "email": "anna@example.com", "region": "eu", "redirect_uri": "…", "state": "…" }`
 
-- `region` ist optional; ohne Angabe gilt die aufgelöste Region (3.3). Bei expliziter Angabe
-  gelten die Regeln aus 3.3 (deaktiviert → `403 region_not_enabled`).
+- **Kein Passwort.** Das Passwort wird erst beim Einlösen des Aktivierungslink gesetzt (5.4).
+- **Kein Konto-Datensatz.** Der Aufruf legt ausschließlich eine Zeile in
+  `account_registrations` an (E-Mail, Region, `SHA-256(token)`); `accounts` bleibt unberührt.
+  Damit existiert kein Konto und kein Passwort-Hash, bevor die Adresse bestätigt ist.
+- `region` ist optional; ohne Angabe gilt die aufgelöste Region (3.3) – im Regelfall
+  `WORKER_REGION`, also die Region des Workers. Es findet **keine** Kontoprüfung statt; es gibt
+  beim Anlegen nichts nachzuschlagen. Bei expliziter Angabe gelten die Regeln aus 3.3
+  (deaktiviert → `403 region_not_enabled`).
 - `redirect_uri` und `state` sind optional. Sind sie gesetzt, werden sie gegen `APP_REDIRECT_URIS`
-  geprüft (6.4) und in den Verifikationslink aufgenommen, damit die App nach der Bestätigung
+  geprüft (6.4) und in den Aktivierungslink aufgenommen, damit die App nach der Bestätigung
   angemeldet zurückerhält (9.3).
 - E-Mail wird getrimmt und kleingeschrieben; Länge 3 … 254, genau ein `@`, Domain mit Punkt,
   keine Leerzeichen, nur ASCII nach der Normalisierung. Sonst `400 invalid_email`.
-- Passwort: Länge ≥ `PASSWORD_MIN_LENGTH` und ≤ 200 Zeichen, sonst `400 weak_password`.
-  Es gibt keine Zeichenklassenpflicht (Passphrasen sind erwünscht).
 - Rate-Limit je IP-Hash (`register`), Überschreitung → `429 rate_limited`.
 
-Ablauf: Nutzer mit `status = 'unverified'`, `region = <aufgelöst>` und PBKDF2-Hash anlegen,
-Verifikationstoken erzeugen, Mail senden. Bei bereits vorhandener E-Mail wird **kein** neuer
-Datensatz und **kein** neuer Token erzeugt; stattdessen wird eine „Konto existiert bereits“-Mail
-gesendet.
+Ablauf: offene Registrierung für `region = <aufgelöst>` anlegen bzw. den Token einer
+bestehenden rotieren (`UNIQUE(email)`), Aktivierungslink erzeugen, Mail senden. Existiert für die
+Adresse bereits ein **Konto**, wird kein neuer Token erzeugt; stattdessen wird eine
+„Konto existiert bereits“-Mail gesendet.
 
-Antwort in **beiden** Fällen:
+Antwort in **allen** Fällen:
 
 ```
 202 Accepted
 { "status": "pending_verification", "region": "eu" }
 ```
 
-Fehler: `400 invalid_email`, `400 weak_password`, `403 region_not_enabled`,
+Fehler: `400 invalid_email`, `400 invalid_redirect_uri`, `403 region_not_enabled`,
 `413 payload_too_large`, `415 unsupported_content_type`, `429 rate_limited`,
 `503 mail_unavailable` (nur wenn `MAIL_DELIVERY = "smtp"` und der Versand hart fehlschlägt –
-der Datensatz bleibt bestehen und kann per `resend-verification` erneut angestoßen werden).
+die Registrierung bleibt bestehen und kann per `resend-verification` erneut angestoßen werden).
 
 ### 5.4 `POST /verify-email`
 
-Body: `{ "token": "<48+ Zeichen, base64url>" }`
+Body: `{ "token": "<43 Zeichen, base64url>", "password": "…", "region": "eu" }`
 
 - Der Klartext-Token wird nie gespeichert; verglichen wird `SHA-256(token)` gegen
-  `email_verifications.token_hash` (konstantzeit).
-- Gültig, wenn `used_at IS NULL` und `expires_at > now`.
-- Erfolg: `accounts.status = 'active'`, `email_verified_at = now`, `used_at = now`.
+  `account_registrations.token_hash`.
+- Gültig, wenn eine offene Registrierung mit `used_at IS NULL` und `expires_at > now` existiert.
+- Passwort: Länge ≥ `PASSWORD_MIN_LENGTH` und ≤ 200 Zeichen, sonst `400 weak_password`.
+  Die Wiederholung (`password_confirm`) prüft die Oberfläche (6.2); die API erwartet ein Passwort.
+- Erfolg in dieser Reihenfolge: Konto mit `status = 'active'`, `email_verified_at = now`,
+  PBKDF2-Hash anlegen; danach `used_at = now` auf der Registrierung. Erst jetzt ist eine
+  Anmeldung möglich.
+- Existiert für die Adresse inzwischen ein Konto (parallele Registrierung), wird nichts
+  überschrieben: `409 account_exists`.
 
 Antwort:
 
@@ -522,17 +541,18 @@ Antwort:
 { "status": "verified", "email": "anna@example.com", "region": "eu" }
 ```
 
-Ein bereits verifizierter Nutzer mit gültigem, noch nicht verbrauchtem Token erhält ebenfalls
-`200`. Fehler: `400 token_invalid`, `400 token_expired`, `400 token_used`, `429 rate_limited`.
+Fehler: `400 token_invalid`, `400 token_expired`, `400 token_used`, `400 weak_password`,
+`409 account_exists`, `429 rate_limited`.
 
 ### 5.5 `POST /resend-verification`
 
 Body: `{ "email": "anna@example.com", "region": "eu" }`
 
-Antwort immer `202 Accepted` mit `{ "status": "pending_verification" }`, unabhängig davon, ob die
-Adresse existiert oder bereits verifiziert ist. Rate-Limit: ein Versand je E-Mail-Adresse und
-`REQUEST_THROTTLE_WINDOW_SECONDS`; ältere, noch ungenutzte Tokens werden beim Versand entwertet
-(`used_at` gesetzt), damit immer nur der neueste Link gilt.
+Antwort immer `202 Accepted` mit `{ "status": "pending_verification" }`, unabhängig davon, ob eine
+offene Registrierung existiert oder bereits ein Konto. Existiert eine offene Registrierung, wird
+ihr Token ersetzt (`token_hash`, `expires_at`, `created_at`), sodass immer nur der zuletzt
+versendete Link gilt. Rate-Limit: ein Versand je E-Mail-Adresse und
+`REQUEST_THROTTLE_WINDOW_SECONDS`.
 
 ### 5.6 `POST /login`
 
@@ -549,9 +569,10 @@ Prüfreihenfolge:
 5. Hash vergleichen; bei Fehler `failed_login_count` erhöhen (bei Erreichen von
    `LOGIN_MAX_FAILED_ATTEMPTS` zusätzlich `locked_until = now + LOGIN_LOCK_SECONDS`),
    Antwort `401 invalid_credentials` mit `region` und `hint = "check_region"`.
-6. `status = 'unverified'` → `403 email_unverified`, ohne den Zähler zu erhöhen.
-7. `status = 'disabled'` → `401 invalid_credentials`.
-8. Erfolg: Zähler zurücksetzen, `last_login_at` setzen, Session-Token signieren,
+6. `status <> 'active'` (etwa `disabled` oder eine manuell gesetzte Sperre) → `401 invalid_credentials`
+   ohne Zählererhöhung. Ein „noch nicht verifiziert“ gibt es nicht mehr: Konten entstehen erst
+   mit der Aktivierung (5.4).
+7. Erfolg: Zähler zurücksetzen, `last_login_at` setzen, Session-Token signieren,
    Session-Cookie und CSRF-Cookie setzen.
 
 **Fehlerdarstellung bei falscher Region.** Schritte 3 und 5 liefern bewusst **denselben** Fehler,
@@ -598,7 +619,7 @@ tauschen muss.
 sowie `CSRF_COOKIE_NAME=<csrf>; Path=/; SameSite=<SESSION_COOKIE_SAME_SITE>[; Secure]`
 (nicht `HttpOnly`, siehe 8.3).
 
-Fehler: `401 invalid_credentials`, `403 email_unverified`, `403 region_not_enabled`,
+Fehler: `401 invalid_credentials`, `403 region_not_enabled`,
 `429 account_locked`, `429 rate_limited`, `503 config_invalid` (kein Signing-Secret).
 
 ### 5.7 `POST /logout`
@@ -695,9 +716,7 @@ X-API-Key: <FRONTEND_API_KEY>
 
 Prüfreihenfolge:
 
-1. Auth-Klasse **Server**: ApiKey ist Pflicht (ohne konfigurierten Key → `503 api_key_disabled`,
-   mit falschem Key → `401 unauthorized`). Origin- und CSRF-Prüfung entfallen, weil der Aufruf
-   serverseitig erfolgt.
+1. Auth-Klasse **Server** (ApiKey, sonst Public-Klasse mit Origin-Allowlist).
 2. `redirect_uri` muss exakt dem bei der Ausstellung gespeicherten Wert entsprechen, sonst
    `400 invalid_redirect_uri`.
 3. `SHA-256(code)` gegen `account_auth_codes.code_hash` (konstantzeitig), sonst `400 code_invalid`.
@@ -710,36 +729,36 @@ Fehler: `400 code_invalid`, `400 code_expired`, `400 code_used`, `400 invalid_re
 
 ### 5.13 Fehlercodes
 
-| Code | HTTP | Bedeutung |
-| --- | --- | --- |
-| `invalid_request` | 400 | Body fehlt, ist kein JSON oder hat falsche Typen |
-| `invalid_email` | 400 | E-Mail nicht verwertbar |
-| `weak_password` | 400 | Passwort zu kurz oder zu lang |
-| `token_invalid` | 400 | Verifikationstoken unbekannt |
-| `token_expired` | 400 | Verifikationstoken abgelaufen |
-| `token_used` | 400 | Verifikationstoken bereits eingelöst |
-| `invalid_redirect_uri` | 400 | `redirect_uri` fehlt, ist nicht registriert oder weicht ab |
-| `code_invalid` | 400 | Einmal-Code unbekannt |
-| `code_expired` | 400 | Einmal-Code abgelaufen (`AUTH_CODE_TTL_SECONDS`) |
-| `code_used` | 400 | Einmal-Code bereits getauscht |
-| `unauthorized` | 401 | fehlende/ungültige Session oder API-Key |
-| `invalid_credentials` | 401 | Login fehlgeschlagen (neutral, mit `region` und `hint = "check_region"`) |
-| `email_unverified` | 403 | Konto noch nicht verifiziert |
-| `region_not_enabled` | 403 | Region nicht im Katalog oder deaktiviert |
-| `origin_forbidden` | 403 | Origin/Referer nicht in der Allowlist |
-| `csrf_invalid` | 403 | CSRF-Token fehlt oder passt nicht |
-| `client_transport_forbidden` | 403 | origin-loser Client bei `CLIENT_TRANSPORT_POLICY = "browser-only"` |
-| `not_found` | 404 | unbekannte Route |
-| `method_not_allowed` | 405 | Methode auf bekannter Route nicht erlaubt |
-| `payload_too_large` | 413 | Body > 8 KiB |
-| `unsupported_content_type` | 415 | kein `application/json` |
-| `rate_limited` | 429 | Anfrage-Limit überschritten |
-| `account_locked` | 429 | Konto temporär gesperrt |
-| `internal_error` | 500 | unerwarteter Fehler (Details nur im Log) |
-| `config_invalid` | 503 | Konfiguration oder Secret ungültig |
-| `mail_unavailable` | 503 | SMTP-Versand fehlgeschlagen |
-| `region_unavailable` | 503 | keine Datenbank für die gewählte Region (kein Fallback) |
-| `api_key_disabled` | 503 | `ACCOUNT_FRONTEND_API_KEY` nicht konfiguriert |
+| Code                           | HTTP | Bedeutung                                                                    |
+| ------------------------------ | ---- | ---------------------------------------------------------------------------- |
+| `invalid_request`            | 400  | Body fehlt, ist kein JSON oder hat falsche Typen                             |
+| `invalid_email`              | 400  | E-Mail nicht verwertbar                                                      |
+| `weak_password`              | 400  | Passwort zu kurz oder zu lang                                                |
+| `token_invalid`              | 400  | Aktivierungslink unbekannt oder bereits ersetzt                              |
+| `token_expired`              | 400  | Aktivierungslink abgelaufen                                                  |
+| `token_used`                 | 400  | Aktivierungslink bereits eingelöst                                          |
+| `invalid_redirect_uri`       | 400  | `redirect_uri` fehlt, ist nicht registriert oder weicht ab                 |
+| `code_invalid`               | 400  | Einmal-Code unbekannt                                                        |
+| `code_expired`               | 400  | Einmal-Code abgelaufen (`AUTH_CODE_TTL_SECONDS`)                           |
+| `code_used`                  | 400  | Einmal-Code bereits getauscht                                                |
+| `unauthorized`               | 401  | fehlende/ungültige Session oder API-Key                                     |
+| `invalid_credentials`        | 401  | Login fehlgeschlagen (neutral, mit `region` und `hint = "check_region"`) |
+| `region_not_enabled`         | 403  | Region nicht im Katalog oder deaktiviert                                     |
+| `origin_forbidden`           | 403  | Origin/Referer nicht in der Allowlist                                        |
+| `csrf_invalid`               | 403  | CSRF-Token fehlt oder passt nicht                                            |
+| `client_transport_forbidden` | 403  | origin-loser Client bei `CLIENT_TRANSPORT_POLICY = "browser-only"`         |
+| `not_found`                  | 404  | unbekannte Route                                                             |
+| `method_not_allowed`         | 405  | Methode auf bekannter Route nicht erlaubt                                    |
+| `account_exists`             | 409  | Aktivierung trifft auf ein bereits bestehendes Konto                        |
+| `payload_too_large`          | 413  | Body > 8 KiB                                                                 |
+| `unsupported_content_type`   | 415  | kein `application/json`                                                    |
+| `rate_limited`               | 429  | Anfrage-Limit überschritten                                                 |
+| `account_locked`             | 429  | Konto temporär gesperrt                                                     |
+| `internal_error`             | 500  | unerwarteter Fehler (Details nur im Log)                                     |
+| `config_invalid`             | 503  | Konfiguration oder Secret ungültig                                          |
+| `mail_unavailable`           | 503  | SMTP-Versand fehlgeschlagen                                                  |
+| `region_unavailable`         | 503  | keine Datenbank für die gewählte Region (kein Fallback)                    |
+| `api_key_disabled`           | 503  | `FRONTEND_API_KEY` nicht konfiguriert                                      |
 
 ### 5.14 Rate-Limits
 
@@ -756,17 +775,17 @@ verhindert Langzeitprofile. Aktionen: `register`, `login`, `verify`, `resend`.
 
 ### 6.1 Routen
 
-| Route | Inhalt |
-| --- | --- |
-| `GET /` | Startseite: Erklärung, Links zu Login/Registrierung, Regionsauswahl |
-| `GET /login` | Loginformular (E-Mail, Passwort, Regionsauswahl, CSRF); optional `redirect_uri` und `state` (6.4) |
-| `POST /login` | Erfolg → `303` auf `/account`; mit `redirect_uri` → `303 {redirect_uri}?code=…&state=…` (6.4); Fehler → Seite mit Meldung |
-| `GET /register` | Registrierungsformular (optional `redirect_uri`/`state`, 6.4) |
-| `POST /register` | Erfolg → `303` auf `/verify?pending=1`; `redirect_uri`/`state` wandern in den Mail-Link |
-| `GET /verify` | ohne `token`: Hinweis „E-Mail prüfen“ + Formular für erneuten Versand; mit `token`: Bestätigungsformular (optional `redirect_uri`/`state`, 6.4) |
-| `POST /verify` | löst den Token ein; Erfolg → `303` auf `/login?verified=1`, mit `redirect_uri` → `303 {redirect_uri}?code=…&state=…` |
-| `GET /account` | geschützte Seite: E-Mail, Region, Status, Verifikationsstand, Logout-Formular |
-| `POST /logout` | löscht Cookies, `303` auf `/` |
+| Route              | Inhalt                                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /`          | Startseite: Erklärung, Links zu Login/Registrierung, Regionsauswahl                                                                                         |
+| `GET /login`     | Loginformular (E-Mail, Passwort, Regionsauswahl, CSRF); optional `redirect_uri` und `state` (6.4)                                                        |
+| `POST /login`    | Erfolg → `303` auf `/account`; mit `redirect_uri` → `303 {redirect_uri}?code=…&state=…` (6.4); Fehler → Seite mit Meldung                       |
+| `GET /register`  | Formular **nur mit E-Mail**; die Region wird aus `WORKER_REGION` angezeigt, nicht abgefragt (optional `redirect_uri`/`state`, 6.4) |
+| `POST /register` | Erfolg → `303` auf `/verify?pending=1`; `redirect_uri`/`state` wandern in den Mail-Link; es entsteht noch **kein** Konto |
+| `GET /verify`    | ohne `token`: Hinweis „Postfach prüfen“ + Formular für einen neuen Link; mit gültigem `token`: Formular **Passwort + Passwort bestätigen** (optional `redirect_uri`/`state`, 6.4); mit ungültigem `token`: Meldung + Formular für einen neuen Link |
+| `POST /verify`   | löst den Token ein **und legt das Konto an**; Erfolg → `303` auf `/login?activated=1`, mit `redirect_uri` → `303 {redirect_uri}?code=…&state=…` |
+| `GET /account`   | geschützte Seite: E-Mail, Region (ausgeschrieben + Flagge), Status, Verifikationsstand, Logout-Formular; **ohne** Regionsauswahl |
+| `POST /logout`   | löscht Cookies, `303` auf `/`                                                                                                                           |
 
 HTML-Formulare nutzen `POST` mit `application/x-www-form-urlencoded`; die JSON-API bleibt davon
 unberührt. Ein `303`-Redirect nach erfolgreichem POST verhindert doppelte Absendung.
@@ -774,22 +793,36 @@ unberührt. Ein `303`-Redirect nach erfolgreichem POST verhindert doppelte Absen
 ### 6.2 Formular- und Sicherheitsregeln
 
 - Jedes Formular enthält `<input type="hidden" name="_csrf" value="…">` aus dem CSRF-Cookie.
-- Serverseitig wird `Origin`/`Referer` **und** das CSRF-Token geprüft (Abschnitt 8.3).
+- Serverseitig wird die Herkunft **und** das CSRF-Token geprüft (Abschnitt 8.3). `Sec-Fetch-Site`
+  = `same-origin` genügt als Herkunftsnachweis; `Origin`/`Referer` dürfen dann fehlen.
+- Ein Body, der kein Formular ist (`application/json`, fehlender Content-Type), ergibt `415`
+  als HTML-Fehlerseite – kein `500`.
+- Auf `/verify` werden **Passwort** und **Passwort bestätigen** verglichen, bevor die API
+  aufgerufen wird; Abweichung → Meldung „Die beiden Passwörter stimmen nicht überein.“,
+  der Token bleibt dabei unverbraucht.
 - Fehlermeldungen werden serverseitig gerendert. Die E-Mail darf im eigenen Formular als `value`
   vorbelegt werden (HTML-escaped), damit der Nutzer nach einem Regionswechsel nicht neu tippen muss;
   **Passwörter** werden nie reflektiert.
+- Der Zusatz „Gesucht in: <Region>" erscheint **nur** in der Login-Fehlermeldung (6.5). Auf
+  Registrierungs-, Aktivierungs- und Fehlerseiten gibt es keine Suche, dort wäre er irreführend.
+- **Kopfzeile:** abgemeldet „Anmelden" und „Registrieren"; mit gültigem Session-Cookie stattdessen
+  die E-Mail-Adresse als Link auf `/account` — „Anmelden"/„Registrieren" verschwinden dann auch auf
+  der Startseite. Die Prüfung dafür ist eine reine Signaturprüfung des Session-Cookies ohne
+  D1-Zugriff; `/account` selbst prüft weiterhin strikt gegen die Datenbank.
+- **Bereits angemeldet:** `GET /login` ohne `redirect_uri` leitet mit `303` auf `/account` um, statt
+  ein Loginformular zu zeigen. Mit `redirect_uri` (Muster B) bleibt das Formular stehen — ohne
+  Zustimmung des Nutzers wird kein Einmal-Code ausgestellt.
 - Alle Ausgaben werden HTML-escaped (`&`, `<`, `>`, `"`, `'`).
-- Kein `<script>`-Element, kein externes CSS, kein externes Font; ein `<style>`-Block pro Seite.
+- Kein `<script>`-Element, kein externes CSS, kein externes Font, kein externes Bild; ein
+  `<style>`-Block pro Seite. Flaggen sind eingebettete PNG-Data-URIs (`img-src 'self' data:`).
 - Seiten sind `no-store`; nach dem Logout ist `/account` sofort wieder gesperrt.
 - Barrierefreiheit: `<label for>`, `aria-live="polite"` für Statusmeldungen, sichtbarer Fokus,
   `lang="de"`.
-- Die Formular-Handler rufen **intern dieselben API-Handler** auf (`src/ui/app.ts` →
-  `src/api/app.ts`). Validierung, Limits, Lockout und Protokollierung existieren damit genau
-  einmal; die HTML-Schicht setzt nur Cookies, rendert Fehler und leitet weiter.
 
 ### 6.3 Regionsauswahl
 
-Siehe 3.5. Das `select` liegt in einem eigenen `GET`-Formular (`<form method="get">`), das nur das
+Siehe 3.5. Die Flagge steht als eingebettetes PNG **neben** dem `select` — in `<option>` ist nur
+Text möglich. Das `select` liegt in einem eigenen `GET`-Formular (`<form method="get">`), das nur das
 Feld `region` enthält, damit die Auswahl sofort und ohne JavaScript wirkt. Die gewählte Region wird
 in allen folgenden Formularen als Hidden-Feld `region` mitgesendet, damit sie auch ohne Cookie
 gilt.
@@ -798,10 +831,10 @@ gilt.
 
 `GET /login` akzeptiert zwei optionale Parameter:
 
-| Parameter | Regel |
-| --- | --- |
+| Parameter        | Regel                                                                                                                                                                                                                                  |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `redirect_uri` | muss **exakt** (Zeichen für Zeichen, inklusive Schema und abschließendem Pfad) in `APP_REDIRECT_URIS` stehen. Kein Präfix-, Suffix- oder Wildcard-Vergleich. Unbekannt → `400 invalid_redirect_uri` als HTML-Fehlerseite |
-| `state` | opak, 1 … 128 Zeichen aus `[A-Za-z0-9._~-]`; wird unverändert zurückgegeben. Die Prüfung des Werts ist Aufgabe der aufrufenden App |
+| `state`        | opak, 1 … 128 Zeichen aus `[A-Za-z0-9._~-]`; wird unverändert zurückgegeben. Die Prüfung des Werts ist Aufgabe der aufrufenden App                                                                                               |
 
 Regeln:
 
@@ -816,11 +849,18 @@ Regeln:
 - Ist `APP_REDIRECT_URIS` leer, ist Muster B deaktiviert; `redirect_uri` wird dann immer abgelehnt.
 - Der Code wird beim Tausch (`POST /token`, 5.12) verbraucht, auch wenn die Antwort die App nicht
   erreicht.
-- Derselbe Mechanismus gilt für die E-Mail-Verifikation: `GET /verify?token=…&redirect_uri=…&state=…`
+- Derselbe Mechanismus gilt für die Aktivierung: `GET /verify?token=…&redirect_uri=…&state=…`
   trägt beide Werte als Hidden-Felder in das Formular, und `POST /verify` stellt nach erfolgreicher
   Verifikation ebenfalls einen Einmal-Code aus (`303 {redirect_uri}?code=…&state=…`). Der Nutzer
   landet damit direkt angemeldet in der App; das Schema braucht dafür keine zusätzliche Spalte,
   weil `redirect_uri` und `state` mit dem Formular mitgeführt werden.
+
+**`/account` ist nicht der Zielschirm von Muster B.** Wer sich aus einer anderen Anwendung heraus
+anmeldet, wird unmittelbar in diese App zurückgeleitet; die Kontodarstellung auf der
+Account-Domain ist für den **direkten** Login gedacht. Die eigentliche Kontoverwaltung gehört
+später in die aufrufende App (typisches Account-Menü oben rechts bzw. unten links), das die
+Sitzung über `GET /session` prüft. Ein Aufruf von `GET /account` mit vorhandener Sitzung bleibt
+technisch möglich, wird aber nicht beworben und ist kein Teil des Muster-B-Flusses.
 
 ### 6.5 Login-Fehlermeldung und Regionswechsel
 
@@ -831,7 +871,8 @@ Aufbau der Fehlerseite (`POST /login`, kein Erfolg):
 
 1. **Fehlerbox** direkt über dem Formular, `role="alert"`, Text wie in 5.6:
    „Anmeldung nicht möglich. Prüfe E-Mail und Passwort – oder ob du die richtige Region gewählt
-   hast.“ Darunter die durchsuchte Region mit Flagge, z. B. „Gesucht in: 🇪🇺 Europa“.
+   hast.“ Darunter die durchsuchte Region mit Flaggen-PNG und ausgeschriebenem Namen, z. B.
+   „Gesucht in: [Flagge] Europa“ (3.5).
 2. **Regionsauswahl bleibt im Formular** und ist auf die durchsuchte Region gesetzt. Der Wechsel
    erfolgt über das `GET`-Formular (3.5) oder direkt über die Select-Box im Loginformular; beides
    führt zum selben Formular zurück.
@@ -884,17 +925,23 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE INDEX IF NOT EXISTS accounts_status_idx ON accounts(status);
 CREATE INDEX IF NOT EXISTS accounts_region_idx ON accounts(region);
 
-CREATE TABLE IF NOT EXISTS account_email_verifications (
+-- Offene Registrierungen (5.3): Der Konto-Datensatz entsteht erst mit der
+-- Aktivierung; bis dahin nur Adresse, Region und Token-Hash.
+CREATE TABLE IF NOT EXISTS account_registrations (
   id         TEXT PRIMARY KEY,
-  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  email      TEXT NOT NULL UNIQUE,
+  region     TEXT NOT NULL CHECK (region IN ('eu', 'us', 'world')),
   token_hash TEXT NOT NULL UNIQUE,
   expires_at TEXT NOT NULL,
   used_at    TEXT NULL,
   created_at TEXT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS account_email_verifications_account_idx
-  ON account_email_verifications(account_id, used_at);
+CREATE INDEX IF NOT EXISTS account_registrations_token_idx
+  ON account_registrations(token_hash, used_at);
+
+-- Abloesung der frueheren E-Mail-Verifikation an einem bereits angelegten Konto.
+DROP TABLE IF EXISTS account_email_verifications;
 
 -- Rollen werden im Session-Token als `roles` mitgeführt (Abschnitt 8.2).
 -- Bewusst ohne feste Werteliste im CHECK, damit neue Rollen keine Migration brauchen.
@@ -944,24 +991,26 @@ CREATE TABLE IF NOT EXISTS auth_request_throttles (
 
 ### 7.2 Spalten- und Constraint-Regeln
 
-| Tabelle.Spalte | Regel |
-| --- | --- |
-| `accounts.id` | UUIDv4, serverseitig erzeugt, nie aus Nutzereingaben |
-| `accounts.email` | normalisiert (getrimmt, kleingeschrieben), `UNIQUE` **je Datenbank** |
-| `accounts.region` | Heimatregion, nur Katalogcodes |
-| `accounts.status` | `unverified` → `active`; `locked`/`disabled` nur durch Betrieb |
-| `accounts.password_hash` | `pbkdf2-sha256$<iterationen>$<digest-base64url>` |
-| `accounts.password_salt` | 16 Byte Zufall, base64url |
-| `accounts.failed_login_count` | wird bei Erfolg auf `0` zurückgesetzt |
-| `account_roles.role` | freier Bezeichner (1 … 32 Zeichen), keine feste Werteliste im Schema |
-| `account_roles.(account_id, role)` | `PRIMARY KEY`, `ON DELETE CASCADE`; Rollen werden im Token mitgeführt |
-| `account_email_verifications.token_hash` | `SHA-256(token)` als Hex, `UNIQUE`, Klartext nie gespeichert |
-| `account_email_verifications.expires_at` | ISO-8601 UTC, `created_at + VERIFY_TOKEN_TTL_SECONDS` |
-| `auth_request_throttles.throttle_key` | `"<action>:<ip-hash>"`, Fenster wird beim ersten Treffer gesetzt |
-| `account_auth_codes.code_hash` | `SHA-256(code)` als Hex, Klartext nie gespeichert, Einmalnutzung über `used_at` |
-| `account_auth_codes.redirect_uri` | exakter Wert aus `APP_REDIRECT_URIS`; der Tausch prüft Identität |
+| Tabelle.Spalte                              | Regel                                                                                                        |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `accounts.id`                             | UUIDv4, serverseitig erzeugt, nie aus Nutzereingaben                                                         |
+| `accounts.email`                          | normalisiert (getrimmt, kleingeschrieben), `UNIQUE` **je Datenbank**                                 |
+| `accounts.region`                         | Heimatregion, nur Katalogcodes                                                                               |
+| `accounts.status`                         | entsteht als `active` (Aktivierung, 5.4); `locked`/`disabled` nur durch Betrieb |
+| `accounts.password_hash`                  | `pbkdf2-sha256$<iterationen>$<digest-base64url>`, immer gesetzt (kein Konto ohne Passwort) |
+| `accounts.password_salt`                  | 16 Byte Zufall, base64url                                                                                    |
+| `accounts.failed_login_count`             | wird bei Erfolg auf `0` zurückgesetzt                                                                     |
+| `account_roles.role`                      | freier Bezeichner (1 … 32 Zeichen), keine feste Werteliste im Schema                                        |
+| `account_roles.(account_id, role)`        | `PRIMARY KEY`, `ON DELETE CASCADE`; Rollen werden im Token mitgeführt                                   |
+| `account_registrations.email`             | normalisiert, `UNIQUE` **je Datenbank**: genau eine offene Registrierung pro Adresse |
+| `account_registrations.token_hash`        | `SHA-256(token)` als Hex, `UNIQUE`, Klartext nie gespeichert                       |
+| `account_registrations.expires_at`        | ISO-8601 UTC, `created_at + VERIFY_TOKEN_TTL_SECONDS`                             |
+| `account_registrations.used_at`           | gesetzt = Link eingelöst oder ersetzt; ein erneutes Senden rotiert den Token       |
+| `auth_request_throttles.throttle_key`     | `"<action>:<ip-hash>"`, Fenster wird beim ersten Treffer gesetzt                                           |
+| `account_auth_codes.code_hash`            | `SHA-256(code)` als Hex, Klartext nie gespeichert, Einmalnutzung über `used_at`                         |
+| `account_auth_codes.redirect_uri`         | exakter Wert aus `APP_REDIRECT_URIS`; der Tausch prüft Identität                                         |
 | `account_identities.provider`/`subject` | `UNIQUE(provider, subject)`; `subject` ist die stabile Provider-ID (`sub`), **nicht** die E-Mail |
-| `account_identities.email` | Kopie der Provider-E-Mail zum Zeitpunkt der Verknüpfung, nur informativ |
+| `account_identities.email`                | Kopie der Provider-E-Mail zum Zeitpunkt der Verknüpfung, nur informativ                                     |
 
 Zeitstempel sind ISO-8601 in UTC mit `Z` (`new Date().toISOString()`), damit Textvergleiche
 lexikografisch der Zeit entsprechen.
@@ -981,21 +1030,20 @@ npx wrangler d1 execute account-db-world-stg --remote --file database/main.sql -
 - Ein Versionsstand wird **nicht** geführt: der Inhalt von `main.sql` in Git ist der Stand.
 - Migrationen (`database/migrations/`) kommen erst, wenn eine Änderung nicht idempotent ausdrückbar
   ist; ab dann gilt: `main.sql` bleibt die Wahrheit, die Migration überführt bestehende Daten.
-- Prüfung nach dem Anwenden: `npx wrangler d1 execute account-db-world-stg --remote --command
-  "PRAGMA foreign_key_check"` muss leer bleiben.
+- Prüfung nach dem Anwenden: `npx wrangler d1 execute account-db-world-stg --remote --command "PRAGMA foreign_key_check"` muss leer bleiben.
 
 ### 7.4 Aufbewahrung und Datensparsamkeit
 
-| Daten | Aufbewahrung |
-| --- | --- |
-| `accounts` | bis zur Kontolöschung (MVP: keine Löschfunktion, Betrieb entscheidet) |
-| `account_roles` | mit dem Konto (`ON DELETE CASCADE`) |
-| `account_email_verifications` | abgelaufene/genutzte Zeilen dürfen nach 30 Tagen entfernt werden |
-| `auth_request_throttles` | Fenster älter als 24 h werden entfernt |
-| `account_auth_codes` | abgelaufene/genutzte Codes werden nach 24 h entfernt |
-| `account_identities` | nur Providerverschlüsselung, keine Provider-Tokens; Löschung mit dem Konto |
-| IP-Adressen | nie gespeichert, nur Tages-Hash für Limits |
-| Session-Tokens | nur im Cookie/Body, nie in D1 |
+| Daten                           | Aufbewahrung                                                                 |
+| ------------------------------- | ---------------------------------------------------------------------------- |
+| `accounts`                    | bis zur Kontolöschung (MVP: keine Löschfunktion, Betrieb entscheidet)      |
+| `account_roles`               | mit dem Konto (`ON DELETE CASCADE`)                                        |
+| `account_registrations` | offene Registrierungen; eingelöste/abgelaufene Zeilen dürfen nach 30 Tagen entfernt werden |
+| `auth_request_throttles`      | Fenster älter als 24 h werden entfernt                                      |
+| `account_auth_codes`          | abgelaufene/genutzte Codes werden nach 24 h entfernt                         |
+| `account_identities`          | nur Providerverschlüsselung, keine Provider-Tokens; Löschung mit dem Konto |
+| IP-Adressen                     | nie gespeichert, nur Tages-Hash für Limits                                  |
+| Session-Tokens                  | nur im Cookie/Body, nie in D1                                                |
 
 ---
 
@@ -1023,15 +1071,15 @@ v1.<base64url(payload)>.<base64url(HMAC-SHA-256(secret, "v1." + base64url(payloa
 
 Payload (JSON, kompakt, feste Schlüsselreihenfolge):
 
-| Claim | Typ | Bedeutung |
-| --- | --- | --- |
-| `sub` | string | `accounts.id` |
-| `email` | string | normalisierte E-Mail |
-| `region` | string | Heimatregion zur Ausstellungszeit |
-| `roles` | string[] | Rollen des Kontos (Abschnitt 8.2.1), immer vorhanden, ggf. leer |
-| `iat` | number | Ausstellung (Sekunden seit Epoche) |
-| `exp` | number | Ablauf (Sekunden seit Epoche) |
-| `jti` | string | Zufalls-ID (32 Hex) für spätere Revocation |
+| Claim      | Typ      | Bedeutung                                                       |
+| ---------- | -------- | --------------------------------------------------------------- |
+| `sub`    | string   | `accounts.id`                                                 |
+| `email`  | string   | normalisierte E-Mail                                            |
+| `region` | string   | Heimatregion zur Ausstellungszeit                               |
+| `roles`  | string[] | Rollen des Kontos (Abschnitt 8.2.1), immer vorhanden, ggf. leer |
+| `iat`    | number   | Ausstellung (Sekunden seit Epoche)                              |
+| `exp`    | number   | Ablauf (Sekunden seit Epoche)                                   |
+| `jti`    | string   | Zufalls-ID (32 Hex) für spätere Revocation                    |
 
 #### 8.2.1 Rollen im Token
 
@@ -1049,13 +1097,13 @@ Payload (JSON, kompakt, feste Schlüsselreihenfolge):
 - Rollen werden **nicht** an Browser-Endpunkten verwaltet; es gibt im MVP keine Rollenverwaltung.
 
 Regeln:
+
 - base64url ohne Padding (`+`→`-`, `/`→`_`, `=` entfernt).
 - Es gibt kein `alg`-Feld und keine JWT-Bibliothek; die Version steht fest im Präfix.
   Unbekanntes Präfix → `wrong_version`.
 - `exp > now` ist Pflicht; `iat > now + 60` wird als ungültig abgewiesen (Clock-Skew 60 s).
 - Signaturvergleich konstantzeitig; Länge des Tokens ist auf 4096 Zeichen begrenzt.
-- Rotation: `ACCOUNT_SESSION_SIGNING_SECRET` signiert, `ACCOUNT_SESSION_SIGNING_SECRET_PREVIOUS`
-  wird nur
+- Rotation: `SESSION_SIGNING_SECRET` signiert, `SESSION_SIGNING_SECRET_PREVIOUS` wird nur
   verifiziert. Nach Ablauf aller alten Tokens (`SESSION_TTL_SECONDS`) wird das Vorgänger-Secret
   entfernt.
 - Das Token enthält keine Rollen und keine Berechtigungen; Autorisierung entscheidet immer die
@@ -1071,13 +1119,23 @@ richtet sich deshalb nach dem Transportweg, nicht pauschal nach dem Vorhandensei
 
 Für jede zustandsändernde Anfrage (`POST`) der Klassen Public, Session und Server gilt:
 
-| `Sec-Fetch-Site` | `Origin`/`Referer` | Bewertung |
-| --- | --- | --- |
-| `cross-site` | vorhanden, **nicht** in `CORS_ALLOWED_ORIGINS` | `403 origin_forbidden` |
-| `cross-site` | vorhanden, in `CORS_ALLOWED_ORIGINS` | erlaubt, Double-Submit erforderlich |
-| `same-origin`, `same-site`, `none` | beliebig | erlaubt, Double-Submit erforderlich, wenn ein Session-Cookie mitgeht |
-| Header fehlt | `Origin`/`Referer` vorhanden | wie `cross-site` behandelt |
-| Header fehlt | weder `Origin` noch `Referer` (Worker, Backend, mobiler Client) | erlaubt **nur** bei `CLIENT_TRANSPORT_POLICY = "browser-and-native"`; sonst `403 client_transport_forbidden` |
+| `Sec-Fetch-Site`                       | `Origin`/`Referer`                                              | Bewertung                                                                                                              |
+| ---------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `cross-site`                           | vorhanden, **nicht** in `CORS_ALLOWED_ORIGINS`              | `403 origin_forbidden`                                                                                               |
+| `cross-site`                           | vorhanden, in `CORS_ALLOWED_ORIGINS`                              | erlaubt, Double-Submit erforderlich                                                                                    |
+| `same-origin`, `same-site`, `none` | beliebig                                                            | erlaubt, Double-Submit erforderlich, wenn ein Session-Cookie mitgeht                                                   |
+| Header fehlt                             | `Origin`/`Referer` vorhanden                                    | wie `cross-site` behandelt                                                                                           |
+| Header fehlt                             | weder `Origin` noch `Referer` (Worker, Backend, mobiler Client) | erlaubt **nur** bei `CLIENT_TRANSPORT_POLICY = "browser-and-native"`; sonst `403 client_transport_forbidden` |
+
+Umsetzungsverbindlich: `Sec-Fetch-Site` wird **zuerst** ausgewertet. Steht dort
+`same-origin`, `same-site` oder `none`, entfällt die `Origin`/`Referer`-Prüfung – der
+Double-Submit entscheidet allein. Das ist kein Schlupfloch, sondern notwendig: Browser und
+Datenschutz-Setups senden beim Same-Origin-POST teils keinen `Origin`, und die eigene
+`Referrer-Policy: no-referrer` entfernt den `Referer` (8.4). `origin_forbidden` entsteht
+deshalb nur bei `cross-site` oder bei fehlendem `Sec-Fetch-Site` **mit** fremdem
+`Origin`/`Referer`. Für den internen Aufruf der Oberfläche an die eigene API (6.2) gilt
+derselbe Weg: die Oberfläche prüft die Browser-Anfrage und reicht deren Origin weiter;
+fehlt er, wird der eigene Origin gesetzt.
 
 Zusätzlich gilt für alle Anfragen, die ein Session-Cookie tragen:
 
@@ -1126,8 +1184,9 @@ Browser nötig wäre. Muster C bleibt eine ausdrücklich zu aktivierende Erweite
 - Der Regionshinweis (`hint = "check_region"`, `region`, `retryWithRegion`) ist bewusst erlaubt und
   verrät nichts: er nennt nur die durchsuchte Region und die übrigen aktivierten Regionen, nie ob
   dort ein Konto existiert. Ein Angreifer erfährt damit nur, was er aus `GET /regions` ohnehin sieht.
-- Abweichend ist nur `403 email_unverified` – dieser Hinweis ist für die Nutzerführung erforderlich
-  und setzt die korrekte Kombination aus E-Mail und Passwort voraus.
+- Abweichende Fehlercodes gibt es nur dort, wo der Aufrufer den Token bereits besitzt
+  (`token_invalid`, `token_expired`, `token_used`, `account_exists`). Die verraten nichts: ohne den
+  Link ist keiner dieser Zustände erreichbar.
 - Regionsübergreifend wird **nicht** gesucht: Fehlversuche in `eu` erzeugen nie eine Antwort, die auf
   ein Konto in `us` schließen lässt (3.7).
 
@@ -1179,34 +1238,46 @@ await WorkerMailer.send(
 
 ### 9.2 Fallback ohne SMTP
 
-| Zustand | Verhalten |
-| --- | --- |
-| `MAIL_DELIVERY = "log"` | keine Netzwerkverbindung; die komplette Mail inklusive Link wird per `console.log` protokolliert; Rückgabe `{ delivery: "log" }` |
-| `MAIL_DELIVERY = "smtp"`, `ACCOUNT_EMAIL_ACCOUNT_PWD` fehlt | ebenfalls `log`-Verhalten, plus Warnung im Log |
-| `MAIL_DELIVERY = "smtp"`, Versand wirft | Log ohne PII (`code`, `host`, `port`), API antwortet `503 mail_unavailable` |
+| Zustand                                             | Verhalten                                                                                                                             |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `MAIL_DELIVERY = "log"`                           | keine Netzwerkverbindung; die komplette Mail inklusive Link wird per `console.log` protokolliert; Rückgabe `{ delivery: "log" }` |
+| `MAIL_DELIVERY = "smtp"`, `SMTP_PASSWORD` fehlt | ebenfalls `log`-Verhalten, plus Warnung im Log                                                                                      |
+| `MAIL_DELIVERY = "smtp"`, Versand wirft           | Log ohne PII (`code`, `host`, `port`), API antwortet `503 mail_unavailable`                                                   |
 
 Der `log`-Modus ist die Voreinstellung für `[env.local]`, damit lokale Tests ohne Postfach
 funktionieren. In Staging und Production ist `smtp` gesetzt.
 
 ### 9.3 Inhalte und Links
 
-- Verifikationslink: `{PUBLIC_BASE_URL}/verify?token=<token>&region=<code>`.
+- Aktivierungslink: `{PUBLIC_BASE_URL}/verify?token=<token>&region=<code>`.
   Bei Muster B werden `redirect_uri` und `state` zusätzlich durchgereicht:
   `&redirect_uri=<url>&state=<state>`, damit der Nutzer nach der Bestätigung direkt in die App
   zurückkehrt. Beide Werte werden beim Erzeugen des Links gegen `APP_REDIRECT_URIS` geprüft.
-- Betreff: „Bitte bestätige deine E-Mail-Adresse“.
-- Text- und HTML-Variante, deutsch, ohne Tracking-Pixel und ohne externes CSS.
+- Betreff: „Aktiviere dein myQR24-Konto“.
+- Text- und HTML-Variante, deutsch, ohne Tracking-Pixel und ohne externes CSS. Pflichtinhalte:
+  1. Anlass: „Du hast für myQR24 ein Konto mit dieser E-Mail-Adresse angelegt.“
+  2. Handlung: „Bitte bestätige deine E-Mail-Adresse und lege dabei dein Passwort fest.“
+  3. Gültigkeit: „Der Link ist 48 Stunden gültig und kann nur einmal verwendet werden.“
+  4. Wirkung: „Erst nach dem Absenden des Formulars ist dein Konto aktiv und für die Anmeldung
+     freigeschaltet.“
+  5. **Nicht angefordert:** „Wenn du diese Registrierung nicht angefordert hast, ignoriere diese
+     E-Mail. Es wird dann kein Konto aktiviert. Sollte sich jemand mit deiner Adresse angemeldet
+     haben, ist keine weitere Aktion nötig – der Zugang bleibt gesperrt.“
+  6. Herkunft: „Du erhältst diese Nachricht, weil diese Adresse für ein Konto bei myQR24 eingetragen
+     wurde.“
+- Der Link steht zusätzlich als reiner Text in der Mail (kopierbar, auch wenn der Button fehlt).
 - „Konto existiert bereits“-Mail enthält **keinen** Token, sondern nur den Hinweis auf Login und
   Passwort-Reset (letzterer ist nicht Teil des MVP – der Text verweist auf den Support).
-- Der Token ist 48 h gültig und einmal verwendbar.
+- Der Token ist 48 h gültig und einmal verwendbar; ein erneuter Versand ersetzt ihn.
 
 ### 9.4 Fehlerverhalten in der API
 
-| Fall | Antwort |
-| --- | --- |
-| Registrierung erfolgreich, Mail versendet | `202 pending_verification` |
-| Registrierung gespeichert, Mail fehlgeschlagen | `503 mail_unavailable`; Datensatz und Token bleiben |
-| E-Mail bereits vorhanden | `202 pending_verification` (Mail „Konto existiert bereits“) |
+| Fall                                           | Antwort                                                         |
+| ---------------------------------------------- | --------------------------------------------------------------- |
+| Registrierung erfolgreich, Mail versendet      | `202 pending_verification`                                    |
+| Registrierung gespeichert, Mail fehlgeschlagen | `503 mail_unavailable`; Registrierung und Token bleiben        |
+| E-Mail bereits vorhanden (Konto)               | `202 pending_verification` (Mail „Konto existiert bereits“) |
+| Adresse hat bereits eine offene Registrierung  | `202 pending_verification`, alter Link wird ersetzt            |
 
 ---
 
@@ -1289,11 +1360,9 @@ apps/account-app/
   tsconfig.json                      # ES2022, WebWorker, strict
   wrangler.toml                      # [env.local] [env.staging] [env.production]
   .dev.vars.example
-  scripts/deploy-account-app.ps1     # Deployment nach local/staging/production
   database/main.sql                  # kanonisches D1-Schema (idempotent, einzige Quelle)
   src/index.ts                       # fetch: Config, Region, Dispatch
   src/config.ts                      # Var-Validierung und Normalisierung
-  src/context.ts                     # Request-Kontext: Config, Region, DB, Secrets
   src/regions.ts                     # Katalog, Auflösung, Dropdown-Daten
   src/secrets.ts                     # readSecret() für String und Secrets-Store-Binding
   src/env.ts                         # AccountEnv-Typ
@@ -1305,23 +1374,20 @@ apps/account-app/
   src/security/csrf.ts               # Herkunftsprüfung (Sec-Fetch-Site) + Double-Submit
   src/security/client-transport.ts   # Transport-Policy (Muster C, Default browser-only)
   src/security/redirect.ts           # APP_REDIRECT_URIS-Allowlist für Muster B
-  src/db/accounts.ts                 # Konten und Rollen
   src/db/auth-codes.ts               # Einmal-Codes (Muster B)
-  src/db/verifications.ts
+  src/db/identities.ts               # Provider-Verknüpfungen (vorbereitet, Abschnitt 16)
+  src/db/accounts.ts                 # Konten, Rollen
+  src/db/registrations.ts
   src/db/throttle.ts
   src/mail/mailer.ts
   src/mail/templates.ts
   src/api/app.ts                     # Hono-App der JSON-API (Routen ohne Präfix)
-  src/ui/app.ts                      # Hono-App der HTML-Seiten (ruft intern die API)
+  src/ui/app.ts                      # Hono-App der HTML-Seiten
   src/ui/layout.ts
   src/ui/pages.ts
-  test/support/sqlite-d1.mjs         # D1-Teilmenge über node:sqlite
-  test/support/harness.mjs           # Test-Umgebung mit zwei SQLite-Regionen
-  test/*.test.mjs
+  test/support/sqlite-d1.ts          # D1-Teilmenge über node:sqlite
+  test/*.test.ts
 ```
-
-`src/db/identities.ts` entsteht mit der OAuth-Umsetzung (Abschnitt 16); die Tabelle
-`account_identities` ist bereits vorhanden.
 
 ---
 
@@ -1344,18 +1410,11 @@ braucht ihre eigene Datenbank – es gibt keinen Fallback (3.4).
 
 ### 12.2 `.dev.vars`
 
-Die Schlüssel sind die **umgebungsunabhängigen Binding-Namen** (ohne `_S01`/`_P01`); nur die
-`secret_name` in `wrangler.toml` tragen das Umgebungssuffix:
-
 ```
-ACCOUNT_SESSION_SIGNING_SECRET='local-session-signing-secret-change-me-000001'
-ACCOUNT_FRONTEND_API_KEY='local-frontend-api-key-change-me-0000000002'
-ACCOUNT_EMAIL_ACCOUNT_PWD=''
+SESSION_SIGNING_SECRET='local-session-signing-secret-change-me-000001'
+FRONTEND_API_KEY='local-frontend-api-key-change-me-0000000002'
+SMTP_PASSWORD=''
 ```
-
-`ACCOUNT_EMAIL_ACCOUNT_PWD` bleibt lokal **leer**, solange `MAIL_DELIVERY = "log"` gilt; dann wird
-kein SMTP-Passwort gebraucht. Für echten Mailversand aus der lokalen Umgebung wird das
-Dogado-Postfach-Passwort dort eingetragen (einfach gequotet) – es ist nie im Repo.
 
 Alle Werte sind synthetisch, einfach gequotet (dotenv-sicher) und niemals produktiv.
 `.dev.vars` steht in `.gitignore`.
@@ -1382,29 +1441,29 @@ git diff --check
 
 ## 13. Abweichungen zur Ausgangsfassung
 
-| Thema | Ausgangsfassung | Diese Fassung | Begründung |
-| --- | --- | --- | --- |
-| API-Pfad | fest `/api/v1` | `API_BASE_PATH` konfigurierbar | Pfad je Umgebung/Frontend anpassbar |
-| Datenbank | ein Binding `DB` | `DB_WORLD` aktiv, `DB_EU`/`DB_US` vorbereitet | regionale Datenbanken gefordert |
-| Region | nicht vorhanden | Katalog, Dropdown mit Flagge, Vorauswahl = `WORKER_REGION` | Regionswahl ohne Standortbezug |
-| Regionsfallback | nicht vorhanden | **keiner**: Region ohne Binding → `503 region_unavailable` | ein Konto gehört zu genau einer Region |
-| Mehrfachregistrierung | nicht betrachtet | erlaubt, eigenständige Identitäten je Region | Nutzerwunsch, keine Verknüpfung |
-| Login-Fehler | neutral | neutral **plus** Regionshinweis (`region`, `hint`, `retryWithRegion`) | falsche Region ist der häufigste Fehlbedarf |
-| Secrets | `wrangler secret put` | Secrets-Store-Bindings + `readSecret()` | Repo-Konvention, kein Secret in `.toml` |
-| `password_hash` | Hash/Salt unbestimmt | `pbkdf2-sha256$<iter>$<digest>` + `password_salt` | wie `pin-hash.ts`, upgradbar |
-| Session-Token | „z. B. JWT“ | `v1.<payload>.<sig>`, kein `alg` | keine Algorithmus-Verwirrung |
-| API-Key | „Header dokumentiert“ | nur Server-Endpunkte; Browser nutzt Origin/CSRF | Key darf nicht in den Browser |
-| Registrierung | nicht festgelegt | immer `202 pending_verification` | keine E-Mail-Enumeration |
-| CORS | „sauber konfigurieren“ | exakte Allowlist, fail-closed | keine Wildcards |
-| Mail-Fallback | nur Fehlermeldung | `MAIL_DELIVERY = smtp \| log` | lokale Entwicklung ohne Postfach |
-| Schema | zwei Tabellen | sechs Tabellen (`accounts`, `account_roles`, `account_email_verifications`, `account_auth_codes`, `account_identities`, `auth_request_throttles`) | Limits, Datenintegrität, Rollen, Integrations- und OAuth-Vorbereitung |
-| App-Integration | nicht vorhanden | Muster B (Hosted Login + Einmal-Code) und A (JSON-Login), Muster C vorbereitet | Login in fremden Apps ohne Secrets im Client |
-| CSRF-Bootstrap | nur auf HTML-Seiten | `GET /csrf` zusätzlich für JSON-Frontends | SPA kann Double-Submit erfüllen |
-| Herkunftsprüfung | `Origin`-Pflicht, sonst `403` | `Sec-Fetch-Site`-Matrix, CSRF nur mit Cookie | native Clients bleiben erweiterbar, Browser bleibt geschützt |
-| Identitätsanbieter | nicht vorgesehen | Schema `account_identities` + Vertrag vorbereitet | Google/OAuth später ohne Bruch und ohne Schema-Umbau |
-| Rollen | nicht vorgesehen | `account_roles` + `roles`-Claim im Token | Rollen ohne Schemamigration erweiterbar |
-| Schema-Workflow | Migrationen ab Tag 1 | `database/main.sql` idempotent, Migrationen erst bei Bedarf | ein Schritt weniger im Staging-Ablauf |
-| Worker-Framework | nicht festgelegt | **Hono** für API und UI | Auftragsvorgabe, im Repo etabliert |
+| Thema                 | Ausgangsfassung                   | Diese Fassung                                                                                                                                                 | Begründung                                                            |
+| --------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| API-Pfad              | fest `/api/v1`                  | `API_BASE_PATH` konfigurierbar                                                                                                                              | Pfad je Umgebung/Frontend anpassbar                                    |
+| Datenbank             | ein Binding `DB`                | `DB_WORLD` aktiv, `DB_EU`/`DB_US` vorbereitet                                                                                                           | regionale Datenbanken gefordert                                        |
+| Region                | nicht vorhanden                   | Katalog, Dropdown mit Flagge, Vorauswahl = `WORKER_REGION`                                                                                                  | Regionswahl ohne Standortbezug                                         |
+| Regionsfallback       | nicht vorhanden                   | **keiner**: Region ohne Binding → `503 region_unavailable`                                                                                           | ein Konto gehört zu genau einer Region                                |
+| Mehrfachregistrierung | nicht betrachtet                  | erlaubt, eigenständige Identitäten je Region                                                                                                                | Nutzerwunsch, keine Verknüpfung                                       |
+| Login-Fehler          | neutral                           | neutral **plus** Regionshinweis (`region`, `hint`, `retryWithRegion`)                                                                             | falsche Region ist der häufigste Fehlbedarf                           |
+| Secrets               | `wrangler secret put`           | Secrets-Store-Bindings + `readSecret()`                                                                                                                     | Repo-Konvention, kein Secret in `.toml`                              |
+| `password_hash`     | Hash/Salt unbestimmt              | `pbkdf2-sha256$<iter>$<digest>` + `password_salt`                                                                                                         | wie `pin-hash.ts`, upgradbar                                         |
+| Session-Token         | „z. B. JWT“                     | `v1.<payload>.<sig>`, kein `alg`                                                                                                                          | keine Algorithmus-Verwirrung                                           |
+| API-Key               | „Header dokumentiert“           | nur Server-Endpunkte; Browser nutzt Origin/CSRF                                                                                                               | Key darf nicht in den Browser                                          |
+| Registrierung         | nicht festgelegt                  | immer `202 pending_verification`                                                                                                                            | keine E-Mail-Enumeration                                               |
+| CORS                  | „sauber konfigurieren“          | exakte Allowlist, fail-closed                                                                                                                                 | keine Wildcards                                                        |
+| Mail-Fallback         | nur Fehlermeldung                 | `MAIL_DELIVERY = smtp \| log`                                                                                                                                | lokale Entwicklung ohne Postfach                                       |
+| Schema                | zwei Tabellen                     | sechs Tabellen (`accounts`, `account_roles`, `account_registrations`, `account_auth_codes`, `account_identities`, `auth_request_throttles`) | Limits, Datenintegrität, Rollen, Integrations- und OAuth-Vorbereitung |
+| App-Integration       | nicht vorhanden                   | Muster B (Hosted Login + Einmal-Code) und A (JSON-Login), Muster C vorbereitet                                                                                | Login in fremden Apps ohne Secrets im Client                           |
+| CSRF-Bootstrap        | nur auf HTML-Seiten               | `GET /csrf` zusätzlich für JSON-Frontends                                                                                                                 | SPA kann Double-Submit erfüllen                                       |
+| Herkunftsprüfung     | `Origin`-Pflicht, sonst `403` | `Sec-Fetch-Site`-Matrix, CSRF nur mit Cookie                                                                                                                | native Clients bleiben erweiterbar, Browser bleibt geschützt          |
+| Identitätsanbieter   | nicht vorgesehen                  | Schema `account_identities` + Vertrag vorbereitet                                                                                                           | Google/OAuth später ohne Bruch und ohne Schema-Umbau                  |
+| Rollen                | nicht vorgesehen                  | `account_roles` + `roles`-Claim im Token                                                                                                                  | Rollen ohne Schemamigration erweiterbar                                |
+| Schema-Workflow       | Migrationen ab Tag 1              | `database/main.sql` idempotent, Migrationen erst bei Bedarf                                                                                                 | ein Schritt weniger im Staging-Ablauf                                  |
+| Worker-Framework      | nicht festgelegt                  | **Hono** für API und UI                                                                                                                                | Auftragsvorgabe, im Repo etabliert                                     |
 
 ---
 
@@ -1431,11 +1490,11 @@ git diff --check
 
 ### 15.1 Übersicht
 
-| Muster | Status | Transport | Credential | Typischer Aufrufer |
-| --- | --- | --- | --- | --- |
-| **B – Hosted Login + Einmal-Code** | **Hauptweg (MVP)** | Browser-Redirect, Code-Tausch serverseitig | `POST /token` mit API-Key | App mit Backend (z. B. `apps/tag-control-plane`), PHP, Node, Worker |
-| **A – Eingebettetes JSON-Login** | **MVP, zusätzlich** | `fetch` cross-origin | CSRF-Bootstrap + Bearer-Token | SPA, JSON-Frontend |
-| **C – Native/origin-loser Client** | **nur vorbereitet, Default aus** | `fetch` ohne Browser-Kontext | Bearer-Token | mobile App, CLI |
+| Muster                                    | Status                                 | Transport                                  | Credential                    | Typischer Aufrufer                                                    |
+| ----------------------------------------- | -------------------------------------- | ------------------------------------------ | ----------------------------- | --------------------------------------------------------------------- |
+| **B – Hosted Login + Einmal-Code** | **Hauptweg (MVP)**               | Browser-Redirect, Code-Tausch serverseitig | `POST /token` mit API-Key   | App mit Backend (z. B. `apps/tag-control-plane`), PHP, Node, Worker |
+| **A – Eingebettetes JSON-Login**   | **MVP, zusätzlich**             | `fetch` cross-origin                     | CSRF-Bootstrap + Bearer-Token | SPA, JSON-Frontend                                                    |
+| **C – Native/origin-loser Client** | **nur vorbereitet, Default aus** | `fetch` ohne Browser-Kontext             | Bearer-Token                  | mobile App, CLI                                                       |
 
 Alle drei Muster erzeugen **dasselbe** Session-Token (`v1.<payload>.<sig>`). Die Zielanwendung muss
 die Account-Datenbank nie kennen.
@@ -1530,14 +1589,14 @@ die Policy freischaltet, akzeptiert, dass jeder Client mit gültigen Zugangsdate
 
 ### 15.5 Kompatibilität mit der Control-Plane-Auth-API
 
-| Control Plane (`apps/tag-control-plane`, `v1/auth/*`) | Account-App |
-| --- | --- |
-| `GET v1/auth/csrf` → `{ csrf_token }` | `GET {API_BASE_PATH}/csrf` → `{ csrf_token }` |
-| `POST v1/auth/login` → `{ result, correlation_id }` | `POST {API_BASE_PATH}/login` → `{ status, token, expiresAt, user, region }` |
+| Control Plane (`apps/tag-control-plane`, `v1/auth/*`)             | Account-App                                                                                     |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `GET v1/auth/csrf` → `{ csrf_token }`                            | `GET {API_BASE_PATH}/csrf` → `{ csrf_token }`                                              |
+| `POST v1/auth/login` → `{ result, correlation_id }`              | `POST {API_BASE_PATH}/login` → `{ status, token, expiresAt, user, region }`                |
 | `GET v1/auth/session` → `{ authenticated, user }`, immer `200` | `GET {API_BASE_PATH}/session` → `{ authenticated, user, expiresAt }`, `401` ohne Session |
-| `POST v1/auth/logout` | `POST {API_BASE_PATH}/logout` |
-| Cookie-Session (`same_site=lax`) | Cookie-Session (`SameSite` per Var) **oder** Bearer |
-| kein Token im Body | Token im Body **und** als Cookie |
+| `POST v1/auth/logout`                                               | `POST {API_BASE_PATH}/logout`                                                                 |
+| Cookie-Session (`same_site=lax`)                                    | Cookie-Session (`SameSite` per Var) **oder** Bearer                                     |
+| kein Token im Body                                                    | Token im Body **und** als Cookie                                                          |
 
 Bewusster Unterschied: die Account-App ist API-first und liefert das Token zusätzlich im Body, weil
 andere Worker und native Clients es brauchen. `correlation_id` wird nicht eingeführt.
@@ -1562,22 +1621,22 @@ Richtig ist: nach der Aktivierung entsteht **kein** neues Tokenformat. `verifySe
 
 Ein Provider ist ein Objekt mit:
 
-| Feld | Bedeutung |
-| --- | --- |
-| `code` | `google` (einziger Wert im Schema `CHECK`) |
-| `authorizationEndpoint` | Start-URL des Providers |
-| `tokenEndpoint` | Tausch von `code` gegen `id_token` |
-| `issuer` | erlaubte `iss`-Werte (Google: `accounts.google.com`, `https://accounts.google.com`) |
-| `jwksUri` | Quelle der Signaturschlüssel |
-| `scope` | `openid email profile` |
+| Feld                      | Bedeutung                                                                                 |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| `code`                  | `google` (einziger Wert im Schema `CHECK`)                                            |
+| `authorizationEndpoint` | Start-URL des Providers                                                                   |
+| `tokenEndpoint`         | Tausch von `code` gegen `id_token`                                                    |
+| `issuer`                | erlaubte `iss`-Werte (Google: `accounts.google.com`, `https://accounts.google.com`) |
+| `jwksUri`               | Quelle der Signaturschlüssel                                                             |
+| `scope`                 | `openid email profile`                                                                  |
 
 ### 16.3 Endpunkte (nach Aktivierung)
 
-| Endpunkt | Zweck |
-| --- | --- |
-| `GET {API_BASE_PATH}/auth/{provider}/start?redirect_uri=…&state=…` | erzeugt `state` + PKCE, leitet zum Provider |
-| `GET {API_BASE_PATH}/auth/{provider}/callback?code=…&state=…` | tauscht Code, prüft `id_token`, verknüpft Konto und stellt die Session aus |
-| `POST {API_BASE_PATH}/auth/{provider}/id-token` | In-App-Variante: die App sendet ein `id_token` (Google Identity Services) und erhält `{ status, token, expiresAt, user }` |
+| Endpunkt                                                               | Zweck                                                                                                                          |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `GET {API_BASE_PATH}/auth/{provider}/start?redirect_uri=…&state=…` | erzeugt `state` + PKCE, leitet zum Provider                                                                                  |
+| `GET {API_BASE_PATH}/auth/{provider}/callback?code=…&state=…`      | tauscht Code, prüft `id_token`, verknüpft Konto und stellt die Session aus                                                 |
+| `POST {API_BASE_PATH}/auth/{provider}/id-token`                      | In-App-Variante: die App sendet ein `id_token` (Google Identity Services) und erhält `{ status, token, expiresAt, user }` |
 
 Prüfungen sind für alle drei Wege identisch: Signatur gegen `jwksUri`, `iss` in der Allowlist,
 `aud` gleich der konfigurierten Client-ID, `exp`/`iat` im Toleranzfenster, `state` einmalig und
@@ -1592,11 +1651,10 @@ Die Callback-URL beim Anbieter ist fest aus der Konfiguration abgeleitet:
 
 1. Provider-Konto wird über `account_identities(provider, subject)` gesucht → gefunden: dieses Konto.
 2. Nicht gefunden, **aber** Provider-E-Mail ist verifiziert und existiert als `accounts.email` →
-   Identität wird verknüpft; ein Konto mit `status = 'unverified'` wird dabei auf `active` gesetzt
-   und erhält `email_verified_at`.
+   Identität wird verknüpft (das Konto ist bereits `active`, weil es nur nach Aktivierung entsteht).
 3. Nicht gefunden, Provider-E-Mail nicht verifiziert → **kein** automatisches Verknüpfen; es
-   entsteht ein neues Konto mit `status = 'unverified'`, die Verifikation läuft über den
-   bestehenden Mailweg.
+   entsteht eine offene Registrierung in `account_registrations`, und die Aktivierung läuft über
+   den bestehenden Mailweg (5.3/5.4). Erst danach existiert ein Konto.
 4. Ein Konto darf mehrere Provider haben; ein Provider-Subject gehört genau zu einem Konto
    (`UNIQUE(provider, subject)`).
 5. Konten ohne Passwort: `password_hash = 'unusable'` und ein Zufalls-Salt. `verifyPassword()`
@@ -1606,25 +1664,25 @@ Die Callback-URL beim Anbieter ist fest aus der Konfiguration abgeleitet:
 
 ### 16.5 Konfiguration (vorbereitet)
 
-| Name | Typ | Wert |
-| --- | --- | --- |
-| `OAUTH_PROVIDERS` | Var | `""` (deaktiviert) oder `google` |
-| `OAUTH_GOOGLE_CLIENT_ID` | Var | Client-ID der Google-Cloud-Konsole |
-| `OAUTH_GOOGLE_CLIENT_SECRET` | Secret | `ACCOUNT_OAUTH_GOOGLE_CLIENT_SECRET_S01` / `_P01` |
-| `APP_REDIRECT_URIS` | Var | Rücksprungziele der aufrufenden Apps (15.2); die Provider-Callback-URL wird daraus **nicht** abgeleitet |
+| Name                           | Typ    | Wert                                                                                                           |
+| ------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------- |
+| `OAUTH_PROVIDERS`            | Var    | `""` (deaktiviert) oder `google`                                                                           |
+| `OAUTH_GOOGLE_CLIENT_ID`     | Var    | Client-ID der Google-Cloud-Konsole                                                                             |
+| `OAUTH_GOOGLE_CLIENT_SECRET` | Secret | `ACCOUNT_OAUTH_GOOGLE_CLIENT_SECRET_S01` / `_P01`                                                          |
+| `APP_REDIRECT_URIS`          | Var    | Rücksprungziele der aufrufenden Apps (15.2); die Provider-Callback-URL wird daraus **nicht** abgeleitet |
 
 Ohne `OAUTH_PROVIDERS` antworten alle `/auth/*`-Pfade mit `404 not_found`; die Fähigkeit ist dann
 vollständig abwesend statt halb aktiv.
 
 ### 16.6 Fehlercodes (vorbereitet)
 
-| Code | HTTP | Bedeutung |
-| --- | --- | --- |
-| `provider_disabled` | 404 | `OAUTH_PROVIDERS` enthält den Anbieter nicht |
-| `provider_denied` | 403 | Nutzer hat beim Anbieter abgelehnt |
-| `provider_error` | 502 | Tausch oder Signaturprüfung fehlgeschlagen |
-| `provider_email_unverified` | 403 | Provider meldet keine verifizierte E-Mail |
-| `state_invalid` | 400 | `state` unbekannt, abgelaufen oder bereits verbraucht |
+| Code                          | HTTP | Bedeutung                                               |
+| ----------------------------- | ---- | ------------------------------------------------------- |
+| `provider_disabled`         | 404  | `OAUTH_PROVIDERS` enthält den Anbieter nicht         |
+| `provider_denied`           | 403  | Nutzer hat beim Anbieter abgelehnt                      |
+| `provider_error`            | 502  | Tausch oder Signaturprüfung fehlgeschlagen             |
+| `provider_email_unverified` | 403  | Provider meldet keine verifizierte E-Mail               |
+| `state_invalid`             | 400  | `state` unbekannt, abgelaufen oder bereits verbraucht |
 
 ### 16.7 Aktivierungs-Runbook
 

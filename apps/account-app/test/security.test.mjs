@@ -34,6 +34,42 @@ describe("Herkunft und CSRF (ACC-TC-SEC-001…003, DISP-004)", () => {
     expect((await noCsrf.json()).error.code).toBe("csrf_invalid");
   });
 
+  it("erlaubt Same-Origin-Formulare ohne Origin-Header (Regression zu 8.3)", async () => {
+    const { env } = createEnv();
+    const csrf = await fetchCsrf(env);
+
+    /* Safari und Datenschutz-Setups senden beim Same-Origin-POST teils nur
+     * `Sec-Fetch-Site` – der Double-Submit muss dann allein entscheiden. */
+    const sameOrigin = await call(env, "/api/v1/login", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "sec-fetch-site": "same-origin",
+        "x-csrf-token": csrf.token,
+        cookie: csrf.cookie,
+      },
+      body: JSON.stringify({ email: "anna@example.com", password: PASSWORD }),
+    });
+
+    expect(sameOrigin.status).toBe(401);
+    expect((await sameOrigin.json()).error.code).toBe("invalid_credentials");
+
+    /* Ohne Origin/Referer, aber mit `Sec-Fetch-Site: cross-site` bleibt gesperrt. */
+    const crossSite = await call(env, "/api/v1/login", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "sec-fetch-site": "cross-site",
+        "x-csrf-token": csrf.token,
+        cookie: csrf.cookie,
+      },
+      body: JSON.stringify({ email: "anna@example.com", password: PASSWORD }),
+    });
+
+    expect(crossSite.status).toBe(403);
+    expect((await crossSite.json()).error.code).toBe("origin_forbidden");
+  });
+
   it("erlaubt origin-lose Clients nur mit passender Policy (CLIENT-001/002)", async () => {
     const strict = createEnv();
     const blocked = await call(strict.env, "/api/v1/login", {
