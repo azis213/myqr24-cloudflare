@@ -20,7 +20,9 @@ describe("Konfiguration (Build fail-closed)", () => {
 
     expect(site.accountBaseUrl).toBe("https://account.test");
     expect(site.appBaseUrl).toBe("https://app.test");
-    expect(site.callbackUrl).toBe("https://app.test/auth/callback");
+    /* Rücksprung nach dem Login zeigt auf den PKCE-Callback. */
+    expect(site.callbackUrl).toBe("https://www.test/auth/callback");
+    expect(site.appTagsUrl).toBe("https://app.test/tags");
     expect(site.exampleTagUrl).toBe("https://s.test/t/a1b2c3d4");
     expect(site.isStaging).toBe(true);
     expect(site.noindex).toBe(true);
@@ -61,7 +63,7 @@ describe("Konfiguration (Build fail-closed)", () => {
     expect(register.origin + register.pathname).toBe("https://account.test/register");
 
     for (const url of [login, register]) {
-      expect(url.searchParams.get("redirect_uri")).toBe("https://app.test/auth/callback");
+      expect(url.searchParams.get("redirect_uri")).toBe("https://www.test/auth/callback");
       expect(url.searchParams.get("lang")).toBe("de");
       expect(url.searchParams.get("region")).toBe("eu");
     }

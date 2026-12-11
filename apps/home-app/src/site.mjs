@@ -95,6 +95,12 @@ export function loadSite({ env = process.env, target = "" } = {}) {
   const accountOrigin = requireHttpUrl("ACCOUNT_BASE_URL", accountBaseUrl);
   const appOrigin = requireHttpUrl("APP_BASE_URL", appBaseUrl);
 
+  if (siteUrl === "") {
+    throw new SiteConfigError(
+      "SITE_URL fehlt (wird als Rücksprungziel nach dem Login gebraucht).",
+    );
+  }
+
   const exampleTagId = read("EXAMPLE_TAG_ID");
   const scanBaseUrl = read("SCAN_BASE_URL");
 
@@ -106,7 +112,15 @@ export function loadSite({ env = process.env, target = "" } = {}) {
 
   const envName = read("SITE_ENV") === "" ? requested : read("SITE_ENV").toLowerCase();
   const isStaging = envName !== "production";
-  const callbackUrl = `${appOrigin}/auth/callback`;
+
+  /*
+   * Rücksprungziel nach dem gehosteten Login (Muster B + PKCE).
+   * Die Startseite ist ein öffentlicher Client: sie schickt eine
+   * `code_challenge` mit und tauscht den Code auf `/auth/callback` selbst gegen
+   * ein Token (`POST /api/v1/token`, ohne API-Key). Cookies der account-app
+   * werden dafür nicht benötigt.
+   */
+  const callbackUrl = `${siteUrl}/auth/callback`;
 
   const site = {
     env: envName,
@@ -115,6 +129,7 @@ export function loadSite({ env = process.env, target = "" } = {}) {
     accountBaseUrl: accountOrigin,
     appBaseUrl: appOrigin,
     callbackUrl,
+    appTagsUrl: `${appOrigin}/tags`,
     scanBaseUrl,
     exampleTagId,
     exampleTagUrl: exampleTagId === "" ? "" : `${scanBaseUrl}${exampleTagId}`,

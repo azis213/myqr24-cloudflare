@@ -15,6 +15,7 @@ import {
   recordSuccessfulLogin,
 } from "../db/accounts";
 import { consumeAuthCode } from "../db/auth-codes";
+import { deleteCodeChallenge, findCodeChallenge } from "../db/pkce";
 import {
   findRegistrationByEmail,
   findRegistrationByTokenHash,
@@ -25,6 +26,7 @@ import { consumeThrottle } from "../db/throttle";
 import type { AccountEnv } from "../env";
 import {
   NO_STORE_HEADERS,
+  PKCE_VERIFIER_PATTERN,
   bearerToken,
   buildCookie,
   clearCookie,
@@ -34,7 +36,9 @@ import {
   nowIso,
   randomToken,
   readCookie,
+  sha256Base64Url,
   sha256Hex,
+  timingSafeEqual,
 } from "../http";
 import { deliverMail } from "../mail/mailer";
 import { renderAccountExistsMail, renderActivationMail } from "../mail/templates";
@@ -815,14 +819,6 @@ app.post("/token", async (c) => {
   const context = contextOf(c);
   const { config, secrets } = context;
 
-  if (secrets.frontendApiKey === "") {
-    return fail(503, "api_key_disabled", "API-Key ist auf dieser Umgebung nicht konfiguriert.");
-  }
-
-  if (!hasValidApiKey(c.req.raw, secrets.frontendApiKey)) {
-    return fail(401, "unauthorized", "Nicht autorisiert.");
-  }
-
   const body = await readJsonBody(c);
 
   if (!body.ok) {
@@ -831,14 +827,48 @@ app.post("/token", async (c) => {
 
   const code = typeof body.body.code === "string" ? body.body.code.trim() : "";
   const redirectUri = typeof body.body.redirect_uri === "string" ? body.body.redirect_uri : "";
+  const codeVerifier =
+    typeof body.body.code_verifier === "string" ? body.body.code_verifier.trim() : "";
 
   if (code.length < 16 || code.length > 512 || redirectUri === "") {
     return fail(400, "code_invalid", "Der Code ist ungültig.");
   }
 
+  const codeHash = await sha256Hex(code);
+  const challenge = await findCodeChallenge(context.db, codeHash);
+
+  /*
+   * Zwei Client-Klassen:
+   * - öffentlicher Client (SPA/statische Seite): PKCE, kein API-Key. Der Code
+   *   allein ist wertlos, weil der Verifier nur im Browser liegt.
+   * - Server-Client: API-Key wie bisher; hat der Code eine Challenge, ist der
+   *   Verifier auch dort Pflicht (kein Umgehen der Bindung).
+   */
+  if (challenge !== null || codeVerifier !== "") {
+    if (
+      challenge === null ||
+      codeVerifier === "" ||
+      !PKCE_VERIFIER_PATTERN.test(codeVerifier)
+    ) {
+      return fail(400, "invalid_grant", "Die PKCE-Prüfung ist fehlgeschlagen.");
+    }
+
+    if (!timingSafeEqual(await sha256Base64Url(codeVerifier), challenge.challenge)) {
+      return fail(400, "invalid_grant", "Die PKCE-Prüfung ist fehlgeschlagen.");
+    }
+  } else {
+    if (secrets.frontendApiKey === "") {
+      return fail(503, "api_key_disabled", "API-Key ist auf dieser Umgebung nicht konfiguriert.");
+    }
+
+    if (!hasValidApiKey(c.req.raw, secrets.frontendApiKey)) {
+      return fail(401, "unauthorized", "Nicht autorisiert.");
+    }
+  }
+
   const nowMillis = Date.now();
   const consumed = await consumeAuthCode(context.db, {
-    codeHash: await sha256Hex(code),
+    codeHash,
     redirectUri,
     now: nowIso(nowMillis),
     nowMillis,
@@ -853,6 +883,10 @@ app.post("/token", async (c) => {
     } as const;
 
     return fail(400, consumed.reason, messages[consumed.reason]);
+  }
+
+  if (challenge !== null) {
+    await deleteCodeChallenge(context.db, codeHash);
   }
 
   if (secrets.sessionSigning === "") {

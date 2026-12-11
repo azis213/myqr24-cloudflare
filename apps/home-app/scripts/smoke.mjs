@@ -95,6 +95,18 @@ try {
 
   const { response: root } = await fetchWithRetry(`${baseUrl}/`);
   check("GET / leitet um", root.status === 301 || root.status === 302, `Status ${root.status}`);
+
+  /*
+   * Login-Rücksprung: Die Seite muss erreichbar sein und den PKCE-Tausch
+   * anstoßen. Achtung: `/auth/callback` ohne Schrägstrich antwortet 308.
+   */
+  const { response: callback } = await fetchWithRetry(`${baseUrl}/auth/callback/?code=smoke`);
+  const callbackHtml = await callback.text();
+  check(
+    "GET /auth/callback/?code=… -> 200 mit PKCE-Seite",
+    callback.status === 200 && callbackHtml.includes("data-auth-message"),
+    `Status ${callback.status}`,
+  );
 } catch (error) {
   failures.push(error instanceof Error ? error.message : String(error));
 }

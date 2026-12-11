@@ -38,6 +38,7 @@ describe("D1-Schema (ACC-TC-SCHEMA-001…007)", () => {
       "access_quota_members",
       "account_auth_codes",
       "account_identities",
+      "account_pkce_challenges",
       "account_registrations",
       "account_roles",
       "accounts",

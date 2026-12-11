@@ -14,6 +14,8 @@ export interface PageContext {
   csrfToken: string;
   redirectUri?: string | null;
   state?: string | null;
+  /** PKCE-Challenge des öffentlichen Clients (RFC 7636, S256). */
+  codeChallenge?: string | null;
   /** E-Mail aus einem gültigen Session-Cookie (steuert die Kopfzeile). */
   sessionEmail?: string | null;
 }
@@ -29,6 +31,11 @@ function hiddenFields(ctx: PageContext): Record<string, string> {
     fields.state = ctx.state;
   }
 
+  if (ctx.codeChallenge) {
+    fields.code_challenge = ctx.codeChallenge;
+    fields.code_challenge_method = "S256";
+  }
+
   return fields;
 }
 
@@ -41,8 +48,43 @@ function hiddenInputs(fields: Record<string, string>): string {
     .join("");
 }
 
-function regionQuery(ctx: PageContext): string {
-  return ctx.region.code === ctx.config.workerRegion ? "" : `?region=${ctx.region.code}`;
+/**
+ * Werte, die jeden GET-Schritt (Regionswechsel, Navigationslinks) überleben
+ * müssen: Rücksprungziel, `state` und die PKCE-Challenge. Ohne sie landet der
+ * Nutzer nach einem Regionswechsel auf `/account` statt in der aufrufenden App.
+ *
+ * Bewusst **ohne** `_csrf`: ein Token gehört nicht in eine URL.
+ */
+function carriedFields(ctx: PageContext): Record<string, string> {
+  const fields: Record<string, string> = {};
+
+  if (ctx.redirectUri) {
+    fields.redirect_uri = ctx.redirectUri;
+  }
+
+  if (ctx.state) {
+    fields.state = ctx.state;
+  }
+
+  if (ctx.codeChallenge) {
+    fields.code_challenge = ctx.codeChallenge;
+    fields.code_challenge_method = "S256";
+  }
+
+  return fields;
+}
+
+/** Query-String für Links und das Regionsformular (Region + Trägerfelder). */
+function carryQuery(ctx: PageContext): string {
+  const query = new URLSearchParams(carriedFields(ctx));
+
+  if (ctx.region.code !== ctx.config.workerRegion) {
+    query.set("region", ctx.region.code);
+  }
+
+  const suffix = query.toString();
+
+  return suffix === "" ? "" : `?${suffix}`;
 }
 
 /**
@@ -60,7 +102,7 @@ export function renderHomePage(ctx: PageContext): Response {
   const accountLinks =
     typeof ctx.sessionEmail === "string" && ctx.sessionEmail !== ""
       ? `<a href="/account">Mein Konto</a>`
-      : `<a href="/login">Anmelden</a> · <a href="/register">Registrieren</a>`;
+      : `<a href="/login${carryQuery(ctx)}">Anmelden</a> · <a href="/register${carryQuery(ctx)}">Registrieren</a>`;
 
   const body = `<h1>Willkommen</h1>
 <p class="lead">Anmeldung und Registrierung für alle ${escapeHtml(ctx.config.siteName)}-Anwendungen.</p>
@@ -70,7 +112,7 @@ export function renderHomePage(ctx: PageContext): Response {
 </ul>
 <p class="hint">Eine Anmeldung gilt immer nur für die gewählte Region.</p>`;
 
-  return renderPage({ ...ctx, title: "Start", body });
+  return renderPage({ ...ctx, title: "Start", body, hidden: carriedFields(ctx) });
 }
 
 export interface LoginPageOptions {
@@ -96,12 +138,13 @@ export function renderLoginPage(ctx: PageContext, options: LoginPageOptions = {}
   </div>
   <button type="submit">Anmelden</button>
 </form>
-<p class="links">Noch kein Konto in dieser Region? <a href="/register${regionQuery(ctx)}">Jetzt registrieren</a></p>`;
+<p class="links">Noch kein Konto in dieser Region? <a href="/register${carryQuery(ctx)}">Jetzt registrieren</a></p>`;
 
   return renderPage({
     ...ctx,
     title: "Anmelden",
     body,
+    hidden: carriedFields(ctx),
     alert: options.error ?? null,
     flash: options.flash ?? null,
     /* Nur hier ist die durchsuchte Region eine sinnvolle Information (6.5). */
@@ -143,12 +186,13 @@ export function renderRegisterPage(
   <button type="submit">Aktivierungslink anfordern</button>
 </form>
 <p class="hint">Die Region wird automatisch aus dem Standort des Servers gewählt. Ein Konto gilt immer nur für eine Region.</p>
-<p class="links">Du hast schon ein Konto? <a href="/login${regionQuery(ctx)}">Anmelden</a></p>`;
+<p class="links">Du hast schon ein Konto? <a href="/login${carryQuery(ctx)}">Anmelden</a></p>`;
 
   return renderPage({
     ...ctx,
     title: "Konto anlegen",
     body,
+    hidden: carriedFields(ctx),
     alert: options.error ?? null,
   });
 }
@@ -213,12 +257,13 @@ export function renderVerifyPage(ctx: PageContext, options: VerifyPageOptions = 
   </div>
   <button type="submit">Aktivierungslink senden</button>
 </form>
-<p class="links"><a href="/login${regionQuery(ctx)}">Zur Anmeldung</a></p>`;
+<p class="links"><a href="/login${carryQuery(ctx)}">Zur Anmeldung</a></p>`;
 
   return renderPage({
     ...ctx,
     title: "Konto aktivieren",
     body,
+    hidden: carriedFields(ctx),
     alert: options.error ?? null,
     flash: options.flash ?? null,
     showRegionSelector: false,
@@ -264,12 +309,13 @@ export interface MessagePageOptions {
 export function renderMessagePage(ctx: PageContext, options: MessagePageOptions): Response {
   const body = `<h1>${escapeHtml(options.title)}</h1>
 <p class="lead">${escapeHtml(options.message)}</p>
-<p class="links"><a href="/login${regionQuery(ctx)}">Zur Anmeldung</a> · <a href="/">Startseite</a></p>`;
+<p class="links"><a href="/login${carryQuery(ctx)}">Zur Anmeldung</a> · <a href="/">Startseite</a></p>`;
 
   const response = renderPage({
     ...ctx,
     title: options.title,
     body,
+    hidden: carriedFields(ctx),
     alert: options.error ? options.message : null,
     showRegionSelector: false,
   });

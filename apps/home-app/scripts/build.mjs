@@ -13,7 +13,8 @@
  * Fehlt eine Pflichtangabe (Konto- oder App-URL), bricht der Build ab.
  */
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
+import { basename, dirname, join } from "node:path";
 
 import { APP_ROOT, SiteConfigError, loadSite } from "../src/site.mjs";
 import { layout } from "../src/layout.mjs";
@@ -25,6 +26,7 @@ import { organizationsPage } from "../src/pages/organizations.mjs";
 import { aboutPage, contactPage, helpPage } from "../src/pages/info.mjs";
 import { imprintPage, privacyPage, termsPage } from "../src/pages/legal.mjs";
 import { notFoundPage } from "../src/pages/not-found.mjs";
+import { authCallbackPage } from "../src/pages/auth-callback.mjs";
 
 const PAGES = [
   homePage,
@@ -40,6 +42,7 @@ const PAGES = [
   imprintPage,
   privacyPage,
   termsPage,
+  authCallbackPage,
   notFoundPage,
 ];
 
@@ -115,6 +118,12 @@ ${site.noindex ? "  X-Robots-Tag: noindex, nofollow\n" : ""}
 /de/*
   Cache-Control: public, max-age=0, must-revalidate
   Content-Type: text/html; charset=utf-8
+
+/auth/callback
+  Cache-Control: no-store
+
+/auth/callback/*
+  Cache-Control: no-store
 
 /healthz
   Content-Type: application/json; charset=utf-8
@@ -192,6 +201,20 @@ async function main() {
   await rm(DIST, { recursive: true, force: true });
   await mkdir(join(DIST, "assets"), { recursive: true });
 
+  /*
+   * Assets bekommen einen Inhalts-Hash im Dateinamen. `_headers` erlaubt für
+   * `/assets/*` ein Jahr `immutable`; ohne Hash würde nach einer Änderung weiter
+   * die alte Datei aus dem CDN kommen (beobachtet bei der Login-Weiterleitung).
+   */
+  const cssSource = await readFile(join(APP_ROOT, "src", "styles", "site.css"));
+  const jsSource = await readFile(join(APP_ROOT, "src", "client", "site.js"));
+  const fingerprint = (buffer) => createHash("sha256").update(buffer).digest("hex").slice(0, 8);
+
+  const assets = {
+    css: `/assets/site.${fingerprint(cssSource)}.css`,
+    js: `/assets/site.${fingerprint(jsSource)}.js`,
+  };
+
   const written = [];
 
   for (const page of PAGES) {
@@ -203,7 +226,10 @@ async function main() {
       title: page.title,
       description: page.description,
       body,
-      bodyClass: page.path === "/404.html" ? "page-404" : "",
+      assets,
+      bodyClass: page.bodyClass ?? (page.path === "/404.html" ? "page-404" : ""),
+      noindex: page.noindex === true,
+      headExtra: page.headExtra ?? "",
     });
 
     const file = outputPathFor(page.path);
@@ -212,13 +238,22 @@ async function main() {
     written.push({ path, file });
   }
 
-  /* Assets: Marke, Stylesheet, Client-JS. */
+  /* Assets: Marke, Stylesheet, Client-JS (mit Hash im Namen). */
   await cp(join(APP_ROOT, "public"), DIST, { recursive: true });
-  await cp(join(APP_ROOT, "src", "styles", "site.css"), join(DIST, "assets", "site.css"));
-  await cp(join(APP_ROOT, "src", "client", "site.js"), join(DIST, "assets", "site.js"));
+  await writeFile(join(DIST, "assets", basename(assets.css)), cssSource);
+  await writeFile(join(DIST, "assets", basename(assets.js)), jsSource);
 
   await writeFile(join(DIST, "_headers"), headersFor(site), "utf8");
-  await writeFile(join(DIST, "_redirects"), "/ /de/ 302\n/de /de/ 301\n", "utf8");
+  await writeFile(
+    join(DIST, "_redirects"),
+    [
+      "# Wurzel auf die deutsche Startseite.",
+      "/de /de/ 301",
+      "/ /de/ 302",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
   await writeFile(join(DIST, "robots.txt"), robotsFor(site), "utf8");
   await writeFile(join(DIST, "manifest.webmanifest"), manifestFor(site), "utf8");
   await writeFile(
@@ -249,13 +284,13 @@ async function main() {
     console.warn(`Hinweis: Betreiberangaben fehlen (${names}) – Impressum und Datenschutz zeigen einen Hinweis.`);
   }
 
-  const cssBytes = (await readFile(join(DIST, "assets", "site.css"))).byteLength;
-  const jsBytes = (await readFile(join(DIST, "assets", "site.js"))).byteLength;
+  const cssBytes = (await readFile(join(DIST, "assets", basename(assets.css)))).byteLength;
+  const jsBytes = (await readFile(join(DIST, "assets", basename(assets.js)))).byteLength;
 
   console.log(`Build fertig: ${site.env}`);
   console.log(`  Seiten:  ${written.length}`);
-  console.log(`  CSS:     ${(cssBytes / 1024).toFixed(1)} KB`);
-  console.log(`  JS:      ${(jsBytes / 1024).toFixed(1)} KB`);
+  console.log(`  CSS:     ${(cssBytes / 1024).toFixed(1)} KB  ${assets.css}`);
+  console.log(`  JS:      ${(jsBytes / 1024).toFixed(1)} KB  ${assets.js}`);
   console.log(`  Index:   ${site.noindex ? "noindex" : "index"}`);
   console.log(`  Ausgabe: ${DIST}`);
 

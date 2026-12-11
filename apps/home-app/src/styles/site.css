@@ -931,3 +931,48 @@ a:hover {
   }
 }
 
+
+/* ---------- Angemeldeter Zustand ---------- */
+
+.header-auth {
+  min-height: 40px;
+}
+
+.account-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border: 1px solid var(--mq-border);
+  border-radius: var(--radius-input);
+  background: var(--mq-paper);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--mq-text);
+  text-decoration: none;
+}
+
+.account-chip:hover {
+  border-color: var(--mq-green-900);
+}
+
+.header-auth button.btn-link,
+.mobile-auth button.btn-link {
+  min-height: 40px;
+  font-size: 0.95rem;
+}
+
+.mobile-auth {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.mobile-auth .account-chip {
+  max-width: none;
+  justify-content: center;
+}
+

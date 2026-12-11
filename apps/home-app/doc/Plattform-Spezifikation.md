@@ -59,7 +59,7 @@ app.myqr24.com            TAG anlegen, verwalten, ansehen          (tag-app)
 
 | Anwendung | Verantwortung | Autorität |
 | --- | --- | --- |
-| **home-app** | Positionierung, Presets erklären, Einstieg | keine Fachautorität, keine Session |
+| **home-app** | Positionierung, Presets erklären, Einstieg | keine Fachautorität, kein eigenes Session-Cookie (liest den Konto-Zustand per PKCE-Token, ADR-004) |
 | **account-app** | Identität, Session, Region des Kontos | Identitätsautorität |
 | **tag-app** | TAG-Verwaltung, Inhalte, Freigaben, Claim/Übergabe | nutzt die TAG-Datenbank, entscheidet nicht über Routing |
 | **edge-router** | Scan auflösen, minimales Routing | technische Scan-Autorität |

@@ -8,11 +8,15 @@ import { Hono, type Context } from "hono";
 import apiApp from "../api/app";
 import type { RequestContext } from "../context";
 import { createAuthCode } from "../db/auth-codes";
+import { saveCodeChallenge } from "../db/pkce";
 import type { AccountEnv } from "../env";
 import {
+  NO_STORE_HEADERS,
+  PKCE_CHALLENGE_PATTERN,
   buildCookie,
   clearCookie,
   fail,
+  htmlCsp,
   nowIso,
   randomToken,
   readCookie,
@@ -38,11 +42,48 @@ export type UiBindings = AccountEnv & { ACCOUNT_CONTEXT: RequestContext };
 
 const app = new Hono<{ Bindings: UiBindings }>();
 
+/*
+ * CSP mit erlaubten Rücksprung-Origins setzen. Browser prüfen `form-action`
+ * auch für die Weiterleitung nach einem Formular-POST; ohne diese Origins
+ * blockieren sie den Sprung in die aufrufende Anwendung (der Login wirkt dann
+ * "erfolglos", obwohl Cookies gesetzt wurden).
+ */
+app.use("*", async (c, next) => {
+  await next();
+
+  const contentType = c.res.headers.get("content-type") ?? "";
+
+  if (contentType.startsWith("text/html")) {
+    const { config } = contextOf(c);
+    c.res.headers.set("content-security-policy", htmlCsp(config.appRedirectUris));
+  }
+});
+
 function contextOf(c: Context<{ Bindings: UiBindings }>): RequestContext {
   return c.env.ACCOUNT_CONTEXT;
 }
 
 /** Stellt sicher, dass ein CSRF-Cookie existiert, und liefert seinen Wert. */
+/**
+ * PKCE-Challenge aus Query oder Formular (RFC 7636, nur `S256`).
+ * Ungültige Werte werden verworfen; der Login funktioniert dann ohne PKCE
+ * (Server-Client mit API-Key).
+ */
+function codeChallengeFrom(
+  rawChallenge: string | null | undefined,
+  rawMethod: string | null | undefined,
+): string | null {
+  if (typeof rawChallenge !== "string" || rawChallenge === "") {
+    return null;
+  }
+
+  if (typeof rawMethod === "string" && rawMethod !== "" && rawMethod !== "S256") {
+    return null;
+  }
+
+  return PKCE_CHALLENGE_PATTERN.test(rawChallenge) ? rawChallenge : null;
+}
+
 function csrfFor(c: Context<{ Bindings: UiBindings }>): { token: string; setCookie?: string } {
   const { config } = contextOf(c);
   const existing = readCookie(c.req.raw, config.csrfCookieName);
@@ -51,6 +92,16 @@ function csrfFor(c: Context<{ Bindings: UiBindings }>): { token: string; setCook
     return { token: existing };
   }
 
+  return freshCsrf(c);
+}
+
+/**
+ * Neuer CSRF-Token samt Cookie. Wird nach einem abgelehnten POST verwendet
+ * (Double-Submit fehlgeschlagen), damit der zweite Versuch nicht am selben alten
+ * Token scheitert.
+ */
+function freshCsrf(c: Context<{ Bindings: UiBindings }>): { token: string; setCookie: string } {
+  const { config } = contextOf(c);
   const token = randomToken(32);
 
   return {
@@ -290,12 +341,16 @@ app.get("/login", async (c) => {
   const context = contextOf(c);
   const url = new URL(c.req.url);
   const redirectUriRaw = url.searchParams.get("redirect_uri");
+  const codeChallenge = codeChallengeFrom(
+    url.searchParams.get("code_challenge"),
+    url.searchParams.get("code_challenge_method"),
+  );
   const sessionEmail = await sessionEmailOf(c);
 
   /*
-   * Bereits angemeldet: kein Loginformular zeigen. Ein Aufruf mit
-   * `redirect_uri` (Muster B) bleibt bewusst beim Formular – ohne
-   * Zustimmung des Nutzers wird kein Einmal-Code ausgestellt.
+   * Bereits angemeldet und ein Rücksprungziel gesetzt: bewusst weiter das
+   * Formular zeigen – ohne Zustimmung des Nutzers wird kein Einmal-Code
+   * ausgestellt (Muster B, 6.4).
    */
   if (sessionEmail !== null && (redirectUriRaw === null || redirectUriRaw === "")) {
     const query = new URLSearchParams();
@@ -317,6 +372,7 @@ app.get("/login", async (c) => {
       csrfToken: csrf.token,
       redirectUri: redirectUriRaw,
       state: url.searchParams.get("state"),
+      codeChallenge,
       sessionEmail,
     },
     {
@@ -345,12 +401,24 @@ app.post("/login", async (c) => {
   const email = formValue(form, "email").trim();
   const redirectUriRaw = formValue(form, "redirect_uri");
   const stateRaw = formValue(form, "state");
+  const codeChallenge = codeChallengeFrom(
+    formValue(form, "code_challenge"),
+    formValue(form, "code_challenge_method"),
+  );
   const redirectUri =
     redirectUriRaw !== "" && config.appRedirectUris.includes(redirectUriRaw) ? redirectUriRaw : null;
 
   if (redirectUriRaw !== "" && redirectUri === null) {
     return renderLoginPage(
-      { config, region: context.region, action: "/login", csrfToken: csrf, redirectUri: null, state: stateRaw },
+      {
+        config,
+        region: context.region,
+        action: "/login",
+        csrfToken: csrf,
+        redirectUri: null,
+        state: stateRaw,
+        codeChallenge,
+      },
       { email, error: "Das Rücksprungziel ist nicht zugelassen." },
     );
   }
@@ -360,10 +428,25 @@ app.post("/login", async (c) => {
   if (!guard.ok) {
     const message = await errorMessage(guard.response, "Sicherheitsprüfung fehlgeschlagen.");
 
-    return renderLoginPage(
-      { config, region: context.region, action: "/login", csrfToken: csrf, redirectUri, state: stateRaw },
-      { email, error: message },
+    /*
+     * Der abgelehnte Versuch darf nicht denselben Token erneut rendern: sonst
+     * scheitert auch der zweite Klick. Deshalb neuer Token + neues Cookie.
+     */
+    const renewed = freshCsrf(c);
+    const renewedPage = renderLoginPage(
+      {
+        config,
+        region: context.region,
+        action: "/login",
+        csrfToken: renewed.token,
+        redirectUri,
+        state: stateRaw,
+        codeChallenge,
+      },
+      { email, error: `${message} Bitte erneut anmelden.` },
     );
+
+    return withCookie(renewedPage, renewed.setCookie);
   }
 
   const response = await callApi(c, "/login", {
@@ -376,7 +459,15 @@ app.post("/login", async (c) => {
     const message = await errorMessage(response, "Anmeldung nicht möglich.");
 
     return renderLoginPage(
-      { config, region: context.region, action: "/login", csrfToken: csrf, redirectUri, state: stateRaw },
+      {
+        config,
+        region: context.region,
+        action: "/login",
+        csrfToken: csrf,
+        redirectUri,
+        state: stateRaw,
+        codeChallenge,
+      },
       { email, error: message },
     );
   }
@@ -388,9 +479,10 @@ app.post("/login", async (c) => {
 
   if (redirectUri !== null) {
     const code = createRedirectCode();
+    const codeHash = await sha256Hex(code);
 
     await createAuthCode(context.db, {
-      codeHash: await sha256Hex(code),
+      codeHash,
       accountId: payload.user.id,
       region: context.region.code,
       redirectUri,
@@ -398,7 +490,32 @@ app.post("/login", async (c) => {
       now: nowIso(),
     });
 
-    return redirect(buildRedirectUrl(redirectUri, code, stateRaw));
+    /*
+     * PKCE (RFC 7636): Der öffentliche Client schickt nur die Challenge. Sie
+     * wird mit dem Code gespeichert; ohne passenden Verifier ist der Code beim
+     * Tausch wertlos.
+     */
+    if (codeChallenge !== null) {
+      await saveCodeChallenge(context.db, { codeHash, challenge: codeChallenge, now: nowIso() });
+    }
+
+    /*
+     * Gehosteter Login (Muster B): Der Browser bleibt auf dieser Domain, deshalb
+     * werden die Session-Cookies aus dem API-Login mitgegeben. So ist der Nutzer
+     * zugleich auf der Account-Domain angemeldet (SSO), während die aufrufende
+     * Anwendung ihren Code selbst eintauscht.
+     */
+    const headers = new Headers({ location: buildRedirectUrl(redirectUri, code, stateRaw) });
+
+    for (const [name, value] of Object.entries(NO_STORE_HEADERS)) {
+      headers.set(name, value);
+    }
+
+    for (const cookie of setCookiesOf(response)) {
+      headers.append("set-cookie", cookie);
+    }
+
+    return new Response(null, { status: 303, headers });
   }
 
   const headers = new Headers({
@@ -424,6 +541,10 @@ app.get("/register", async (c) => {
     csrfToken: csrf.token,
     redirectUri: url.searchParams.get("redirect_uri"),
     state: url.searchParams.get("state"),
+    codeChallenge: codeChallengeFrom(
+      url.searchParams.get("code_challenge"),
+      url.searchParams.get("code_challenge_method"),
+    ),
     sessionEmail: await sessionEmailOf(c),
   });
 
@@ -444,12 +565,24 @@ app.post("/register", async (c) => {
   const email = formValue(form, "email").trim();
   const redirectUriRaw = formValue(form, "redirect_uri");
   const stateRaw = formValue(form, "state");
+  const codeChallenge = codeChallengeFrom(
+    formValue(form, "code_challenge"),
+    formValue(form, "code_challenge_method"),
+  );
   const redirectUri =
     redirectUriRaw !== "" && config.appRedirectUris.includes(redirectUriRaw) ? redirectUriRaw : null;
 
   if (redirectUriRaw !== "" && redirectUri === null) {
     return renderRegisterPage(
-      { config, region: context.region, action: "/register", csrfToken: csrf, redirectUri: null, state: stateRaw },
+      {
+        config,
+        region: context.region,
+        action: "/register",
+        csrfToken: csrf,
+        redirectUri: null,
+        state: stateRaw,
+        codeChallenge,
+      },
       { email, error: "Das Rücksprungziel ist nicht zugelassen." },
     );
   }
@@ -460,7 +593,15 @@ app.post("/register", async (c) => {
     const message = await errorMessage(guard.response, "Sicherheitsprüfung fehlgeschlagen.");
 
     return renderRegisterPage(
-      { config, region: context.region, action: "/register", csrfToken: csrf, redirectUri, state: stateRaw },
+      {
+        config,
+        region: context.region,
+        action: "/register",
+        csrfToken: csrf,
+        redirectUri,
+        state: stateRaw,
+        codeChallenge,
+      },
       { email, error: message },
     );
   }
@@ -476,7 +617,15 @@ app.post("/register", async (c) => {
     const message = await errorMessage(response, "Registrierung nicht möglich.");
 
     return renderRegisterPage(
-      { config, region: context.region, action: "/register", csrfToken: csrf, redirectUri, state: stateRaw },
+      {
+        config,
+        region: context.region,
+        action: "/register",
+        csrfToken: csrf,
+        redirectUri,
+        state: stateRaw,
+        codeChallenge,
+      },
       { email, error: message },
     );
   }
@@ -489,6 +638,11 @@ app.post("/register", async (c) => {
 
   if (stateRaw !== "") {
     query.set("state", stateRaw);
+  }
+
+  if (codeChallenge !== null) {
+    query.set("code_challenge", codeChallenge);
+    query.set("code_challenge_method", "S256");
   }
 
   return redirect(`/verify?${query.toString()}`);
@@ -509,6 +663,10 @@ app.get("/verify", async (c) => {
     csrfToken: csrf.token,
     redirectUri: url.searchParams.get("redirect_uri"),
     state: url.searchParams.get("state"),
+    codeChallenge: codeChallengeFrom(
+      url.searchParams.get("code_challenge"),
+      url.searchParams.get("code_challenge_method"),
+    ),
     sessionEmail: await sessionEmailOf(c),
   };
 
@@ -560,6 +718,10 @@ app.post("/verify", async (c) => {
   const token = formValue(form, "token").trim();
   const redirectUriRaw = formValue(form, "redirect_uri");
   const stateRaw = formValue(form, "state");
+  const codeChallenge = codeChallengeFrom(
+    formValue(form, "code_challenge"),
+    formValue(form, "code_challenge_method"),
+  );
   const redirectUri =
     redirectUriRaw !== "" && config.appRedirectUris.includes(redirectUriRaw) ? redirectUriRaw : null;
   const pageContext = {
@@ -569,6 +731,7 @@ app.post("/verify", async (c) => {
     csrfToken: csrf,
     redirectUri,
     state: stateRaw,
+    codeChallenge,
   };
 
   const guard = guardWriteRequest(c.req.raw, config, csrf);
@@ -631,15 +794,20 @@ app.post("/verify", async (c) => {
 
     if (account !== null) {
       const code = createRedirectCode();
+      const codeHash = await sha256Hex(code);
 
       await createAuthCode(context.db, {
-        codeHash: await sha256Hex(code),
+        codeHash,
         accountId: account.id,
         region: context.region.code,
         redirectUri,
         expiresAt: new Date(Date.now() + config.authCodeTtlSeconds * 1000).toISOString(),
         now: nowIso(),
       });
+
+      if (codeChallenge !== null) {
+        await saveCodeChallenge(context.db, { codeHash, challenge: codeChallenge, now: nowIso() });
+      }
 
       return redirect(buildRedirectUrl(redirectUri, code, stateRaw));
     }

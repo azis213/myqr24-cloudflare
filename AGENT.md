@@ -119,6 +119,10 @@ Verbindliche Regeln daraus:
 
 Maßgeblich: [`docs/10-Architecture/ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md`](docs/10-Architecture/ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md) sowie [`apps/home-app/doc/Plattform-Spezifikation.md`](apps/home-app/doc/Plattform-Spezifikation.md) Kapitel 19 und [`apps/home-app/doc/Preis-und-Feature-Matrix.md`](apps/home-app/doc/Preis-und-Feature-Matrix.md).
 
+Für die Anmeldung über die statische Startseite gilt zusätzlich
+[`docs/10-Architecture/ADR-004-PKCE-SESSION-ON-STATIC-SITE.md`](docs/10-Architecture/ADR-004-PKCE-SESSION-ON-STATIC-SITE.md):
+**Authorization Code + PKCE**, kein API-Key und kein Secret im Browser.
+
 ## Entwicklungsregeln
 
 1. Änderungen an öffentlichen URL-Formaten, Feistel-Parametern, HMAC-Verhalten, Ranges oder Secrets sind sicherheitsrelevant und benötigen Architektur-, Test- und Dokumentationsupdates.

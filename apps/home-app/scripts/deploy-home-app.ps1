@@ -253,10 +253,29 @@ if ($config['EXAMPLE_TAG_ID'] -eq '') {
     Write-Warning 'EXAMPLE_TAG_ID ist leer: der Hero zeigt keinen Beispiel-QR (Spezifikation D-7).'
 }
 
-Write-Ok ("Pages-Projekt: {0}" -f $pages.ProjectName)
+<#
+Pages-Ziel: Eine Custom Domain zeigt immer auf die Production-Branch eines Projekts.
+Staging und Production koennen daher nicht dauerhaft dasselbe Projekt mit
+unterschiedlichen Branches nutzen. Beide Werte stehen in `.env.<ziel>`, damit ein
+spaeterer Umzug auf ein eigenes Staging-Projekt nur eine Zeile kostet.
+#>
+$projectName = if ($config.ContainsKey('PAGES_PROJECT') -and $config['PAGES_PROJECT'] -ne '') {
+    [string]$config['PAGES_PROJECT']
+}
+else {
+    $pages.ProjectName
+}
+
+$branch = if ($config.ContainsKey('PAGES_BRANCH') -and $config['PAGES_BRANCH'] -ne '') {
+    [string]$config['PAGES_BRANCH']
+}
+elseif ($Target -eq 'production') { 'main' }
+else { 'staging' }
+
+Write-Ok ("Pages-Projekt: {0}" -f $projectName)
 Write-Detail ("Startseite: {0}/de/" -f $config['SITE_URL'])
 Write-Detail ("Login-Ziel: {0}" -f $config['ACCOUNT_BASE_URL'])
-Write-Detail ("Branch:     {0}" -f $Target)
+Write-Detail ("Branch:     {0}" -f $branch)
 
 # -------------------------------------------------------------- Qualitaetsgates
 
@@ -328,11 +347,11 @@ if (-not $SkipProjectCheck) {
             Write-Warning 'Die Projektliste konnte nicht gelesen werden (Token/Netz). Pruefung wird uebersprungen.'
             Write-Detail $projectList.Trim()
         }
-        elseif ($projectList -notmatch [regex]::Escape($pages.ProjectName)) {
-            Write-Detail ("Projekt '{0}' fehlt, wird angelegt." -f $pages.ProjectName)
+        elseif ($projectList -notmatch [regex]::Escape($projectName)) {
+            Write-Detail ("Projekt '{0}' fehlt, wird angelegt." -f $projectName)
 
-            if ($PSCmdlet.ShouldProcess($pages.ProjectName, 'Pages-Projekt anlegen')) {
-                & $npx wrangler pages project create $pages.ProjectName --production-branch main
+            if ($PSCmdlet.ShouldProcess($projectName, 'Pages-Projekt anlegen')) {
+                & $npx wrangler pages project create $projectName --production-branch main
 
                 if ($LASTEXITCODE -ne 0) {
                     throw 'Das Pages-Projekt konnte nicht angelegt werden.'
@@ -340,7 +359,7 @@ if (-not $SkipProjectCheck) {
             }
         }
         else {
-            Write-Ok ("Projekt vorhanden: {0}" -f $pages.ProjectName)
+            Write-Ok ("Projekt vorhanden: {0}" -f $projectName)
         }
     }
     finally {
@@ -352,17 +371,16 @@ if (-not $SkipProjectCheck) {
 
 Write-Step 'Upload nach Cloudflare Pages'
 
-$branch = if ($Target -eq 'production') { 'main' } else { 'staging' }
 $deployArguments = @(
     'wrangler', 'pages', 'deploy', 'dist',
-    '--project-name', $pages.ProjectName,
+    '--project-name', $projectName,
     '--branch', $branch,
     '--commit-dirty=true'
 )
 
-if ($PSCmdlet.ShouldProcess($pages.ProjectName, "Deploy nach $Target")) {
+if ($PSCmdlet.ShouldProcess($projectName, "Deploy nach $Target")) {
     Invoke-Npx -Arguments $deployArguments -FailureMessage 'Das Deployment ist fehlgeschlagen.'
-    Write-Ok ("{0} nach {1} deployt (Branch {2})." -f $pages.ProjectName, $Target, $branch)
+    Write-Ok ("{0} nach {1} deployt (Branch {2})." -f $projectName, $Target, $branch)
 }
 
 # ----------------------------------------------------------------- Smoke-Test
@@ -370,8 +388,12 @@ if ($PSCmdlet.ShouldProcess($pages.ProjectName, "Deploy nach $Target")) {
 Write-Step 'Smoke-Test'
 
 $baseUrl = ([string]$config['SITE_URL']).TrimEnd('/')
-$smokeBranch = if ($Target -eq 'production') { 'main' } else { 'staging' }
-$previewUrl = "https://$smokeBranch.$($pages.ProjectName).pages.dev"
+$previewUrl = if ($branch -eq 'main') {
+    "https://$projectName.pages.dev"
+}
+else {
+    "https://$branch.$projectName.pages.dev"
+}
 
 # Der Smoke-Test laeuft in Node: Invoke-WebRequest/curl nutzen unter Windows Schannel
 # und scheitern in manchen Netzen mit HandshakeFailure, obwohl die Seite erreichbar ist.
@@ -412,6 +434,6 @@ if ($baseUrl -ne $previewUrl) {
 }
 
 Write-Step 'Fertig'
-Write-Ok ("Ziel: {0}, Projekt: {1}, Domain: {2}" -f $Target, $pages.ProjectName, $baseUrl)
+Write-Ok ("Ziel: {0}, Projekt: {1}, Branch: {2}, Domain: {3}" -f $Target, $projectName, $branch, $baseUrl)
 Write-Detail ("Immer aktuell: {0}" -f $previewUrl)
 

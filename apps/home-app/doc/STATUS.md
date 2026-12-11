@@ -7,19 +7,62 @@
 
 | Umgebung | Seite | Projekt | Branch | Index |
 | --- | --- | --- | --- | --- |
-| Staging | `https://staging.myqr24-home.pages.dev` (Ziel: `www-staging.myqr24.com`) | Pages `myqr24-home` | `staging` | `noindex` + Staging-Banner |
+| Staging | `https://www-staging.myqr24.com` | Pages `myqr24-home` | `main` | `noindex` + Staging-Banner |
 | Production | `https://www.myqr24.com` | Pages `myqr24-home` | `main` | indexierbar (gesperrt bis `-AllowProduction`) |
 
-**Deployment 2026-12-11:** Projekt `myqr24-home` angelegt, 23 Dateien je Deployment.
-Aktuellster Deploy: `staging.myqr24-home.pages.dev` (Branch-Alias, immer aktuell).
-Verifiziert per `scripts/smoke.mjs`: `/de/` 200, Titel „myQR24 – Ein TAG. Jeder Zweck. Ein Scan.",
-genau eine `h1`, `/healthz` 200 (`status=ok`), `/` 302 → `/de/`, CSP ohne `unsafe-inline`,
-`nosniff`; Hero enthält QR-SVG, TAG-ID und Scan-Link zu `s.myqr24.com/t/56cvus01p4`.
-`www-staging.myqr24.com` antwortet noch mit 404, weil die Custom Domain im Dashboard
-verbunden werden muss (Wrangler 4.144 hat keinen CLI-Befehl dafür).
+**Deployment 2026-12-11:** Custom Domain `www-staging.myqr24.com` ist am Projekt
+`myqr24-home` verbunden; Pages liefert sie **direkt** aus (Production-Branch). Eine Custom
+Domain zeigt immer auf `main`, deshalb wird Staging aktuell auf `main` deployt
+(`PAGES_PROJECT=myqr24-home`, `PAGES_BRANCH=main` in `.env.staging`). Verifiziert:
+`/de/` 200 (CSP, 23 KB), `/auth/callback/` 200, `/healthz` 200 (`status=ok`), `/` 302 → `/de/`.
+Der frühere Übergangs-Worker `myqr24-home-staging-proxy` wurde gelöscht, die Dateien
+(`wrangler.staging-proxy.toml`, `worker/staging-proxy.mjs`) sind aus dem Repo entfernt.
 
 **Hero-Beispiel:** `EXAMPLE_TAG_ID=56cvus01p4` (aktiver Staging-TAG, Scan führt auf
 `app-staging.myqr24.com`). Der Build erzeugt daraus QR-SVG, TAG-ID und Statuszeile.
+
+**Anmeldung (Endstand 2026-12-11): Authorization Code + PKCE.** Die Startseite bleibt
+statisch und hält kein Secret; sie tauscht den Einmal-Code im Browser gegen ein Token
+(siehe [`ADR-004`](../../../docs/10-Architecture/ADR-004-PKCE-SESSION-ON-STATIC-SITE.md)).
+
+| Schritt | Ergebnis |
+| --- | --- |
+| „Anmelden"/„TAG anlegen" | `site.js` erzeugt Verifier + `state`, hängt `code_challenge` (S256) an: `account-staging.myqr24.com/login|register?redirect_uri={SITE_URL}/auth/callback&state=…&code_challenge=…&code_challenge_method=S256` |
+| Login in der account-app | setzt IdP-Cookies (SSO) und antwortet `303` auf `/auth/callback?code=…&state=…` |
+| `/auth/callback` | prüft `state`, ruft `POST /api/v1/token` mit `{code, redirect_uri, code_verifier}` **ohne API-Key**, speichert das Token im `sessionStorage` und leitet auf `/de/` |
+| Kopfzeile | `GET /api/v1/session` mit `Authorization: Bearer` → Konto-Chip, „Meine Tags", „Abmelden" (löscht Token **und** IdP-Session) |
+
+Zusätzlich bleiben `redirect_uri`, `state` und die PKCE-Challenge über **jeden GET-Schritt**
+erhalten (Regionswechsel, Links `Anmelden`/`Registrieren`/`Zur Anmeldung`) – sonst landete man
+nach einem Regionswechsel auf `/account` statt in der aufrufenden App.
+
+**End-to-End-Nachweis (live, temporäres Testkonto, danach gelöscht):** Challenge im Formular
+(`S256`) → `POST /login` **303** auf `/auth/callback?code=…` → CORS-Preflight `204` →
+falscher Verifier `400 invalid_grant` → richtiger Verifier **200 + Token ohne API-Key** →
+`GET /api/v1/session` mit Bearer **200 authenticated** → Replay `400 invalid_grant`.
+
+**Auslieferung:** `www-staging.myqr24.com` ist als Custom Domain am Projekt `myqr24-home`
+verbunden (Pages, Production-Branch `main`); die frühere Übergangs-Brücke ist entfernt.
+`pages.dev` bleibt als Vorschau-Alias nutzbar. Vor dem Produktivbetrieb muss Staging in ein
+eigenes Projekt (`myqr24-home-staging`) umziehen, sonst teilen beide Umgebungen dieselbe
+Production-Branch.
+
+**Gelernt aus der Fehlersuche (bleibt relevant):**
+1. **CSP `form-action` gilt auch für die Weiterleitung nach einem Formular-POST.** Fehlt die
+   Ziel-Origin, blockiert der Browser den Rücksprung stumm; die CSP wird deshalb zur Laufzeit
+   aus `APP_REDIRECT_URIS` gebaut.
+2. **CSRF-Token muss nach einem abgelehnten POST erneuert werden**, sonst scheitert jeder
+   weitere Klick („Sicherheits-Token abgelaufen").
+3. **Assets brauchen einen Inhalts-Hash im Namen**, sonst liefert das CDN mit
+   `immutable`-Cache eine veraltete `site.js` aus.
+4. **Trägerfelder müssen jeden GET-Schritt überleben.** Regionswechsel und die Links
+   `Anmelden`/`Registrieren`/`Zur Anmeldung` tragen `redirect_uri`, `state` und die
+   PKCE-Challenge als Query-Parameter (ohne `_csrf`). Vorher ging das Rücksprungziel beim
+   Regionswechsel verloren und der Login endete auf `/account`.
+
+**Host-Bindung (2026-12-11):** `account-staging.myqr24.com` ist als **Custom Domain** am Worker
+`myqr24-account-staging` hinterlegt (vorher nur eine Worker-Route). Die Route ist aus
+`apps/account-app/wrangler.toml` entfernt; Deploy und Login funktionieren unverändert.
 
 ## Was umgesetzt ist
 
@@ -28,41 +71,40 @@ verbunden werden muss (Wrangler 4.144 hat keinen CLI-Befehl dafür).
 | **W1** | Workspace, Build (`scripts/build.mjs`), Assets, Tokens, `_headers`/`_redirects`/`healthz` | **fertig** |
 | **W2** | Startseite S1–S14 inkl. Preisleiter, FAQ, Regionen, Sticky-CTA | **fertig** |
 | **W3** | 13 Unterseiten inkl. Impressum, Datenschutz, AGB (Mindestfassung) | **fertig** |
-| **W4** | Deploy-Skript mit Gates, Build-Prüfung, Projektanlage, Upload, Smoke-Test | **fertig** (Upload offen, siehe unten) |
+| **W4** | Deploy-Skript mit Gates, Build-Prüfung, Projektanlage, Upload, Smoke-Test | **fertig** |
 | **W5** | Login-Limit `HOME_APP_USER_COUNT=10` in der account-app | **fertig** (Tests `TC-QUOTA-01…07`) |
+| **W5b** | Login mit Authorization Code + PKCE, Konto-Anzeige auf der Startseite | **fertig** (ADR-004) |
 | **W5c** | Zahlungssimulation (`PAYMENT_MODE`) | **offen** – Konzept in Umsetzungsplan Kapitel 12 |
-| **W6** | Automatisierte Tests der Startseite | **fertig** (34 Tests) |
+| **W6** | Automatisierte Tests der Startseite | **fertig** (40 Tests) |
 | **W6** | Manuelle Abnahme (Lighthouse, Screenreader, echter Scan) | **offen** |
 | **W7** | README, STATUS, Umsetzungsplan-Update | **fertig** |
 
 ## Tests
 
 ```pwsh
-npm run test:home     # Build + 34 Tests (Struktur, Inhalte, Sicherheit, Konfiguration)
-npm run test:account  # 106 Tests inkl. TC-QUOTA-01…07
+npm run test:home     # Build + 40 Tests (Struktur, Inhalte, Sicherheit, Konfiguration, PKCE)
+npm run test:account  # 112 Tests inkl. TC-QUOTA-01…07 und PKCE-Tausch
 ```
 
-Abgedeckt: 14 Seiten vorhanden · genau eine `h1` je Seite · Titel/Description/Canonical ·
+Abgedeckt: 15 Seiten vorhanden · genau eine `h1` je Seite · Titel/Description/Canonical ·
 keine Template-Reste · interne Links existieren · keine Drittanbieter-Ressourcen ·
 CSP ohne `unsafe-inline` · `_redirects` `/` → `/de/` · `robots.txt` Disallow auf Staging ·
 `sitemap.xml` vollständig · sechs Preisstufen in Reihenfolge · Free-Grenzen · acht FAQ ·
 beide Regionen · drei Add-ons · keine unbelegten Aussagen · fail-closed-Konfiguration ·
-Auth-Links mit `redirect_uri`/`lang`/`region` · Beispiel-TAG mit/ohne `EXAMPLE_TAG_ID`.
+Auth-Links mit `redirect_uri` · PKCE (`code_challenge`, S256, `code_verifier`, Token-Tausch) ·
+Beispiel-TAG mit/ohne `EXAMPLE_TAG_ID`.
 
 ## Offene Punkte vor dem Staging-Test
 
-1. ~~Pages-Projekt anlegen und uploaden~~ – **erledigt** (Branch-Alias `staging.myqr24-home.pages.dev`).
-2. **Custom Domain** verbinden: Dashboard → `myqr24-home` → *Custom domains* →
-   `www-staging.myqr24.com` (ersetzt den Wildcard-Eintrag für diesen Host).
+1. ~~Pages-Projekt anlegen und uploaden~~ – **erledigt** (`myqr24-home`, Branch `main`).
+2. ~~Custom Domain verbinden~~ – **erledigt** (`www-staging.myqr24.com`, Pages liefert direkt).
 3. **Alte Route freigeben:** `www.myqr24.com/*` in `apps/platform-home/wrangler.toml`
    entfernen, damit der „under construction"-Worker nicht mehr greift (erst vor Production).
-4. **`EXAMPLE_TAG_ID`** in `.env.staging` setzen (aktiver Staging-TAG), sonst zeigt der
-   Hero keinen QR – bewusst ohne Ersatzaussage.
-5. **Betreiberangaben** (`OPERATOR_*`) ergänzen; Impressum/Datenschutz zeigen bis dahin
+4. **Betreiberangaben** (`OPERATOR_*`) ergänzen; Impressum/Datenschutz zeigen bis dahin
    einen sichtbaren Hinweis.
-6. **account-app migrieren und deployen**, damit `HOME_APP_USER_COUNT=10` greift:
-   `pwsh -NoProfile -File apps/account-app/scripts/deploy-account-app.ps1 -Target staging`
-7. **Manuelle Abnahme** nach Plan 9.1 (Lighthouse, Tastatur, Scan mit Handy, 10-Nutzer-Test).
+5. **Projekttrennung vor Production:** eigenes Projekt `myqr24-home-staging` anlegen,
+   Domain umhängen, `PAGES_PROJECT` in `.env.staging` ändern (siehe README).
+6. **Manuelle Abnahme** nach Plan 9.1 (Lighthouse, Tastatur, Scan mit Handy, 10-Nutzer-Test).
 
 ## Betriebshinweise
 

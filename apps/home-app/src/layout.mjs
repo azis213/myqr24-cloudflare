@@ -36,6 +36,39 @@ export function authLink(site, mode, { className, label }) {
   return `<a class="${className}" href="${esc(authUrl(site, mode))}" data-auth="${mode}" rel="nofollow">${esc(label)}</a>`;
 }
 
+/**
+ * Auth-Bereich in der Kopfzeile.
+ *
+ * Der statische Inhalt ist der abgemeldete Zustand („Anmelden", „TAG anlegen").
+ * `src/client/site.js` ersetzt ihn, wenn die account-app eine Session meldet –
+ * Attribute liefern dafür alle Ziele, ohne dass URLs im JavaScript stehen.
+ */
+function authSlotAttributes(site) {
+  const pairs = {
+    "data-login-url": authUrl(site, "login"),
+    "data-register-url": authUrl(site, "register"),
+    "data-account-url": `${site.accountBaseUrl}/account`,
+    "data-tags-url": site.appTagsUrl,
+    "data-csrf-url": `${site.accountBaseUrl}/api/v1/csrf`,
+    "data-logout-url": `${site.accountBaseUrl}/api/v1/logout`,
+    /* PKCE: Code-Tausch und exakt das Rücksprungziel aus der Allowlist. */
+    "data-token-url": `${site.accountBaseUrl}/api/v1/token`,
+    "data-redirect-uri": site.callbackUrl,
+  };
+
+  return Object.entries(pairs)
+    .map(([name, value]) => `${name}="${esc(value)}"`)
+    .join(" ");
+}
+
+function authLinks(site, { mobile = false }) {
+  const loginClass = mobile ? "btn-secondary" : "btn-link";
+  const registerClass = mobile ? "btn-primary" : "btn-primary btn-sm";
+
+  return `${authLink(site, "login", { className: loginClass, label: "Anmelden" })}
+      ${authLink(site, "register", { className: registerClass, label: "TAG anlegen" })}`;
+}
+
 function header(site, path) {
   const nav = NAV.map(
     (item) =>
@@ -43,6 +76,8 @@ function header(site, path) {
         isActive(path, item.href) ? ' aria-current="page"' : ""
       }>${esc(item.label)}</a></li>`,
   ).join("");
+
+  const slot = authSlotAttributes(site);
 
   return `<header class="site-header">
   <div class="wrap header-inner">
@@ -53,16 +88,16 @@ function header(site, path) {
     <nav class="site-nav" aria-label="Hauptnavigation">
       <ul>${nav}</ul>
     </nav>
-    <div class="header-auth">
-      ${authLink(site, "login", { className: "btn-link", label: "Anmelden" })}
-      ${authLink(site, "register", { className: "btn-primary btn-sm", label: "TAG anlegen" })}
+    <div class="header-auth" data-auth-slot ${slot}>
+      ${authLinks(site, { mobile: false })}
     </div>
     <details class="mobile-nav">
       <summary aria-label="Menü öffnen">Menü</summary>
       <div class="mobile-panel">
         <ul>${nav}</ul>
-        ${authLink(site, "login", { className: "btn-secondary", label: "Anmelden" })}
-        ${authLink(site, "register", { className: "btn-primary", label: "TAG anlegen" })}
+        <div class="mobile-auth" data-auth-slot ${slot}>
+          ${authLinks(site, { mobile: true })}
+        </div>
       </div>
     </details>
   </div>
@@ -103,12 +138,23 @@ function stagingBanner(site) {
   return `<div class="env-banner" role="note"><strong>Staging</strong> – Testbetrieb, keine echten Käufe, keine produktiven Daten.</div>`;
 }
 
-export function layout({ site, path, title, description, body, bodyClass = "", scripts = true }) {
+export function layout({
+  site,
+  path,
+  title,
+  description,
+  body,
+  bodyClass = "",
+  scripts = true,
+  noindex = false,
+  headExtra = "",
+  assets = { css: "/assets/site.css", js: "/assets/site.js" },
+}) {
   const canonical = site.siteUrl === "" ? "" : `<link rel="canonical" href="${esc(site.siteUrl + path)}" />`;
-  const robots = site.noindex
+  const robots = site.noindex || noindex
     ? '<meta name="robots" content="noindex, nofollow" />'
     : '<meta name="robots" content="index, follow" />';
-  const authScript = scripts ? '<script src="/assets/site.js" defer></script>' : "";
+  const authScript = scripts ? `<script src="${esc(assets.js)}" defer></script>` : "";
 
   return `<!doctype html>
 <html lang="de">
@@ -123,8 +169,9 @@ ${canonical}
 <link rel="icon" href="/brand/qr-icon-192.png" sizes="192x192" type="image/png" />
 <link rel="apple-touch-icon" href="/brand/qr-icon-512.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
-<link rel="stylesheet" href="/assets/site.css" />
+<link rel="stylesheet" href="${esc(assets.css)}" />
 ${authScript}
+${headExtra}
 </head>
 <body class="${esc(bodyClass)}">
 <a class="skip-link" href="#main">Zum Inhalt springen</a>

@@ -14,8 +14,14 @@
 
 Der Stand wird laufend in [`STATUS.md`](STATUS.md) geführt. Kurzfassung (2026-12-11):
 W1 (Gerüst, Build), W2 (Startseite S1–S14), W3 (Unterseiten), W4 (Deploy-Skript) und
-W5-Login-Limit (`HOME_APP_USER_COUNT=10` in der account-app) sind **umgesetzt und getestet**;
-offen sind der Upload samt Custom Domain, W5c (Zahlungssimulation) und die manuelle Abnahme.
+W5-Login-Limit (`HOME_APP_USER_COUNT=10` in der account-app) sind **umgesetzt und getestet**.
+Die **Anmelde-Kette** ist ebenfalls fertig: Rücksprung auf `{SITE_URL}/auth/callback`, danach
+liest die Startseite `GET /api/v1/session` und zeigt Konto-Chip, „Meine Tags" und „Abmelden".
+`www-staging.myqr24.com` ist als Custom Domain an Pages `myqr24-home` gebunden und wird
+direkt ausgeliefert; die frühere Übergangs-Brücke ist entfernt. Staging läuft auf der
+Production-Branch `main` (`PAGES_PROJECT`/`PAGES_BRANCH` in `.env.staging`), weil eine
+Custom Domain immer `main` zeigt. Offen sind W5c (Zahlungssimulation) und die manuelle
+Abnahme (Lighthouse, Screenreader, echter Scan).
 
 ### 1.1 Ergebnis (Definition of Done)
 
@@ -92,7 +98,9 @@ Cloudflare
 | `app-staging.myqr24.com` | Worker `myqr24-tag-app-edge-staging` | TAG-Verwaltung, öffentliche TAG-Seite |
 | `s.myqr24.com` | Worker `myqr24-edge-routing-staging` | Scan, Beispiel-TAG |
 
-**Regel:** Die Startseite kennt keine Session und setzt keine Cookies. Sie ist öffentlich und cachebar.
+**Regel:** Die Startseite setzt **keine eigenen Cookies** und bleibt öffentlich cachebar. Den
+angemeldeten Zustand liest sie über einen PKCE-Token aus der account-app (`sessionStorage`,
+`Authorization: Bearer`, siehe [ADR-004](../../../docs/10-Architecture/ADR-004-PKCE-SESSION-ON-STATIC-SITE.md)).
 
 ---
 

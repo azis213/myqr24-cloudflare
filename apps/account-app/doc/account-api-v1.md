@@ -27,13 +27,13 @@ Einstieg für die tägliche Arbeit. Für Details gilt das jeweilige Kapitel in �
 | 1 | `POST /register` | Public | `email`, `region?`, `redirect_uri?`, `state?` | `202 pending_verification` | `invalid_email` · `invalid_redirect_uri` · `region_not_enabled` · `rate_limited` · `user_limit_reached` |
 | 2 | `POST /verify-email` | Public | `token`, `password`, `region?` | `200 verified` | `token_invalid` · `token_expired` · `token_used` · `weak_password` · `account_exists` · `user_limit_reached` |
 | 3 | `POST /resend-verification` | Public | `email`, `region?` | `202 pending_verification` | `rate_limited` |
-| 4 | `POST /login` | Public | `email`, `password`, `region?` | `200 authenticated` + Token | `invalid_credentials` · `account_locked` · `rate_limited` · `user_limit_reached` |
+| 4 | `POST /login` | Public | `email`, `password`, `region?`, `code_challenge?`, `code_challenge_method?` | `200 authenticated` + Token | `invalid_credentials` · `account_locked` · `rate_limited` · `user_limit_reached` |
 | 5 | `POST /logout` | Session | — | `200 logged_out` | — (immer 200) |
-| 6 | `GET /session` | Session | — | `200 authenticated` + `user` | `unauthorized` · `region_unavailable` |
+| 6 | `GET /session` | Session | — (Cookie **oder** `Authorization: Bearer`) | `200 authenticated` + `user` | `unauthorized` · `region_unavailable` |
 | 7 | `GET /session/verify` | ApiKey | `?token=` | `200 { valid }` | `unauthorized` · `api_key_disabled` |
 | 8 | `GET /regions` | Offen | — | `200 workerRegion` + `regions` | — |
 | 9 | `GET /csrf` | Offen | — | `200 csrf_token` + Cookie | — |
-| 10 | `POST /token` | Server | `code`, `redirect_uri` | `200 authenticated` + Token | `code_invalid` · `code_expired` · `code_used` · `invalid_redirect_uri` |
+| 10 | `POST /token` | Server **oder** PKCE | `code`, `redirect_uri`, `code_verifier?` | `200 authenticated` + Token | `code_invalid` · `code_expired` · `code_used` · `invalid_redirect_uri` · `invalid_grant` |
 
 Alle Antworten tragen `cache-control: no-store` und `x-content-type-options: nosniff`.
 Erfolgsantworten sind flache JSON-Objekte; Fehler haben immer die Form
@@ -68,13 +68,16 @@ ist. Antworten sind neutral und für existierende wie nicht existierende Konten 
 | Umgebung | Host | Status | Daten |
 | --- | --- | --- | --- |
 | Lokal | `http://localhost:8787` | Entwicklungsbetrieb | synthetisch, wegwerfbar |
-| Staging | `https://account-staging.myqr24.com` | **live** | Testdaten, keine echten Nutzer |
+| Staging | `https://account-staging.myqr24.com` | **live** (Custom Domain des Workers) | Testdaten, keine echten Nutzer |
 | Production | `https://account.myqr24.com` | geplant | echte Nutzer |
 
 Regeln:
 
 - Jede Umgebung hat eigene Secrets (`…_S01` Staging, `…_P01` Production) und eigene Datenbanken je
   Region. Es gibt **keine** Datenübernahme zwischen Umgebungen.
+- Der Staging-Host ist seit 2026-12-11 als **Custom Domain** am Worker gebunden (Dashboard). Eine
+  zusätzliche Worker-Route für denselben Host ist dadurch überflüssig; `wrangler.toml` enthält sie
+  nicht mehr. Wird die Domain gelöst, muss die Route wieder eingetragen werden.
 - Clients dürfen keine Staging-Hosts in Produktionskonfigurationen übernehmen. Ein Origin, der
   nicht in der Allowlist der Zielumgebung steht, erhält `403 origin_forbidden`.
 - Der Basis-Pfad ist in allen Umgebungen `/api/v1`, aber **konfigurierbar**. Clients sollen ihn
@@ -298,7 +301,35 @@ Fehler `401 invalid_credentials` enthält immer `region`, `hint: "check_region"`
 ```
 
 Weitere Fehler: `403 region_not_enabled` · `403 origin_forbidden` · `403 csrf_invalid` ·
-`429 rate_limited` · `429 account_locked` (mit `retryAfterSeconds`) · `503 config_invalid`.
+`429 rate_limited` · `429 account_locked` (mit `retryAfterSeconds`) · `503 config_invalid` ·
+`403 user_limit_reached` (geschlossene Testphase, `HOME_APP_USER_COUNT`).
+
+**Hosted Login (Muster B), zwei Client-Klassen.** Wer über die HTML-Oberfläche `/login`
+mit `redirect_uri` anmeldet, erhält die Session- und CSRF-Cookies der Account-Domain (SSO)
+**und** den `303` auf das Rücksprungziel mit `code` und `state`.
+
+- **Server-Client:** tauscht den Code mit `POST /token` und `X-API-Key` (unverändert).
+- **Öffentlicher Client (SPA, statische Seite):** schickt beim Login zusätzlich
+  `code_challenge` + `code_challenge_method=S256` (PKCE, RFC 7636). Der Code wird dann
+  **ohne API-Key** mit `code_verifier` getauscht; ohne passenden Verifier ist er wertlos.
+  Fehlt beim Tausch der Verifier, antwortet der Dienst `400 invalid_grant`.
+
+**CSP: `form-action` muss die Rücksprung-Origins enthalten.** Browser prüfen `form-action`
+auch für die **Weiterleitung nach einem Formular-POST**. Fehlt die Ziel-Origin, blockieren
+sie den Sprung zurück in die aufrufende Anwendung stillschweigend – der Login gelingt
+(Cookies gesetzt), die Seite bleibt aber stehen. Die HTML-CSP wird daher zur Laufzeit aus
+`APP_REDIRECT_URIS` gebaut:
+
+```text
+form-action 'self' https://app-staging.myqr24.com https://www-staging.myqr24.com
+```
+
+**CSRF-Renewal.** Wird ein POST wegen fehlendem oder falschem `_csrf` abgelehnt, rendert die
+Oberfläche das Formular mit **neuem Token und neuem Cookie** (HTTP 200). Ein zweiter Klick
+ist damit sofort möglich; der Client muss nichts weiter tun.
+
+
+
 
 ### 6.5 `POST /logout` — Auth: Session
 
@@ -383,32 +414,44 @@ Rate-Limit. Der Endpunkt verändert keinen fachlichen Zustand.
 
 ### 6.10 `POST /token` — Auth: Server
 
-Tauscht den Einmal-Code aus der Rückleitung gegen ein Session-Token. Der Aufruf erfolgt
-**serverseitig** durch die Zielanwendung.
+Tauscht den Einmal-Code aus der Rückleitung gegen ein Session-Token. Zwei zulässige
+Client-Klassen:
+
+| Klasse | Authentisierung | Wann |
+| --- | --- | --- |
+| Server-Client | `X-API-Key` | Anwendung mit Backend (z. B. TAG-App) |
+| Öffentlicher Client | **PKCE** (`code_verifier`) | SPA/statische Seite, kein Secret im Browser |
 
 | Feld | Typ | Pflicht | Regel |
 | --- | --- | --- | --- |
 | `code` | string | ja | 43 Zeichen base64url aus `?code=` |
 | `redirect_uri` | string | ja | muss dem bei der Ausstellung gespeicherten Wert **exakt** entsprechen |
+| `code_verifier` | string | bei PKCE | 43…128 Zeichen aus `[A-Za-z0-9-._~]`; `BASE64URL(SHA-256(verifier))` muss der gespeicherten `code_challenge` entsprechen |
 
 ```http
 POST {API_BASE_PATH}/token
-X-API-Key: <api-key>
+X-API-Key: <api-key>            # Server-Client
 { "code": "…", "redirect_uri": "https://app.myqr24.com/auth/callback" }
+
+POST {API_BASE_PATH}/token
+{ "code": "…", "redirect_uri": "https://www.myqr24.com/auth/callback",
+  "code_verifier": "<43…128 Zeichen>" }        # PKCE, kein API-Key
 
 200 OK
 { "status": "authenticated", "token": "v1.<payload>.<signatur>", "expiresAt": "…",
   "region": "eu", "user": { "id": "…", "email": "…", "region": "eu", "roles": [], "emailVerifiedAt": "…" } }
 ```
 
-Prüfreihenfolge: Auth-Klasse **Server** → `redirect_uri` exakt → `SHA-256(code)` gegen den
-gespeicherten Hash (konstantzeitig) → Verbrauch/Ablauf → Code als verbraucht markieren und Token
-ausstellen.
+Prüfreihenfolge: Auth-Klasse (API-Key **oder** PKCE) → `redirect_uri` exakt →
+`SHA-256(code)` gegen den gespeicherten Hash (konstantzeitig) → PKCE-Vergleich →
+Verbrauch/Ablauf → Code als verbraucht markieren (Challenge löschen) und Token ausstellen.
 
-Fehler: `400 invalid_redirect_uri` · `400 code_invalid` · `400 code_expired` · `400 code_used` ·
-`401 unauthorized` · `503 api_key_disabled` · `503 config_invalid`.
+Fehler: `400 invalid_grant` (PKCE fehlt/falsch) · `400 invalid_redirect_uri` ·
+`400 code_invalid` · `400 code_expired` · `400 code_used` · `401 unauthorized` ·
+`503 api_key_disabled` · `503 config_invalid`.
 
-> Der Code ist **einmalig**. Ein zweiter Tausch — auch nach einem Timeout — liefert `400 code_used`.
+> Der Code ist **einmalig**. Ein zweiter Tausch — auch nach einem Timeout — wird abgelehnt
+> (mit PKCE `400 invalid_grant`, weil die Challenge mit dem ersten Tausch gelöscht wurde).
 > Die App muss dann eine neue Rückleitung anstoßen.
 
 ---
@@ -433,6 +476,7 @@ Zusatzfelder `region`, `hint`, `retryWithRegion`, `retryAfterSeconds`) aus.
 | `token_used` | 400 | Aktivierungslink bereits eingelöst |
 | `invalid_redirect_uri` | 400 | `redirect_uri` fehlt, nicht registriert oder abweichend |
 | `code_invalid` | 400 | Einmal-Code unbekannt |
+| `invalid_grant` | 400 | PKCE-Prüfung fehlgeschlagen (Verifier fehlt/falsch, Challenge verbraucht) |
 | `code_expired` | 400 | Einmal-Code abgelaufen |
 | `code_used` | 400 | Einmal-Code bereits getauscht |
 | `unauthorized` | 401 | fehlende/ungültige Session oder API-Key |

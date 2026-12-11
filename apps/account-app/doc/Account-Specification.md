@@ -78,6 +78,12 @@ Staging und Production sind vollständig getrennt: eigene Worker, eigene Datenba
 Secrets. Ein Secret wird nie zwischen Umgebungen geteilt. Die Hostnamen sind Festlegung dieses
 Dokuments und werden als Worker-Route beziehungsweise Custom Domain gebunden.
 
+**Aktueller Stand (2026-12-11):** `account-staging.myqr24.com` ist im Dashboard als
+**Custom Domain** des Workers `myqr24-account-staging` eingetragen. Die frühere Route
+`account-staging.myqr24.com/*` wurde deshalb aus `wrangler.toml` entfernt; ein Deploy ohne
+Route ändert nichts an der Erreichbarkeit. Wird die Domain gelöst, ist die Route wieder
+erforderlich (Kommentar in `wrangler.toml`).
+
 `compatibility_date = "2026-10-31"`, `compatibility_flags = ["nodejs_compat"]`.
 `nodejs_compat` ist für `worker-mailer` (`cloudflare:sockets`) erforderlich.
 
@@ -109,7 +115,7 @@ Jeder Wert wird pro Request gelesen, validiert und normalisiert (`src/config.ts`
 | `MAIL_FROM`                       | `no-reply@myqr24.com`    | E-Mail-Adresse                                                            | Absenderadresse                                              |
 | `MAIL_FROM_NAME`                  | `myQR24`                 | max. 64 Zeichen                                                           | Anzeigename des Absenders                                    |
 | `SITE_NAME`                       | `myQR24`                 | max. 64 Zeichen                                                           | Titel der HTML-Oberfläche                                   |
-| `APP_REDIRECT_URIS`               | `""`                     | exakte URLs, kommasepariert, kein Muster/Wildcard                         | erlaubte Rücksprungziele für Muster B (15.2)               |
+| `APP_REDIRECT_URIS`               | `""`                     | exakte URLs, kommasepariert, kein Muster/Wildcard                         | erlaubte Rücksprungziele für Muster B (15.2); PKCE-Parameter siehe 6.4 |
 | `AUTH_CODE_TTL_SECONDS`           | `60`                     | 30 … 300                                                                 | Gültigkeit des Einmal-Codes                                 |
 | `CSRF_COOKIE_NAME`                | `myqr24_account_csrf`    | `[A-Za-z0-9_-]{3,64}`                                                   | Name des CSRF-Cookies                                        |
 | `SESSION_COOKIE_SAME_SITE`        | `Lax`                    | `Lax` oder `None` (`None` erfordert `SESSION_COOKIE_SECURE=true`) | SameSite des Session-Cookies                                 |
@@ -839,17 +845,24 @@ gilt.
 
 ### 6.4 Rückleitung in die aufrufende App (Muster B)
 
-`GET /login` akzeptiert zwei optionale Parameter:
+`GET /login` akzeptiert vier optionale Parameter:
 
 | Parameter        | Regel                                                                                                                                                                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `redirect_uri` | muss **exakt** (Zeichen für Zeichen, inklusive Schema und abschließendem Pfad) in `APP_REDIRECT_URIS` stehen. Kein Präfix-, Suffix- oder Wildcard-Vergleich. Unbekannt → `400 invalid_redirect_uri` als HTML-Fehlerseite |
 | `state`        | opak, 1 … 128 Zeichen aus `[A-Za-z0-9._~-]`; wird unverändert zurückgegeben. Die Prüfung des Werts ist Aufgabe der aufrufenden App                                                                                               |
+| `code_challenge` | PKCE (RFC 7636), base64url(SHA-256(verifier)), 43 … 128 Zeichen. Wird als Hidden-Feld durch alle Formulare getragen und mit dem Code gespeichert |
+| `code_challenge_method` | nur `S256`; jeder andere Wert führt dazu, dass die Challenge ignoriert wird (der Client braucht dann einen API-Key)                                                                                                  |
 
 Regeln:
 
-- Beide Werte werden in allen Formularen als Hidden-Felder mitgeführt (also auch über die
-  Regionsauswahl hinweg).
+- Alle Werte werden in allen Formularen als Hidden-Felder mitgeführt (also auch über die
+  Regionsauswahl und über `/register` → `/verify` hinweg).
+- **Jeder GET-Navigationsschritt trägt sie weiter:** das Regionsformular (`Wechseln`) und die
+  Links `Anmelden`/`Registrieren`/`Zur Anmeldung` übernehmen `redirect_uri`, `state`,
+  `code_challenge` und `code_challenge_method` als Query-Parameter. `_csrf` gehört **nicht** in
+  eine URL und wird dort weggelassen. Ohne diese Weitergabe ginge das Rücksprungziel bei einem
+  Regionswechsel verloren und der Login endete auf `/account`.
 - Ohne `redirect_uri` bleibt das Verhalten unverändert: Erfolg führt auf `/account`.
 - Mit `redirect_uri` erzeugt `POST /login` einen Einmal-Code (32 Byte Zufall, base64url, nur als
   `SHA-256`-Hash in `account_auth_codes` gespeichert, `AUTH_CODE_TTL_SECONDS` gültig, an `redirect_uri`
@@ -864,6 +877,14 @@ Regeln:
   Verifikation ebenfalls einen Einmal-Code aus (`303 {redirect_uri}?code=…&state=…`). Der Nutzer
   landet damit direkt angemeldet in der App; das Schema braucht dafür keine zusätzliche Spalte,
   weil `redirect_uri` und `state` mit dem Formular mitgeführt werden.
+
+**PKCE für öffentliche Clients (verbindlich für Browser-Anwendungen).** Eine statische Seite
+oder SPA hat kein Secret und darf keinen API-Key erhalten. Sie schickt `code_challenge`
+(S256) mit und tauscht den Code auf `POST /token` **nur** mit `code_verifier`; der Dienst
+vergleicht `base64url(SHA-256(verifier))` konstantzeitig gegen die gespeicherte Challenge
+(`account_pkce_challenges`). Fehlt der Verifier oder passt er nicht, antwortet der Dienst
+`400 invalid_grant`; der Code bleibt dabei unverbraucht. Nach erfolgreichem Tausch wird die
+Challenge gelöscht.
 
 **`/account` ist nicht der Zielschirm von Muster B.** Wer sich aus einer anderen Anwendung heraus
 anmeldet, wird unmittelbar in diese App zurückgeleitet; die Kontodarstellung auf der
@@ -1531,12 +1552,19 @@ Ablauf:
    Region-Cookie gesetzt).
 3. `POST /login` erzeugt einen Einmal-Code und antwortet mit
    `303 https://app.myqr24.com/auth/callback?code=<code>&state=<state>`.
-4. Die App prüft `state`, ruft serverseitig `POST https://account.myqr24.com/api/v1/token` mit
-   `{ code, redirect_uri }` und `X-API-Key` auf und erhält `{ token, expiresAt, user, region }`.
-5. Die App setzt ihre eigene Session (z. B. HttpOnly-Cookie) oder gibt das Token an ihre SPA.
+4. Die App prüft `state` und tauscht den Code gegen ein Token (`POST /token`). Zwei Varianten:
 
-Eigenschaften: kein CORS, keine Drittanbieter-Cookies, kein Token in einer URL, Credentials bleiben
-auf der Account-Domain. Für serverseitige Apps ist das der robusteste Weg.
+   | Client | Zusätzlicher Parameter | Authentisierung beim Tausch |
+   | --- | --- | --- |
+   | Server (Backend vorhanden) | — | `X-API-Key` |
+   | Öffentlich (SPA, statische Seite) | `code_challenge` (S256) | `code_verifier`, **kein** API-Key |
+
+5. Die App setzt ihre eigene Session (z. B. HttpOnly-Cookie) oder hält das Token im Browser
+   (PKCE-Variante: `sessionStorage`, siehe ADR-004).
+
+Eigenschaften: kein Token in einer URL, Credentials bleiben auf der Account-Domain, kein Secret
+im Browser. Für serverseitige Apps ist der API-Key-Weg der robusteste; für Browser-Anwendungen
+ist **PKCE** der Standardweg (RFC 7636) – ein abgefangener Code ist ohne Verifier wertlos.
 
 Prüfung in der Zielanwendung (Beispiel Worker):
 

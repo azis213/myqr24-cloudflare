@@ -67,6 +67,16 @@ CREATE TABLE IF NOT EXISTS account_auth_codes (
 CREATE INDEX IF NOT EXISTS account_auth_codes_account_idx
   ON account_auth_codes(account_id, used_at);
 
+-- PKCE-Challenges zu Einmal-Codes (RFC 7636). Getrennte Tabelle, damit das
+-- Schema idempotent bleibt (kein ALTER TABLE). Eintrag entsteht mit dem Code
+-- und wird beim Tausch geloescht; der Code selbst bleibt unveraendert.
+CREATE TABLE IF NOT EXISTS account_pkce_challenges (
+  code_hash  TEXT PRIMARY KEY,
+  method     TEXT NOT NULL CHECK (method IN ('S256')),
+  challenge  TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 -- Vorbereitung fuer externe Identitaetsanbieter (Abschnitt 16). Im MVP ungenutzt.
 CREATE TABLE IF NOT EXISTS account_identities (
   id         TEXT PRIMARY KEY,

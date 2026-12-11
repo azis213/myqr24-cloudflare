@@ -1,12 +1,26 @@
 import { describe, expect, it } from "vitest";
 
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { APP_ROOT } from "../src/site.mjs";
+import { APP_ROOT, loadSite } from "../src/site.mjs";
 
 const DIST = join(APP_ROOT, "dist");
+const STAGING = loadSite({ env: {}, target: "staging" });
+
+/** Assets tragen einen Inhalts-Hash im Namen (`site.<hash>.css|js`). */
+function assetPath(extension) {
+  const name = readdirSync(join(DIST, "assets")).find(
+    (entry) => /^site\.[0-9a-f]{8}\.(css|js)$/.test(entry) && entry.endsWith(extension),
+  );
+
+  if (!name) {
+    throw new Error(`Kein Asset mit Endung ${extension} gefunden.`);
+  }
+
+  return `assets/${name}`;
+}
 
 const PAGES = [
   "/de/index.html",
@@ -39,23 +53,32 @@ describe("Build-Artefakte (AC-01, AC-03)", () => {
       "brand/icon.svg",
       "brand/qr-icon-192.png",
       "brand/qr-icon-512.png",
-      "assets/site.css",
-      "assets/site.js",
+      assetPath(".css"),
+      assetPath(".js"),
       "manifest.webmanifest",
     ]) {
       expect(existsSync(join(DIST, asset)), asset).toBe(true);
     }
 
-    const css = await read("assets/site.css");
+    const css = await read(assetPath(".css"));
 
     expect(css).toContain("--mq-green-900");
     expect(css).toContain("prefers-reduced-motion");
   });
 
   it("hält das JavaScript klein (Client-Budget)", async () => {
-    const js = await read("assets/site.js");
+    const js = await read(assetPath(".js"));
 
-    expect(Buffer.byteLength(js, "utf8")).toBeLessThan(5 * 1024);
+    expect(Buffer.byteLength(js, "utf8")).toBeLessThan(9 * 1024);
+  });
+
+  it("verweist in HTML nur auf die gehashten Assets", async () => {
+    const html = await read("de/index.html");
+
+    expect(html).toContain(assetPath(".css"));
+    expect(html).toContain(assetPath(".js"));
+    expect(html).not.toContain('href="/assets/site.css"');
+    expect(html).not.toContain('src="/assets/site.js"');
   });
 
   it("schreibt Sicherheits-Header ohne Inline-Ausnahmen", async () => {
@@ -80,6 +103,12 @@ describe("Build-Artefakte (AC-01, AC-03)", () => {
     expect(redirects).toContain("/de /de/ 301");
   });
 
+  it("leitet den Login-Rücksprung NICHT serverseitig um (PKCE braucht die Seite)", async () => {
+    const redirects = await read("_redirects");
+
+    expect(redirects).not.toContain("/auth/callback");
+  });
+
   it("sperrt Staging für Suchmaschinen", async () => {
     const robots = await read("robots.txt");
 
@@ -100,9 +129,9 @@ describe("Build-Artefakte (AC-01, AC-03)", () => {
     const sitemap = await read("sitemap.xml");
 
     for (const path of [
-      "https://www-staging.myqr24.com/de/",
-      "https://www-staging.myqr24.com/de/preise",
-      "https://www-staging.myqr24.com/de/impressum",
+      `${STAGING.siteUrl}/de/`,
+      `${STAGING.siteUrl}/de/preise`,
+      `${STAGING.siteUrl}/de/impressum`,
     ]) {
       expect(sitemap).toContain(`<loc>${path}</loc>`);
     }

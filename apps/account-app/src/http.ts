@@ -17,6 +17,37 @@ export const HTML_CSP =
   "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
   "form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
+/**
+ * CSP für HTML-Seiten mit erlaubten Rücksprungzielen.
+ *
+ * Wichtig: Browser prüfen `form-action` **auch für die Weiterleitung nach einem
+ * Formular-POST**. Ohne die Ziel-Origin hier blockiert der Browser den Sprung
+ * zurück in die aufrufende Anwendung stumm – der Login gelingt, die Seite bleibt
+ * aber stehen. Deshalb werden die konfigurierten Rücksprung-Origins ergänzt.
+ */
+export function htmlCsp(formActionOrigins: readonly string[] = []): string {
+  const origins = new Set<string>();
+
+  for (const entry of formActionOrigins) {
+    try {
+      const origin = new URL(entry).origin;
+
+      if (origin.startsWith("https://") || origin.startsWith("http://")) {
+        origins.add(origin);
+      }
+    } catch {
+      /* Ungültige Einträge werden von der Konfiguration bereits abgewiesen. */
+    }
+  }
+
+  const extra = origins.size === 0 ? "" : ` ${[...origins].join(" ")}`;
+
+  return (
+    "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+    `form-action 'self'${extra}; base-uri 'none'; frame-ancestors 'none'`
+  );
+}
+
 export interface ErrorDetails {
   [key: string]: unknown;
 }
@@ -218,6 +249,18 @@ export async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+
+/**
+ * SHA-256 in base64url – die Form, die PKCE für `code_challenge` (S256) verlangt.
+ */
+export async function sha256Base64Url(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return toBase64Url(new Uint8Array(digest));
+}
+
+/** PKCE nach RFC 7636: Verifier 43…128 Zeichen, Challenge base64url(SHA-256(Verifier)). */
+export const PKCE_VERIFIER_PATTERN = /^[A-Za-z0-9\-._~]{43,128}$/;
+export const PKCE_CHALLENGE_PATTERN = /^[A-Za-z0-9\-_]{43,128}$/;
 
 export function nowIso(now: number = Date.now()): string {
   return new Date(now).toISOString();

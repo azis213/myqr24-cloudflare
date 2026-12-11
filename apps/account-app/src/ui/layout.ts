@@ -106,6 +106,29 @@ export function renderRegionForm(options: RegionFormOptions): string {
   <p class="hint">Wähle die Region deiner Registrierung – ein Konto existiert immer nur in einer Region.</p>`;
 }
 
+/**
+ * Query-String aus den Trägerfeldern (`redirect_uri`, `state`, Challenge) für
+ * Navigationslinks. `_csrf` und `region` bleiben außen vor: das eine ist ein
+ * Token, das andere setzt die Seite selbst.
+ */
+function carriedQuery(hidden?: Record<string, string | null | undefined>): string {
+  const query = new URLSearchParams();
+
+  for (const [name, value] of Object.entries(hidden ?? {})) {
+    if (name === "_csrf" || name === "region") {
+      continue;
+    }
+
+    if (typeof value === "string" && value !== "") {
+      query.set(name, value);
+    }
+  }
+
+  const suffix = query.toString();
+
+  return suffix === "" ? "" : `?${suffix}`;
+}
+
 export interface LayoutOptions {
   config: AccountConfig;
   region: RegionSelection;
@@ -139,10 +162,11 @@ export function renderPage(options: LayoutOptions): Response {
 
   const descriptor = REGION_CATALOG[region.code];
 
+  const carried = carriedQuery(hidden);
   const navHtml =
     typeof options.sessionEmail === "string" && options.sessionEmail !== ""
       ? `<nav><a href="/account">${escapeHtml(options.sessionEmail)}</a></nav>`
-      : `<nav><a href="/login">Anmelden</a><a href="/register">Registrieren</a></nav>`;
+      : `<nav><a href="/login${carried}">Anmelden</a><a href="/register${carried}">Registrieren</a></nav>`;
   const regionFormHtml =
     options.showRegionSelector === false ? "" : renderRegionForm({ config, region, action, hidden });
 
