@@ -1,0 +1,21 @@
+# myQR24 home-app – öffentliche Startseite (statisch, Build-Zeit-Rendering).
+#
+# Auslieferung über Cloudflare Pages. Die App hat keine Bindings, keine Secrets
+# und keinen Datenzugriff: sie erzeugt ausschließlich HTML, CSS und Assets.
+# Alle Laufzeitdaten (Preise, Beispiel-TAG) kommen zur Build-Zeit aus `.env.<env>`
+# bzw. aus den Umgebungsvariablen des Builds.
+#
+# Projekt und Domains (Spezifikation Kapitel 17, Umsetzungsplan D-1/D-44):
+#   Staging:    myqr24-home -> https://www-staging.myqr24.com
+#   Produktion: myqr24-home -> https://www.myqr24.com
+#
+# Die Route `www.myqr24.com/*` des bisherigen Workers `myqr24-platform-home`
+# muss vor dem Produktivbetrieb entfernt werden, sonst gewinnt der alte Worker.
+name = "myqr24-home"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-11"
+
+[vars]
+# Build-Zeit-Hinweis für lokale `wrangler pages dev`-Läufe; die eigentliche
+# Konfiguration steht in `.env.staging` / `.env.production`.
+SITE_ENV = "staging"

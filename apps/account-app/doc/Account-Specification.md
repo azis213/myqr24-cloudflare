@@ -114,6 +114,7 @@ Jeder Wert wird pro Request gelesen, validiert und normalisiert (`src/config.ts`
 | `CSRF_COOKIE_NAME`                | `myqr24_account_csrf`    | `[A-Za-z0-9_-]{3,64}`                                                   | Name des CSRF-Cookies                                        |
 | `SESSION_COOKIE_SAME_SITE`        | `Lax`                    | `Lax` oder `None` (`None` erfordert `SESSION_COOKIE_SECURE=true`) | SameSite des Session-Cookies                                 |
 | `CLIENT_TRANSPORT_POLICY`         | `browser-only`           | `browser-only` oder `browser-and-native`                              | gibt origin-lose Clients frei (**Muster C**, 15.4)     |
+| `HOME_APP_USER_COUNT`             | `0`                      | `0` … `10000` (`0` = unbegrenzt)                                      | geschlossene Testphase: Anzahl verschiedener Konten, die sich anmelden dürfen. Staging `10`. Gezählt einmalig beim ersten erfolgreichen Login (`access_quota_members`). Geprüft in `/login`, `/register` und `/verify-email` → `403 user_limit_reached` |
 
 Unbekannte oder unplausible Werte führen zu `503 config_invalid` mit neutraler Meldung; die
 Ursache steht ausschließlich im Log.

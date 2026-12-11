@@ -57,6 +57,13 @@ export interface AccountEnv {
   OAUTH_PROVIDERS?: string;
   OAUTH_GOOGLE_CLIENT_ID?: string;
 
+  /**
+   * Geschlossene Testphase: Anzahl verschiedener Konten, die sich auf dieser
+   * Umgebung anmelden dürfen. `0`/nicht gesetzt = unbegrenzt (Produktion).
+   * Staging setzt `10`. Geprüft in Login, Registrierung und Aktivierung.
+   */
+  HOME_APP_USER_COUNT?: string;
+
   /** Zugriff über Binding-Namen (Secret-Auflösung, siehe `secrets.ts`). */
   readonly [bindingName: string]: unknown;
 }

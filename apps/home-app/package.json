@@ -1,0 +1,24 @@
+{
+  "name": "@myqr24/home-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "myQR24 public landing page: static site built at build time and served by Cloudflare Pages.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs --env staging",
+    "build:production": "node scripts/build.mjs --env production",
+    "dev": "node scripts/build.mjs --env staging && wrangler pages dev dist --port 8788",
+    "preview": "wrangler pages dev dist --port 8788",
+    "test": "node scripts/build.mjs --env staging && vitest run",
+    "test:watch": "vitest",
+    "deploy:staging": "pwsh -NoProfile -File scripts/deploy-home-app.ps1 -Target staging",
+    "deploy:production": "pwsh -NoProfile -File scripts/deploy-home-app.ps1 -Target production -AllowProduction"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.7",
+    "wrangler": "^4.144.0"
+  }
+}

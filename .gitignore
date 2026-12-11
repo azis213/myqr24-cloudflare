@@ -24,6 +24,9 @@ coverage/
 .env
 .env.*
 !.env.example
+# Build-Konfiguration der home-app: enthaelt keine Secrets, muss aber im Repo liegen
+!apps/home-app/.env.staging
+!apps/home-app/.env.production
 
 # Local TAG Control Plane runtime configuration and secrets
 apps/tag-control-plane/config/tcp-config.local.json

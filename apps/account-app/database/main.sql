@@ -87,3 +87,16 @@ CREATE TABLE IF NOT EXISTS auth_request_throttles (
   request_count INTEGER NOT NULL CHECK (request_count >= 0),
   updated_at    TEXT NOT NULL
 );
+
+-- Zugangslimit fuer geschlossene Testphasen (`HOME_APP_USER_COUNT`, 0 = unbegrenzt).
+-- Ein Eintrag pro Konto, entsteht beim ersten erfolgreichen Login und bleibt
+-- bestehen. Bewusst ohne E-Mail und ohne IP: nur das Pseudonym `sub`, die Region
+-- und der Zeitpunkt. Je Region-Datenbank eigenstaendig.
+CREATE TABLE IF NOT EXISTS access_quota_members (
+  account_sub    TEXT PRIMARY KEY,
+  region         TEXT NOT NULL CHECK (region IN ('eu', 'us', 'world')),
+  first_login_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS access_quota_members_region_idx
+  ON access_quota_members(region);

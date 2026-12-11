@@ -40,6 +40,12 @@ export interface AccountConfig {
   appRedirectUris: string[];
   authCodeTtlSeconds: number;
   clientTransportPolicy: ClientTransportPolicy;
+  /**
+   * Zugangslimit für geschlossene Testphasen (`HOME_APP_USER_COUNT`).
+   * `0` = unbegrenzt. Gilt je Region-Datenbank und zählt verschiedene Konten,
+   * die sich mindestens einmal erfolgreich angemeldet haben.
+   */
+  homeAppUserCount: number;
 }
 
 export type ConfigResult =
@@ -258,6 +264,7 @@ export function loadConfig(env: AccountEnv): ConfigResult {
   const passwordMinLength = readInt(env.PASSWORD_MIN_LENGTH, 10, 8, 128);
   const authCodeTtlSeconds = readInt(env.AUTH_CODE_TTL_SECONDS, 60, 30, 300);
   const smtpPort = readInt(env.SMTP_PORT, 465, 1, 65_535);
+  const homeAppUserCount = readInt(env.HOME_APP_USER_COUNT, 0, 0, 10_000);
 
   if (sessionTtlSeconds === null) return { ok: false, reason: "SESSION_TTL_SECONDS" };
   if (verifyTokenTtlSeconds === null) return { ok: false, reason: "VERIFY_TOKEN_TTL_SECONDS" };
@@ -267,6 +274,7 @@ export function loadConfig(env: AccountEnv): ConfigResult {
   if (throttleMax === null) return { ok: false, reason: "REQUEST_THROTTLE_MAX" };
   if (passwordMinLength === null) return { ok: false, reason: "PASSWORD_MIN_LENGTH" };
   if (authCodeTtlSeconds === null) return { ok: false, reason: "AUTH_CODE_TTL_SECONDS" };
+  if (homeAppUserCount === null) return { ok: false, reason: "HOME_APP_USER_COUNT" };
 
   if (smtpPort === null || smtpPort === 25) {
     /* Port 25 ist auf Workers gesperrt. */
@@ -369,6 +377,7 @@ export function loadConfig(env: AccountEnv): ConfigResult {
       appRedirectUris,
       authCodeTtlSeconds,
       clientTransportPolicy,
+      homeAppUserCount,
     },
   };
 }

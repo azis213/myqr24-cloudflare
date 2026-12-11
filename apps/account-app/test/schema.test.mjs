@@ -35,6 +35,7 @@ describe("D1-Schema (ACC-TC-SCHEMA-001…007)", () => {
       .map((row) => row.name);
 
     expect(tables).toEqual([
+      "access_quota_members",
       "account_auth_codes",
       "account_identities",
       "account_registrations",
@@ -48,6 +49,7 @@ describe("D1-Schema (ACC-TC-SCHEMA-001…007)", () => {
       .map((row) => row.name);
 
     expect(indexes).toEqual([
+      "access_quota_members_region_idx",
       "account_auth_codes_account_idx",
       "account_identities_account_idx",
       "account_registrations_token_idx",

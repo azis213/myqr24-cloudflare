@@ -5,6 +5,7 @@
 import { Hono, type Context } from "hono";
 
 import { resolveRegionTarget, type RequestContext } from "../context";
+import { claimQuotaSlot, isQuotaReached } from "../db/access-quota";
 import {
   createAccount,
   findAccountById,
@@ -111,6 +112,20 @@ function rateLimited(retryAfterSeconds: number): Response {
     "Zu viele Anfragen. Bitte versuche es später erneut.",
     { retryAfterSeconds },
     { "retry-after": String(retryAfterSeconds) },
+  );
+}
+
+/**
+ * Antwort, wenn die geschlossene Testphase voll ist (`HOME_APP_USER_COUNT`).
+ * Bewusst eigener Code: die Testperson soll wissen, dass nicht ihre Zugangsdaten
+ * falsch sind. Es werden keine Kontodaten und keine Zählerdetails preisgegeben.
+ */
+function userLimitReached(limit: number): Response {
+  return fail(
+    403,
+    "user_limit_reached",
+    "Der Testzugang ist derzeit ausgelastet. Bitte wende dich an das myQR24-Team.",
+    { limit },
   );
 }
 
@@ -269,6 +284,16 @@ app.post("/register", async (c) => {
     return rateLimited(throttle.retryAfterSeconds);
   }
 
+  /* Geschlossene Testphase: keine neuen Konten, wenn das Limit erreicht ist. */
+  if (await isQuotaReached(target.db, config.homeAppUserCount)) {
+    return fail(
+      403,
+      "user_limit_reached",
+      "Der Testzugang ist ausgelastet. Neue Konten sind derzeit nicht möglich.",
+      { limit: config.homeAppUserCount },
+    );
+  }
+
   /* Bereits aktives Konto: kein neuer Token, nur der Hinweis auf die Anmeldung. */
   const existing = await findAccountByEmail(target.db, email);
 
@@ -371,6 +396,17 @@ app.post("/verify-email", async (c) => {
   }
 
   const nowMillis = Date.now();
+
+  /* Geschlossene Testphase: Aktivierung erst zulassen, wenn noch Platz ist. */
+  if (await isQuotaReached(target.db, config.homeAppUserCount)) {
+    return fail(
+      403,
+      "user_limit_reached",
+      "Der Testzugang ist ausgelastet. Neue Konten sind derzeit nicht möglich.",
+      { limit: config.homeAppUserCount },
+    );
+  }
+
   const registration = await findRegistrationByTokenHash(target.db, await sha256Hex(token));
 
   if (registration === null) {
@@ -596,6 +632,25 @@ app.post("/login", async (c) => {
   /* Nur aktive Konten dürfen sich anmelden; alles andere antwortet neutral (8.6). */
   if (account.status !== "active") {
     return loginFailed(target.region, config);
+  }
+
+  /*
+   * Geschlossene Testphase (`HOME_APP_USER_COUNT`, 0 = unbegrenzt): Das Konto
+   * wird beim ersten erfolgreichen Login gezählt. Bereits gezählte Konten kommen
+   * immer durch, auch wenn das Limit später gesenkt wird.
+   */
+  if (config.homeAppUserCount > 0) {
+    const quota = await claimQuotaSlot(target.db, {
+      accountSub: account.id,
+      region: account.region,
+      now,
+      limit: config.homeAppUserCount,
+    });
+
+    if (!quota.allowed) {
+      console.warn(`account: user limit reached (${quota.used}/${quota.limit})`);
+      return userLimitReached(quota.limit);
+    }
   }
 
   if (secrets.sessionSigning === "") {

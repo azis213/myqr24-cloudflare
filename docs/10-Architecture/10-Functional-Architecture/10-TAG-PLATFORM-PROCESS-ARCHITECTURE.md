@@ -209,6 +209,14 @@ Self-Print ersetzt keine Registry-, Audit-, Owner-, Publish- oder QA-Regeln. Der
 
 ## 6. Kernprozess C – Claiming, Vorabzuweisung und Ownership
 
+> **Ausführungsort seit 2026-12-11 – siehe [ADR-003](../../ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md).**
+> Die **Claim-Einlösung** und die **Owner-Einrichtung** laufen in der Edge (TAG-Anwendung, D1).
+> TCP erzeugt bei der Vorfertigung die Claim-Credentials (PIN-Hashes), übergibt sie im
+> Provisionierungsbatch an die Edge und erhält den Verbrauch asynchron als Ereignis
+> (`tag.claimed`). TCP führt damit eine **Verwaltungssicht**, keine transaktionale
+> Claim-Autorität mehr. Die unten beschriebene Sequenz bleibt als Zielbild für
+> Support-/Vorabzuweisungsfälle gültig.
+
 ### 6.1 Zielzustand
 
 Ein TAG besitzt nach diesem Prozess entweder:

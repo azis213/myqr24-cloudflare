@@ -66,6 +66,25 @@ app.myqr24.com            TAG anlegen, verwalten, ansehen          (tag-app)
 
 ---
 
+### 1.5 Systemgrenzen: Edge-first für Kunden, TCP für Registry und Vorfertigung
+
+myQR24 teilt die Welt bewusst in zwei Betriebswelten:
+
+| Welt | Verantwortung | Läuft auf |
+| --- | --- | --- |
+| **Kundenwelt (Edge)** | Konto, TAG anlegen, Inhalte, Freigaben, Claim-Einlösung, Übergabe, Lost & Found, Tarife/Entitlements | Cloudflare (Worker, D1, R2, KV) |
+| **Verwaltungswelt (TCP/TCC)** | Ranges, Vorrats- und Produktionschargen, Claim-PIN-Erzeugung, Lifecycle-Sperren, Routing-Publishing, Audit, Support | Dogado (Laravel/MySQL) |
+
+Drei Leitplanken:
+
+1. **Kein TCP im Kundenpfad.** Keine synchronen Aufrufe, kein Fallback auf TCP bei Edge-Ausfall. Der Kunde arbeitet immer.
+2. **TCP bleibt Autorität für Existenz und Ausgabe** eines TAGs (Range, Block, Produkt, Sperre).
+3. **Die Edge bleibt Autorität für Interaktion** (Owner, Inhalte, Freigaben, Claim-Verbrauch) und versorgt TCP nachgelagert über Ereignisse.
+
+Die vollständige Abgrenzung, die Verantwortungsmatrix und die Schnittstellen stehen in **Kapitel 19**.
+
+---
+
 ## 2. Begriffe (verbindlich)
 
 | Begriff | Bedeutung |
@@ -132,6 +151,27 @@ Untersagt: Angaben zu konkreten Rechenzentren, „DSGVO-garantiert“, „100 % 
 
 ---
 
+### 3.5 Regionale Ausgabe (Vorratsblöcke)
+
+- **Jeder Vorratsblock gehört zu genau einer Region** (`eu` oder `world`). Eine Ausgabe über Regionsgrenzen ist nicht möglich.
+- Die `tagId` entsteht im Regional-D1 des Blocks (Zähler + Reservierung), die Feistel-Kodierung erfolgt über den Codec-Worker (`tag-codec-internal-v1`).
+- **Free-Range und Self-Print-Range existieren je Region** (`free-print-eu`, `free-print-world`, `selfprint-eu`, `selfprint-world`).
+- Ein Regionswechsel eines TAGs ist nicht vorgesehen; ein Umzug bleibt ein beauftragter Export/Import (Kapitel 3.3).
+- Reicht der Vorrat einer Region nicht, antwortet die API `503 issuance_unavailable` – **kein** Ausweichen auf die andere Region.
+
+**Konfiguration** (Details in [`Preis-und-Feature-Matrix.md`](Preis-und-Feature-Matrix.md) und Kapitel 4.6):
+
+| Schlüssel in `TAG_CONFIG` | Zweck |
+| --- | --- |
+| `tag-range-index` | Range-Einträge inkl. `free-print-*` und `selfprint-*` |
+| `group:free-print` / `group:selfprint` | Feature-Set der Gruppe (kein `redirect` → 302 auf die App) |
+| `issuance-blocks` | Blockdefinitionen, Quoten, Region, Preset-Erlaubnis |
+| `price-tiers` / `feature-config` | Preise, Stufen, Laufzeiten, Grenzen |
+
+
+
+---
+
 ## 4. Feature-Modell: Presets, Fähigkeiten, Erweiterbarkeit
 
 ### 4.1 Aufbau
@@ -150,7 +190,7 @@ TAG
 
 ### 4.2 MVP-Presets (v1)
 
-Drei Presets decken den Start ab. Weitere Presets folgen, sobald die Basis steht.
+Vier Presets decken den Start ab. Weitere Presets folgen, sobald die Basis steht.
 
 #### 4.2.1 `content-vault` – der Allzweck-TAG
 
@@ -185,6 +225,19 @@ Drei Presets decken den Start ab. Weitere Presets folgen, sobald die Basis steht
 | Beispiel | „Koffer – bitte über den Button melden, Übergabe am Schalter 2“ |
 | Reifegrad | v1 |
 
+#### 4.2.4 `dynamic-link` – der Weiterleitungs-TAG (einfachste Form)
+
+| Aspekt | Festlegung |
+| --- | --- |
+| Für wen | ein Link, der sich ändern darf: Profil, Terminbuchung, Speisekarte, Aktionsseite, Shop |
+| Fähigkeiten | `redirect` (besitzerverwaltet) |
+| Startblöcke | **keine** – der TAG hat keinen Inhalt, nur ein Ziel |
+| Besonderheit | Ziel jederzeit änderbar, kein R2, keine Moderation, keine Blöcke → **günstigste Stufe** (Starter 5 €, Free 14 Tage) |
+| Beispiel | „Metall-TAG am Hundehalsband → meine Profilseite, die ich ändern kann“ |
+| Reifegrad | v1 |
+
+**Regeln:** genau ein HTTPS-Ziel (max. 2048 Zeichen), keine IP-Literale, kein `localhost`/`.internal`, keine myQR24-Hosts (Loop), Zwischenseite bei den ersten drei Scans auf einen neuen Host. Scan-Ausführung nach Entscheidung D-20 (App-Redirect in v1).
+
 ### 4.3 Fähigkeiten im Detail
 
 | Feature-ID | Funktion | Daten | v1 |
@@ -194,7 +247,7 @@ Drei Presets decken den Start ab. Weitere Presets folgen, sobald die Basis steht
 | `tag-guestbook` | moderierte Beiträge (Text, Foto) | tag-D1 + R2 | **ja** (im Preset `event`) |
 | `tag-chat` | 1:1-Thread zwischen Besitzer und Finder/Gast | tag-D1 | nein (v1.1) |
 | `tag-checkin` | Besuche, Sammlungen, Kampagnen | tag-D1 | nein (v1.2) |
-| `redirect` | Scan leitet auf feste URL um | KV-Projektion | nein (bestehend, nicht beworben) |
+| `redirect` | Scan leitet auf ein besitzerverwaltetes HTTPS-Ziel um (`dynamic-link`) | tag-D1 (Ziel-URL) | **ja** (v1) |
 
 ### 4.4 Erweiterbarkeit durch den Besitzer
 
@@ -202,6 +255,160 @@ Drei Presets decken den Start ab. Weitere Presets folgen, sobald die Basis steht
 - Jede Fähigkeit hat **Voraussetzungen** (z. B. Gästebuch braucht Moderation) und **Quoten** (in v1: max. 3 aktive Fähigkeiten je TAG).
 - Wird eine Fähigkeit entfernt, bleiben ihre Daten 30 Tage wiederherstellbar, danach greift die Löschroutine.
 - Nicht verfügbare Fähigkeiten erscheinen **nicht** als „bald verfügbar“, sondern fehlen (keine leeren Versprechen).
+
+---
+
+### 4.6 Vorratsblöcke und Ausgabekette
+
+Vorratsblöcke sind **Konfiguration in KV**, der Verbrauch ist **Zustand in D1**.
+
+```text
+KV TAG_CONFIG
+ ├─ tag-range-index        free-print-eu | free-print-world | selfprint-eu | selfprint-world
+ ├─ group:free-print       featureIds: ["tag-vault"]      (kein redirect -> 302 auf /tag/{tagId})
+ ├─ group:selfprint        featureIds: ["tag-vault"]
+ ├─ issuance-blocks        Blockdefinitionen (Region, Quota, Presets, Source)
+ ├─ price-tiers           Preisstufen
+ └─ feature-config        Laufzeiten, Grenzen, Eigenschaften je Feature
+```
+
+**Ausgabekette beim Anlegen eines TAGs** (`POST /api/v1/tags`):
+
+1. Konto-Session prüfen, Region aus dem Konto ableiten (keine freie Wahl).
+2. Passenden Block aus `issuance-blocks` wählen (`status=open`, Region, Preset erlaubt, Quota frei).
+3. **D1 atomar**: Zähler erhöhen → `decodedValue` reservieren (`tag_issuance_counter`). Kein KV-Zähler.
+4. **Codec-Worker** über Service-Binding: `POST /api/v1/codec/encode` → `tagId`.
+5. **D1**: `tag_routing`, `tag_issuance` (mit `blockId`, `source`), `tag_ownership(pending_setup)`, `tag_entitlements`.
+6. **Kein KV-Eintrag pro TAG.** Der Router löst über Range + Gruppe und leitet auf `/tag/{tagId}`; Status und Inhalte kommen aus D1.
+7. Outbox-Eintrag `tag.issued` für die spätere Verwaltung (Kapitel 19).
+
+Fehlerfälle: `issuance_unavailable` (Block leer/gesperrt), `codec_unavailable` (reservierter Wert bleibt verbraucht – dokumentiert), `preset_not_allowed`, `region_mismatch`, `quota_exceeded`, `tier_too_low`.
+
+### 4.7 Lebenszyklus eines Vorratsblocks
+
+| Status | Bedeutung | Wirkung |
+| --- | --- | --- |
+| `open` | Ausgabe erlaubt | TAGs können entstehen |
+| `exhausted` | Quota oder Wertebereich erschöpft | keine Ausgabe, `503 issuance_unavailable` |
+| `blocked` | von der Verwaltung gesperrt (Missbrauch, Fehler) | keine Ausgabe, bestehende TAGs unverändert |
+| `retired` | blockiert dauerhaft, Nachfolgeblock aktiv | Ausgabe nur über Nachfolger |
+
+- Blöcke werden **nur ergänzt, nie rückwirkend verändert**; ein neuer Block ist eine neue `blockId`.
+- Kapazität wird durch **weitere Blöcke** erhöht (die Free-Range ist bewusst groß und erweiterbar).
+- Wer Blöcke anlegen darf: in v1 die Konfiguration (Deployment), später TCP (Kapitel 19).
+
+
+
+### 4.8 Preisstufen und Feature-Matrix
+
+Sechs Stufen, in dieser Reihenfolge in der Kaufleiste (links → rechts):
+
+| # | Stufe | Preis einmalig | Laufzeit | Verlängerung |
+| --- | --- | --- | --- | --- |
+| 1 | `Free` | 0 € | feature-abhängig (3 Tage – 1 Monat) | nur Upgrade |
+| 2 | `Starter` | 5 € | 24 Monate | +36 Monate |
+| 3 | `Standard` | 10 € | 24 Monate | +36 Monate |
+| 4 | `Comfort` (empfohlen) | 15 € | 24 Monate | +36 Monate |
+| 5 | `Premium` | 20 € | 24 Monate | +36 Monate |
+| 6 | `All Inclusive` | 50 € | 24 Monate | +36 Monate |
+
+**Grundregeln:**
+
+1. **Ein TAG, eine Stufe.** Der Preis gilt pro TAG, nicht pro Konto.
+2. Die Stufe muss **mindestens** der höchsten `minTier` der Features des Presets entsprechen (`tier_too_low`).
+3. Preise, Laufzeiten, Grenzen und Eigenschaften liegen in KV (`price-tiers`, `feature-config`) – nicht im Code.
+4. **Gating passiert in der Anwendung**, nie im Edge-Router: der Router kennt keine Stufen.
+5. Vollständige Matrix (Feature × Stufe × Grenzen): [`Preis-und-Feature-Matrix.md`](Preis-und-Feature-Matrix.md).
+
+### 4.9 Free-Kontingent, Test-Slot und Beispiel-TAGs
+
+| Element | Festlegung |
+| --- | --- |
+| Free-TAGs pro Konto | **10**; sie bleiben im Konto, auch wenn sie inaktiv sind |
+| Gleichzeitig aktiver Free-Test | **genau 1** (Test-Slot); alle anderen sind `dormant` |
+| `dormant` | TAG angelegt, Inhalt editierbar, **öffentlich neutral**; Aktivierung erst, wenn der Slot frei ist |
+| Testdauer | je Feature: `Lost & Found` **3 Tage**, `Dynamic Link`/`Content Vault` **14 Tage**, `Veranstaltung` **30 Tage** |
+| Free-Grenzen | Content: **30 Bilder / 100 MB**, keine Dokumente · Event: **20 Bilder / 100 MB**, Video ≤ 30 s, kein Gästebuch |
+| **Download im Free-Modus** | **keiner** – weder Bilder noch Dokumente noch Videos, weder für Besitzer noch für Gäste |
+| Nach Testablauf | `limited`: Besucher neutral, Besitzer sieht Upgrade; Benachrichtigung „Inhalte werden in 14 Tagen gelöscht“ |
+| Nach 14 Tagen | `deletion_pending` → Medien werden gelöscht, TAG-Datensatz bleibt leer und jederzeit kaufbar |
+| Kauf | **gleiche `tagId`**, Inhalte bleiben, Grenzen greifen sofort, Laufzeit 24 Monate |
+| Benachrichtigungen | unabhängig vom Slot frei testbar (Kapitel 4.13), Limit 20/Tag/Konto |
+| Beispiel-TAGs | von der Plattform bereitgestellt, **nicht** claimbar, Banner „Beispiel-TAG“, zählen in keine Quote |
+
+Der Free-Modus ist ein **befristetes Angebot**, kein Dauerprodukt. Er ist bewusst so begrenzt, dass sich ein Kauf lohnt – aber so vollständig, dass jede Funktion ausprobiert werden kann.
+
+Der Free-Modus ist ein **befristetes Angebot**, kein Dauerprodukt. Nach Ablauf führt der Weg über die Preisleiter.
+
+### 4.10 Entitlements, Upgrade und Verlängerung
+
+```text
+tag_entitlements(tag_id, tier, source, config_version, valid_from, valid_until,
+                 renewal_count, status)
+```
+
+| Vorgang | Regel |
+| --- | --- |
+| Neukauf | Preis der Stufe, Laufzeit ab Freischaltung |
+| Upgrade | **Differenz** der Stufenpreise, Laufzeit bleibt |
+| Downgrade | nur zur Verlängerung |
+| Verlängerung | +36 Monate; innerhalb **90 Tage Kulanz** zum alten Preis |
+| Ablauf | `expired`; Daten 12 Monate, dann Löschung |
+| Bestandsschutz | `config_version` am Entitlement gespeichert; neue Preise gelten erst bei Verlängerung |
+| Zahlung | v1 manuelle Freischaltung/Import; Zahlungsanbieter als eigene Etappe (D-25) |
+
+### 4.11 Vorproduzierte Spezial-TAGs (zurückgestellt)
+
+Produktcharge in Sonderform (z. B. Metallaufkleber für eine Hundehalsband-Halterung): **erst kaufen, dann per Claim-PIN aktivieren.**
+
+- Variante **V1 (Standard):** Die Charge wird mit fest gedruckten `tagId`s produziert; der Kauf ordnet die ID dem Kunden zu (Claim-PIN). „TAG-ID wird beim Kauf festgelegt" bedeutet hier **Zuordnung**, nicht Erzeugung.
+- Variante **V2 (Alternative):** Der TAG trägt nur einen Claim-Code (`p.myqr24.com/c/{code}`); nach Aktivierung wird eine `tagId` zugewiesen.
+- V1 braucht keinen neuen Auflösungspfad und ist deshalb Vorgabe; V2 bleibt dokumentierte Option (D-28).
+- Diese Produktgruppe ist **nicht Teil von v1**.
+
+### 4.12 Erweiterungen (Add-ons)
+
+Zusätzlich zur Stufe kann der Besitzer **jederzeit** Erweiterungen kaufen – ohne neuen TAG und ohne Laufzeit-Reset:
+
+| Erweiterung | Wirkung | Laufzeit | Preis (Konfiguration) |
+| --- | --- | --- | --- |
+| `storage_pack` | +Speicher, stapelbar | bis TAG-Ende | 3 € je +10 GB |
+| `duration_extension` | +Laufzeit | eigenständig | 3 € je +36 Monate |
+| `event_boost` | +100 Bilder und +5 GB für ein Event | **7 Tage**, endet automatisch | 2 € |
+| `tier_upgrade` | höhere Stufe | wie TAG | Differenzpreis |
+
+**Regeln**
+
+1. **Wirksame Grenze = Stufe + aktive Erweiterungen.** Die Auflösung passiert serverseitig bei jeder schreibenden Aktion.
+2. Free-TAGs können **keine** Erweiterung kaufen; erst Stufe kaufen, dann erweitern.
+3. `event_boost` ist für den Veranstaltungsfall gedacht: mehrfach kaufbar, endet nach 7 Tagen automatisch, keine Kündigung, keine Verlängerung der TAG-Laufzeit.
+4. `duration_extension` verlängert nur die Laufzeit, nicht die Grenzen.
+5. Nach Ablauf einer Erweiterung bleiben Inhalte lesbar; neue Uploads über der Grenze werden mit `quota_exceeded` blockiert.
+6. Jede Erweiterung ist ein eigener Kaufvorgang mit Beleg und im Dashboard sichtbar (`+10 GB bis 12.03.2028`).
+7. Alle Preise stehen in KV (`addons`), nicht im Code – Anpassungen sind ohne Deployment möglich (Bestandsschutz nach `configVersion`).
+
+### 4.13 Benachrichtigungen (E-Mail, Push, SMS optional)
+
+| Kanal | Voraussetzung | Status |
+| --- | --- | --- |
+| **E-Mail** | Konto-Adresse (immer vorhanden) | **v1**, garantierter Kanal |
+| **Push an die TAG-App** | PWA installiert **und** Berechtigung erteilt | **v1**, Komfortkanal |
+| **SMS** | hinterlegte Nummer, Provider | dokumentiert, `planned` – keine Implementierung, keine Preise |
+
+**Regeln**
+
+1. Empfänger ist immer der **Besitzer**, nie ein Besucher.
+2. Fehlt die Push-Berechtigung oder ist die Subscription abgelaufen (`404`/`410`), wird die Nachricht **automatisch per E-Mail** zugestellt – ohne Fehler für den Kunden.
+3. Mehrere Geräte je Konto sind möglich (eine Subscription je Gerät); Nutzer können je Ereignistyp `email`/`push`/beides/aus wählen.
+4. Push-Subscriptions sind **personenbezogene Gerätedaten** und bleiben in der Edge (Kapitel 19.8) – TCP sieht sie nie.
+5. Im Free-Modus sind Benachrichtigungen **frei testbar**, begrenzt auf 20 pro Konto und Tag (kein Produktbestandteil, nur Missbrauchsschutz).
+6. Es gibt einen Button **„Testbenachrichtigung senden“** (E-Mail + Push), damit man den Kanal ohne echtes Ereignis prüfen kann.
+
+**Ereigniskatalog (Auszug):** `lost_found.report` (sofort), `test.expiring`, `content.deletion_warning`, `content.deleted`, `entitlement.expiring`, `entitlement.expired`, `quota.warning` (80/100 %), `boost.expiring`, `claim.completed`, `transfer.created`/`transfer.completed`, `release.started`, `abuse.reported`.
+
+**Technik:** eigener Worker `myqr24-notify` (Cron, Outbox, SMTP wie account-app, WebCrypto-VAPID für Push). Der Kundenpfad schreibt nur in `notification_outbox`; zugestellt wird asynchron. Fällt der Versand aus, bleibt die Nachricht in der Outbox und wird erneut versucht.
+
+
 
 ---
 
@@ -344,6 +551,25 @@ Blöcke können ein **Veröffentlichungsfenster** erhalten (`publish_from`, `pub
 
 ---
 
+### 6.6 Zustände `limited`, `expired` und `suspended`
+
+| Zustand | Ursache | Besucheransicht | Besitzeransicht |
+| --- | --- | --- | --- |
+| `dormant` | Free-TAG angelegt, Test-Slot belegt | neutrale Seite | Inhalt vorbereiten, aktivieren (wenn Slot frei) |
+| `active` | Laufzeit läuft | Inhalte je Sichtbarkeit/Freigabe | volle Verwaltung |
+| `limited` | Free-Test abgelaufen, Löschfrist läuft | neutrale Seite („nicht verfügbar“) | Banner + Upgrade, Inhalte lesbar |
+| `deletion_pending` | Löschfrist abgelaufen | neutrale Seite | nur Kauf, Inhalte werden gelöscht |
+| `expired` | Laufzeit abgelaufen (auch nach Kulanz) | neutrale Seite | Verlängern/Upgrade, Daten 12 Monate |
+| `suspended` | Sperre durch Verwaltung (TCP) | neutrale Seite | Hinweis „gesperrt“, Support-Kontakt |
+
+- Keiner dieser Zustände erweitert Sichtbarkeiten: `ownerOnly` bleibt in **allen** Zuständen unsichtbar.
+- Upgrade oder Verlängerung ändern **nur das Entitlement**, nie die `tagId`; der Status wechselt sofort auf `active`.
+- Während `limited`/`expired` sind keine Inhaltsänderungen möglich (Leserechte für den Besitzer bleiben).
+
+
+
+---
+
 ## 7. Informationsarchitektur und URL-Map
 
 ### 7.1 Sprachmodell
@@ -362,7 +588,7 @@ Blöcke können ein **Veröffentlichungsfenster** erhalten (`publish_from`, `pub
 | `/de/funktionen/claim-uebergabe` | Claim-PIN und Übergabe erklärt | ja |
 | `/de/funktionen/freigabe` | Zeitlich begrenzte Freigabe erklärt | ja |
 | `/de/regionen` | Datenhaltung und Regionen | ja |
-| `/de/preise` | Pakete (Struktur, Preise nach Entscheidung D-4) | ja |
+| `/de/preise` | Preisleiter (6 Stufen), Feature-Detailansicht, FAQ | ja |
 | `/de/fuer-organisationen` | Tourismus, Handel, Kommunen, Betriebe (+ Demo) | ja |
 | `/de/ueber-uns` | Betreiber, Haltung | ja |
 | `/de/hilfe` | Hilfe und FAQ | ja |
@@ -377,12 +603,14 @@ Blöcke können ein **Veröffentlichungsfenster** erhalten (`publish_from`, `pub
 
 | Route | Zweck |
 | --- | --- |
-| `/tags` | Übersicht aller TAGs des Kontos (Preset, Region, Status) |
-| `/tags/new` | Neuer TAG: Preset wählen, Name, Region bestätigen |
-| `/tags/{tagId}` | TAG-Detail: Status, Fähigkeiten, Sichtbarkeit |
+| `/tags` | **Meine Tags**: Gruppen, Suche, Sortierung, Filter (`?q=&sort=&status=&preset=&region=&free=`) |
+| `/tags/new` | Neuer TAG: Preset wählen, Name, Region, Free oder Stufe |
+| `/tags/{tagId}` | Übersicht je Preset (12.4–12.7) |
 | `/tags/{tagId}/content` | Editor: Blöcke, Verlauf, Medien, Reihenfolge |
-| `/tags/{tagId}/access` | Schutz: Owner-PIN, Besucher-PIN, Freigaben |
+| `/tags/{tagId}/access` | Zugriff: Owner-PIN, Besucher-PIN, Freigaben (`#freigabe`) |
 | `/tags/{tagId}/ownership` | Übergabe und Besitzverlauf |
+| `/tags/{tagId}/settings` | Einstellungen: Name, Region-Info, Benachrichtigungen, Gefahrenzone |
+| `/tags/{tagId}/dashboard` | Alias auf die Übersicht (API-nah, für Deeplinks) |
 | `/claim` | Claim-PIN eingeben (auch direkt nach einem Scan erreichbar) |
 | `/join` | Übergabe-PIN eingeben |
 | `/tag/{tagId}` | öffentliche TAG-Seite (Scan-Ziel) |
@@ -393,7 +621,8 @@ Blöcke können ein **Veröffentlichungsfenster** erhalten (`publish_from`, `pub
 | Methode + Pfad | Zweck | Auth | v1 |
 | --- | --- | --- | --- |
 | `POST /api/v1/tags` | TAG anlegen (Preset, Name, Region) | Konto-Session | ja |
-| `GET /api/v1/tags` | eigene TAGs listen | Konto-Session | ja |
+| `GET /api/v1/tags` | eigene TAGs listen: `?q=&sort=&status=&preset=&region=&free=&cursor=&limit=`; Antwort mit `items[]` und `counts{}` je Gruppe | Konto-Session | ja |
+| `GET /api/v1/tags/{tagId}/dashboard` | Kennzahlen für die Übersicht (preset-abhängig: `days_to_expiry`, `days_to_event`, `open_reports`, `media_count`, `storage_bytes`, `views_7d`) | Konto-Session | ja |
 | `POST /api/v1/tags/{tagId}/features` | Fähigkeit hinzufügen | Konto + Owner-PIN | ja |
 | `POST /api/v1/tags/{tagId}/claim` | Claim-PIN einlösen | Konto-Session | ja |
 | `POST /api/v1/tags/{tagId}/transfer` | Übergabe-PIN erzeugen oder verwerfen | Konto + Owner-PIN + Passwort | ja |
@@ -501,7 +730,7 @@ Regel: Farben nur als Token, nie im Template.
 ```text
 S1  Header (Logo, Navigation, Anmelden/Registrieren)
 S2  Hero: Ein TAG. Jeder Zweck. Ein Scan. + Beispiel-TAG
-S3  Drei Presets zum Start
+S3  Vier Presets zum Start (Dynamic Link zuerst)
 S4  So funktioniert es (4 Schritte)
 S5  Fähigkeiten und Erweiterbarkeit
 S6  Claim-PIN: vorproduzierten TAG übernehmen
@@ -510,7 +739,8 @@ S8  Zeitlich begrenzte Freigabe
 S9  Wartungshistorie und Betrieb (Deep Dive)
 S10 Für Organisationen (Rally, Gutscheine, Serien)
 S11 Daten in deiner Region
-S12 Preise (Struktur)
+S12 Preisleiter (6 Stufen, 0–50 €, links nach rechts)
+S12a Detailansicht „Alle Features im Detail"
 S13 Häufige Fragen
 S14 Abschluss-CTA + Sticky-CTA + Footer
 ```
@@ -567,7 +797,20 @@ S14 Abschluss-CTA + Sticky-CTA + Footer
 - Kartentitel ist zusätzlich ein Link auf dieselbe URL.
 - Die Karte zeigt bewusst **technische** Felder (Kennung, Region, Status) – kein Hochzeitsmotiv.
 
-### S3 – Drei Presets zum Start
+### S3 – Vier Presets zum Start
+
+| Karte | Titel | Untertitel | Drei Stichpunkte | CTA |
+| --- | --- | --- | --- | --- |
+| 1 | `Dynamic Link` | `Der Weiterleitungs-TAG` | `ein Link, jederzeit änderbar` · `kein Inhalt, kein Upload` · `ab 5 €` | `Preset ansehen` → `/de/funktionen#dynamic-link` |
+| 2 | `Lost & Found` | `Der Fund-TAG` | `Fundmeldung ohne Konto` · `Rückgabehinweise` · `Nummer bleibt verborgen` | `Preset ansehen` → `/de/funktionen#lost-found` |
+| 3 | `Content Vault` | `Der Allzweck-TAG` | `Texte, Bilder, Dokumente` · `Verlauf für Wartung und Betrieb` · `Zugriff optional mit PIN` | `Preset ansehen` → `/de/funktionen#content-vault` |
+| 4 | `Veranstaltung` | `Der Event-TAG` | `Ablauf, Anfahrt, Galerie` · `Gästebuch optional` · `Zeitfenster für vor/nach dem Fest` | `Preset ansehen` → `/de/funktionen#event` |
+
+- Überschrift: `Vier Presets zum Start.`
+- Unterzeile: `Jeder TAG beginnt mit einem Preset. Fähigkeiten kommen später dazu – ohne neuen TAG.`
+- Karte 1 ist bewusst die **einfachste und günstigste** Form (Dynamic Link, 5 €).
+
+
 
 | Karte | Titel | Untertitel | Drei Stichpunkte | CTA |
 | --- | --- | --- | --- | --- |
@@ -686,15 +929,55 @@ Abschluss der Sektion [A]:
 | Bullet 3 | `Die Region steht in jedem TAG-Dashboard.` |
 | Link | `Regionen im Detail` → `/de/regionen` |
 
-### S12 – Preise (Struktur, ohne Zahlen bis zur Entscheidung D-4)
+### S12 – Preisleiter (sechs Stufen, links → rechts)
 
-| Karte | Titel | Zeile | Stichpunkte | CTA |
+Überschrift: `Preise. Einmalig, kein Abo.`
+Unterzeile: `Jede Stufe gilt pro TAG. Du wählst die Stufe, die zu deinem TAG passt – Upgrade jederzeit möglich, ohne neuen TAG.`
+
+| Spalte | Preis | Stufe | Enthalten (Auszug) | CTA |
 | --- | --- | --- | --- | --- |
-| 1 | `Kostenlos testen` | `0 €` | `ein TAG zum Ausprobieren` · `Content Vault` · `Europa-Region` | `Kostenlos starten` |
-| 2 | `Einzel-TAG` | `Preis folgt` | `physischer TAG oder Selbstprint` · `alle Basis-Fähigkeiten` | `Mehr erfahren` |
-| 3 | `Organisation` | `auf Anfrage` | `Serien und Chargen` · `Rollen` · `Claim-PIN-Ausgabe` | `Demo anfragen` |
+| 1 | `0 €` | `Free` | `Test mit Kontingent` · `Beispiel-TAGs` · `max. 3 TAGs` · `3 Tage bis 1 Monat` | `Kostenlos testen` |
+| 2 | `5 €` | `Starter` | `Dynamic Link` · `Lost & Found` · `24 Monate` | `Starter wählen` |
+| 3 | `10 €` | `Standard` | `+ Content Vault` · `50 Bilder / 1 GB` · `5 Dokumente` · `Veranstaltung` | `Standard wählen` |
+| 4 | `15 €` | `Comfort` **Empfohlen** | `+ Verlauf/Wartung` · `200 Bilder / 5 GB` · `20 Dokumente` | `Comfort wählen` |
+| 5 | `20 €` | `Premium` | `+ Gästebuch` · `+ zeitliche Freigaben` · `+ Chat` · `500 Bilder / 20 GB` | `Premium wählen` |
+| 6 | `50 €` | `All Inclusive` | `alles Verfügbare` · `2000 Bilder / 100 GB` · `höchste Quoten` | `All Inclusive wählen` |
 
-### S13 – Häufige Fragen
+- Micro-Zeile unter der Leiste: `Einmalig pro TAG · Laufzeit 24 Monate · Verlängerung +36 Monate möglich · Freemium-Test ohne Zahlungsdaten`
+- Link unter der Leiste: `Alle Features im Detail` → S12a
+- Darstellung: sechs gleich breite Spalten; auf Mobil horizontal scrollbar mit **fixierter erster Spalte** (Preis/Stufe) und sichtbarem Scroll-Hinweis; „Empfohlen" nur auf `Comfort`.
+- Kein Karussell, keine automatische Auswahl, keine Vorauswahl einer bezahlten Stufe.
+
+### S12a – Detailansicht „Alle Features im Detail"
+
+Eigene Seite `/de/preise#details` (auf Mobil als Vollbild-Dialog, auf Desktop als Abschnitt unter der Leiste).
+
+| Element | Festlegung |
+| --- | --- |
+| Kopf | sechs Stufen mit Preis, horizontal fixiert beim Scrollen |
+| Tabelle | Zeile = Feature (`Dynamic Link`, `Lost & Found`, `Content Vault – Text/Medien/Dokumente`, `Verlauf`, `Veranstaltung`, `Gästebuch`, `Zeitliche Freigaben`, `Chat`, `Sammlungen/Rally`, `POI`) · Spalte = Stufe · Zelle = `✓` / `–` / Grenzwert |
+| Free-Spalte | zeigt zusätzlich die **Testdauer** je Feature (`3 Tage`, `14 Tage`, `1 Monat`) |
+| Erklärungen | unter der Tabelle je Feature ein Absatz (was es kann, was es nicht kann) |
+| Grenzwerte | als Klartext (`50 Bilder / 1 GB`), nicht als Symbol |
+| Roadmap | Features mit Status `preview` erscheinen mit Chip `in Vorbereitung` und sind in keiner Stufe kaufbar |
+| Datenquelle | `price-tiers` + `feature-config` aus KV, serverseitig gerendert |
+| CTA je Stufe | derselbe wie in S12 |
+
+### S12b – „Mehr Speicher, mehr Zeit" (Erweiterungen)
+
+Direkt unter der Preisleiter, gleiche Breite, vier kompakte Karten:
+
+| Karte | Titel | Preis | Text | CTA |
+| --- | --- | --- | --- | --- |
+| 1 | `+10 GB` | `3 €` | `Mehr Platz für Bilder und Dokumente. Mehrfach kombinierbar, gilt bis zum Ende der TAG-Laufzeit.` | `Hinzufügen` |
+| 2 | `+36 Monate` | `3 €` | `Laufzeit verlängern, ohne neue Stufe. Auch mehrfach möglich.` | `Verlängern` |
+| 3 | `Event-Boost` | `2 €` | `Während einer Veranstaltung +100 Bilder und +5 GB für 7 Tage. Endet automatisch.` | `Buchen` |
+| 4 | `Stufe erhöhen` | `ab 5 €` | `Von Standard auf Comfort, von Comfort auf Premium – Differenzpreis, Laufzeit bleibt.` | `Upgrade ansehen` |
+
+- Micro-Zeile: `Erweiterungen setzen ein bezahltes TAG voraus. Im Free-Modus zuerst freischalten.`
+- Kein Abo, keine automatische Verlängerung, kein Kündigen nötig (Boost endet von selbst).
+
+
 
 | # | Frage | Antwort |
 | --- | --- | --- |
@@ -736,7 +1019,7 @@ Abschluss der Sektion [A]:
 | S9 Wartung | Copy + Beispieltabelle | – | Blocktyp „Verlauf“ |
 | S10 Organisationen | 4 Karten | – | Roadmap-Chips |
 | S11 Regionen | Tabelle | – | Kapitel 3 |
-| S12 Preise | 3 Karten | – | D-4 |
+| S12 Preise | 6-Stufen-Leiste | – | Preis-Matrix (4.8) |
 | S13 FAQ | 8 Einträge | – | – |
 | S14 Abschluss/Footer | Copy + Spalten | `icon.svg` | – |
 
@@ -754,7 +1037,7 @@ Ziel: bis zum Footer **≤ 9 Bildschirmhöhen** mobil. Keine Pop-ups, keine Karu
 | `/de/funktionen/claim-uebergabe` | Vertrauen in Claim und Übergabe | Ablauf beider Vorgänge, Fristen, Grenzen, Fehlerfälle, „was passiert bei Verlust der PIN“ |
 | `/de/funktionen/freigabe` | Zeitfenster verstehen | Sichtbarkeitsmatrix, Dauern, Widerruf, Beispiel eines Handwerkers vor Ort |
 | `/de/regionen` | Datenhaltung erklären | Regionen `eu`/`world`, was wo liegt, was der Routing-Cache enthält und was nicht; Hinweis „Jurisdiktion ist bei Erstellung fest“ |
-| `/de/preise` | Kosten | Karten, Vergleichstabelle, FAQ; **keine** Zahlen bis D-4 entschieden |
+| `/de/preise` | Kosten | Preisleiter, Feature-Detailansicht, FAQ; Daten aus KV (`price-tiers`, `feature-config`) |
 | `/de/fuer-organisationen` | B2B | Serien/Chargen, Claim-PIN-Ausgabe, Rollen, Rally und Gutscheine als Roadmap, Demo-Formular |
 | `/de/ueber-uns` | Betreiber | Wer betreibt myQR24, Haltung zu Daten, Kontakt; Angaben nur mit echten Namen |
 | `/de/hilfe` | Selbsthilfe | Die acht FAQ aus S13, Anleitungen (PIN zurücksetzen, TAG übergeben, Freigabe starten), Kontakt |
@@ -792,35 +1075,194 @@ Die Masken bleiben in der **account-app** (`account.myqr24.com`); die Startseite
 
 ## 12. TAG-Verwaltung in der Anwendung
 
-### 12.1 Übersicht `/tags`
+### 12.1 Meine Tags `/tags`
 
-| Element | Inhalt |
+Erste Seite nach dem Login. Der Besitzer sieht **alle** TAGs seines Kontos, gruppiert nach Zustand, und kommt von hier in jede Detailansicht.
+
+```text
++----------------------+----------------------------------------------------------------+
+| [Logo] myQR24        |  Meine Tags                            [ + TAG anlegen ]       |
+|                      |  Jeder TAG, seine Inhalte, sein Status.                        |
+| TAGS                 |                                                                |
+|  * Meine Tags        |  [ Suche: Name oder TAG-ID ]  Sortierung [Zuletzt v]           |
+|  + TAG anlegen       |  Filter: [Preset v] [Aktiv] [Free-Test] [Limit]                |
+| ABRECHNUNG           |                                                                |
+|  Tarife              |  AKTIV - 1                                                     |
+|  Zahlungen           |  +--------------------------------------------------------+    |
+| KONTO                |  | [Bild][Bild][Bild]  Heizung Keller       [QR][Rad]     |    |
+|  Einstellungen       |  |                  Content Vault - t/4f7k2m              |    |
+|  Benachrichtigungen  |  |                  12.03.2026 - 8 Inhalte - 1,2 GB       |    |
+|  Hilfe               |  |                  gueltig bis 11.03.2028 - 812 Tage     |    |
+|                      |  |                  [========------] Speicher [Oeffnen]   |    |
+| [Avatar] Name        |  +--------------------------------------------------------+    |
+|         Konto        |                                                                |
+|                      |  FREE-TEST - 1                                                 |
+|                      |  +--------------------------------------------------------+    |
+|                      |  | [Bild]  Koffer Felix                 [QR][Rad]         |    |
+|                      |  |         Lost & Found - t/8b2k9p                        |    |
+|                      |  |         Test endet in 2 Tagen - 3 Meldungen            |    |
+|                      |  |         [ Aktivieren ab 5 EUR ] [ Oeffnen -> ]         |    |
+|                      |  +--------------------------------------------------------+    |
++----------------------+----------------------------------------------------------------+
+```
+
+**Seitenleiste** (fix, mobil als Drawer):
+
+| Bereich | Einträge |
 | --- | --- |
-| Kopfzeile | Konto-E-Mail, Konto-Region, Button `Neuer TAG` |
-| Liste | je TAG: Name, Preset-Chip, `tagId` (Monospace), Status (`aktiv`, `PIN`, `Freigabe`, `gesperrt`), Region, letzte Änderung |
-| Filter | Preset, Status, Region |
-| Leerzustand | `Noch kein TAG. Wähle ein Preset und lege los.` + drei Preset-Karten |
+| TAGS | `Meine Tags` (aktiv), `+ TAG anlegen` |
+| ABRECHNUNG | `Tarife`, `Zahlungen` |
+| KONTO | `Einstellungen`, `Benachrichtigungen`, `Hilfe` |
+| Fuß | Nutzerkarte: Avatar, Name, Kontotyp (`Persönliches Konto`) → `Einstellungen` |
+
+**Gruppen** (in dieser Reihenfolge, leere Gruppen werden ausgeblendet):
+
+| Gruppe | Enthält | Kopfzeile | Besonderheit |
+| --- | --- | --- | --- |
+| Limit erreicht | `active`, Quote ≥ 80 % | `LIMIT ERREICHT · n` | roter Hinweis + `+10 GB` |
+| Free-Test | `active` + `tier=free` | `FREE-TEST · n` | Countdown + `Aktivieren ab 5 €` |
+| Aktiv | `active` (bezahlt) | `AKTIV · n` | Restlaufzeit + Speicherbalken |
+| Entwurf | `dormant` | `ENTWURF · n` | `Slot belegt` oder `Aktivieren` |
+| Abgelaufen | `limited`, `expired`, `deletion_pending` | `ABGELAUFEN · n` | Löschhinweis, `Aktivieren`/`Verlängern` |
+| Gesperrt | `suspended` | `GESPERRT · n` | nur lesen, Support-Link |
+
+- Gruppen sind auf-/zuklappbar (`<section aria-labelledby>`, Zustand in `localStorage`).
+- Die Gruppen-Zähler kommen aus derselben Listen-Antwort (`counts`), nicht aus einer zweiten Anfrage.
+- Sortierung gilt **innerhalb** der Gruppen; die Gruppenzugehörigkeit ist immer die primäre Ordnung.
+
+
+
+**Suche, Sortierung, Filter:**
+
+| Funktion | Festlegung |
+| --- | --- |
+| Suche | Name und `tagId` (Teilstring, Groß/Klein egal), serverseitig, 300 ms entprellt |
+| Sortierung | `Zuletzt geändert` (Standard), `Erstellt`, `Ablauf`, `Name`, `Speicher` |
+| Filter | Preset (Dynamic Link, Lost & Found, Content Vault, Veranstaltung), Status (Mehrfachauswahl), Region (`eu`/`world`), `nur Free` |
+| Anzeige | aktive Filter als entfernbare Chips + `Zurücksetzen` |
+| URL-Zustand | `?q=&sort=&status=&preset=&region=&free=` (teilbar, Back-Button-fähig) |
+| Pagination | 20 Einträge, `Mehr laden` mit Cursor – kein Endlos-Scroll |
+| Kein Treffer | `Keine TAGs für diese Auswahl.` + `Filter zurücksetzen` |
+
+**Kachel (eine Zeile):**
+
+| # | Element | Inhalt |
+| --- | --- | --- |
+| 1 | Bildstreifen | bis zu 3 signierte Thumbnails (Vault-Medien); sonst Preset-Icon |
+| 2 | Titel | `displayName` + Preset-Chip |
+| 3 | Meta | `tagId` (Monospace) · erstellt am · Anzahl Inhalte · Speicher |
+| 4 | Status | Stufe + `gültig bis` + Restlaufzeit · Free-Countdown · `Test beendet am …` |
+| 5 | Quotenbalken | nur bei Content/Event; Farbe ab 80 % und 100 % |
+| 6 | Aktionen | `QR` (Download), `Einstellungen`, Hauptbutton `Öffnen →` |
+
+- Die ganze Zeile ist ein Link (`<a href="/tags/{tagId}">`); die Aktionen liegen als eigene Buttons darin (Fokusreihenfolge: Link → QR → Einstellungen → Öffnen).
+- Status wird immer **als Text** angezeigt, nie nur über Farbe.
+
+**Zustände:**
+
+| Zustand | Anzeige |
+| --- | --- |
+| Kein TAG im Konto | Preset-Karten (4) + `Ersten TAG anlegen` |
+| Laden | 3 Skeleton-Zeilen |
+| Fehler | `Liste konnte nicht geladen werden.` + `Erneut versuchen` |
+| Gesperrt (`suspended`) | Zeile sichtbar, Hauptbutton wird `Details` |
+| Free-Slot belegt | bei `dormant`: `Test-Slot belegt – Aktivieren, sobald frei` |
+
+**Mobil und Barrierefreiheit:**
+
+- Seitenleiste wird Drawer (Burger im Kopf), Filter als Bottom-Sheet, Kachel wird Karte (Bild oben, Meta, Status, Aktionen).
+- Gruppen als `<section aria-labelledby>` mit `aria-expanded`; Zähler im zugänglichen Namen (`Aktiv, 3 TAGs`).
+- Keine horizontal scrollenden Tabellen; Touch-Ziele ≥ 44 px.
 
 ### 12.2 Neuer TAG `/tags/new`
 
-1. Preset wählen (drei Karten mit Kurzbeschreibung).
+1. Preset wählen (**vier** Karten: Dynamic Link, Lost & Found, Content Vault, Veranstaltung) mit Kurzbeschreibung und Preisstufe.
 2. Name und optionaler Untertitel.
 3. Region bestätigen (Vorauswahl = Konto-Region; Abweichung nicht möglich).
-4. Optional sofort Owner-PIN setzen.
-5. Ergebnis: `tagId`, QR-Download (SVG/PNG in drei Größen), Anleitung zum Anbringen.
+4. Free-Modus oder Stufe wählen: `Kostenlos testen` (Slot prüfen) oder direkt eine Stufe kaufen.
+5. Optional sofort Owner-PIN setzen.
+6. Ergebnis: `tagId`, QR-Download (SVG/PNG in drei Größen), Anleitung zum Anbringen, Link zur Übersicht.
 
 ### 12.3 TAG-Detail `/tags/{tagId}`
 
+Gemeinsamer Kopf für alle Presets, darunter eine preset-abhängige Unter-Navigation.
+
+| Kopf-Element | Inhalt |
+| --- | --- |
+| Brotkrumen | `← Meine Tags` |
+| Eyebrow | `Preset · erstellt am 12.03.2026` |
+| `h1` | `displayName` |
+| Kennung | `tagId` in Monospace mit `Kopieren` |
+| Chips | Status (`active`, `limited`, `dormant`, `expired`, `suspended`), Region (`Europa`/`Global`), Stufe (`Free` … `All Inclusive`), optional `Freigabe aktiv bis HH:MM` |
+| Laufzeit | `gültig bis 11.03.2028` · Restlaufzeit in Tagen · bei Free der Countdown |
+| Aktionen | `Vorschau` (öffnet `/tag/{tagId}`), `QR`, `Übergeben`, `Einstellungen` |
+| Hinweisbalken | bei Free/Limit: Freischalten · bei Ablauf: Löschfrist · bei Sperre: Support |
+
+**Unter-Navigation** (links; nicht zutreffende Punkte werden ausgeblendet):
+
+| Eintrag | Route | Sichtbar bei |
+| --- | --- | --- |
+| `Übersicht` | `/tags/{tagId}` | immer |
+| `Inhalte` | `/tags/{tagId}/content` | Presets mit Blöcken (Content Vault, Veranstaltung; bei Lost & Found die Hinweise) |
+| `Zugriff` | `/tags/{tagId}/access` | immer |
+| `Freigaben` | `/tags/{tagId}/access#freigabe` | ab Premium |
+| `Besitz` | `/tags/{tagId}/ownership` | immer |
+| `Einstellungen` | `/tags/{tagId}/settings` | immer |
+
+Die `Übersicht` ist je Preset unterschiedlich (12.4–12.7) und nutzt ein einheitliches Raster: **großer Kennzahlblock links**, **Medien-/Statusblock rechts**, darunter Karten für Aktion, Checkliste, Aktivität und Speicher.
+
+
+
+### 12.4 Übersicht `dynamic-link`
+
 | Bereich | Inhalt |
 | --- | --- |
-| Kopf | Name, `tagId`, Preset, Status, Region, `Vorschau` (öffnet `/tag/{tagId}`) |
-| Fähigkeiten | Liste mit `Hinzufügen`/`Entfernen`; deaktivierte Fähigkeiten mit Grund |
-| Inhalte | Kurzübersicht der Blöcke mit Sichtbarkeit; Button `Bearbeiten` |
-| Schutz | `Owner-PIN` setzen/ändern, `Besucher-PIN` setzen/entfernen, Freigabe starten |
-| Besitz | `TAG übergeben`, Besitzverlauf (Zeitpunkt, Vorgang) |
-| Gefahrenzone | `TAG deaktivieren` (Scan liefert neutrale Meldung), `Löschen` (mit Bestätigung und Wartezeit) |
+| Kennzahl links | große Zahl = **Tage bis Ablauf** (bzw. Countdown im Free), Label `Tage bis Ablauf`, darunter Stufe + `gültig bis` |
+| Ziel-URL | Feld mit aktueller URL, `Ändern`, Anzeige `zuletzt geändert am … · 2 von 30 Änderungen heute` |
+| Prüfung | Hinweis bei ungültigem Ziel (kein HTTPS, intern, eigener Host) mit Grund |
+| Rechts | Vorschau-Karte: Zielhost, Favicon-Platzhalter, `Vorschau öffnen` |
+| Karten darunter | `QR & Link` (kopieren, QR herunterladen), Checkliste `Vor dem Einsatz` (Ziel geprüft, QR gedruckt, Vorschau getestet, Testnachricht gesendet), `Zugriffe` (7 Tage, datensparsam), `Ablauf & Verlängerung` |
+| Aktionen | `Ziel ändern`, `Vorschau`, `Verlängern`, `Upgrade` |
+| Free | Hinweisbalken `Kein Download, Zielwechsel 3/Tag` + `Aktivieren ab 5 €` |
 
-### 12.4 Editor `/tags/{tagId}/content`
+### 12.5 Übersicht `lost-found`
+
+| Bereich | Inhalt |
+| --- | --- |
+| Kennzahl links | große Zahl = **offene Fundmeldungen**, darunter `Meldungen insgesamt`, `letzte Meldung vor 2 Stunden` |
+| Liste | letzte 5 Meldungen: Zeitpunkt, Kurztext, Status (`neu`, `beantwortet`, `erledigt`) |
+| Rechts | Karte `Was Finder sehen`: Vorschau der öffentlichen Seite (ohne Telefonnummer), Hinweis `Kontaktdaten bleiben verborgen` |
+| Karten darunter | `QR & Link`, Checkliste `Vor dem Einsatz` (Rückgabehinweis hinterlegt, Fundmeldung getestet, Kontaktweg geprüft, Testnachricht gesendet), `Rückgabe` (offen/abgeschlossen, Verlauf), `Chat` (ab Premium) |
+| Aktionen | `Meldungen ansehen`, `Vorschau`, `Upgrade` |
+| Free | `Test endet in 2 Tagen`, danach `limited` + Löschhinweis; Chat im Free nicht verfügbar |
+
+### 12.6 Übersicht `content-vault`
+
+| Bereich | Inhalt |
+| --- | --- |
+| Kennzahl links | große Zahl = **Inhalte** (Blöcke + Medien), darunter `8 Blöcke · 25 Bilder · 2 Dokumente` |
+| Quoten | Speicherbalken `1,2 GB von 5 GB`, Warnung ab 80 %, `+10 GB` buchen |
+| Rechts | Medienstreifen (3–4 Thumbnails) mit `Automatisch: die neuesten Inhalte` und `Inhalte auswählen` |
+| Verlauf | letzte 3 Einträge + `nächste Fälligkeit 11.09.2026` (nur wenn Verlauf genutzt) |
+| Karten darunter | `QR & Link`, Checkliste `Vor dem Einsatz` (Inhalte veröffentlicht, Sichtbarkeiten geprüft, QR gedruckt, Testnachricht gesendet), `Zugriffe` (7 Tage), `Download` (bei Free deaktiviert) |
+| Aktionen | `Inhalte bearbeiten`, `Vorschau`, `Erweiterung buchen`, `Übergeben` |
+| Free | `30 Bilder / 100 MB`, **kein Download**, Löschhinweis nach Testende |
+
+### 12.7 Übersicht `event`
+
+| Bereich | Inhalt |
+| --- | --- |
+| Kennzahl links | große Zahl = **Tage bis zur Veranstaltung** (negativ = `Tage seit dem Fest`), Badge `Fotos werden gesammelt` |
+| Metriken | Fotos, Videos, Sprachnachrichten, `Tage noch online`; Platzanzeige `25 von 60 Plätzen` |
+| Rechts | Collage (4 Bilder) + `Automatisch: die neuesten Fotos` / `Fotos auswählen` |
+| Zeitfenster | `Ablauf vor dem Fest` / `Galerie nach dem Fest` mit Status |
+| Karten darunter | `Für deine Gäste` (Link kopieren, QR herunterladen), Checkliste `Vor dem Tag` (Gästeseite eingerichtet, Galerie freigegeben, QR gedruckt, Testnachricht gesendet), `Wann etwas ankam` (Balken je Stunde/Tag, umschaltbar), `Wer dabei war` (Punkteraster, `9 von 10 haben etwas geteilt`), `Speicher` |
+| Aktionen | `Galerie ansehen`, `Originale herunterladen` (nicht im Free), `Gästebuch moderieren`, `Event-Boost` |
+| Free | `20 Bilder / 100 MB`, Video ≤ 30 s, **kein Download**, kein Gästebuch; Kauf während des Fests schaltet sofort frei |
+
+
+
+### 12.8 Editor `/tags/{tagId}/content`
 
 - Blöcke: `Kopfbereich`, `Text`, `Galerie`, `Dokumente`, `Link`, `Verlauf`, `Hinweis`, `Kontakt`.
 - Jeder Block: Titel, Inhalt, **Sichtbarkeit**, Reihenfolge (Drag & Drop mit Tastaturalternative).
@@ -828,7 +1270,7 @@ Die Masken bleiben in der **account-app** (`account.myqr24.com`); die Startseite
 - Medien: Upload mit Fortschritt, Typ- und Größenprüfung, Status `wird geprüft` / `verfügbar` / `abgelehnt`.
 - Veröffentlichen: `Änderungen veröffentlichen` erzeugt eine neue Revision; Hinweis „Wirksam beim nächsten Scan“.
 
-### 12.5 Schutz und Freigabe `/tags/{tagId}/access`
+### 12.9 Schutz und Freigabe `/tags/{tagId}/access`
 
 ```text
 Owner-PIN:        [ setzen ] [ ändern ]        Status: gesetzt am 12.03.2026
@@ -837,7 +1279,7 @@ Freigabe:         [ Nur geteilte ] [ Auch private ]  [ 15 Min. ]  [ Freigabe sta
 Letzte Freigaben: 12.03.2026 14:20 (15 Min.) - 11.03.2026 09:05 (5 Min.)
 ```
 
-### 12.6 Besitz und Übergabe `/tags/{tagId}/ownership`
+### 12.10 Besitz und Übergabe `/tags/{tagId}/ownership`
 
 | Zustand | Anzeige |
 | --- | --- |
@@ -846,7 +1288,7 @@ Letzte Freigaben: 12.03.2026 14:20 (15 Min.) - 11.03.2026 09:05 (5 Min.)
 | Übergabe angenommen | `Dieser TAG gehört jetzt {E-Mail}.` + Besitzverlauf |
 | Claim ausstehend | `Einrichtung nicht abgeschlossen.` + Button `Einrichtung fortsetzen` (7 Tage) |
 
-### 12.7 Ansichten für Besucher
+### 12.11 Ansichten für Besucher
 
 | Zustand | Anzeige |
 | --- | --- |
@@ -858,6 +1300,36 @@ Letzte Freigaben: 12.03.2026 14:20 (15 Min.) - 11.03.2026 09:05 (5 Min.)
 | Gesperrt oder abgelaufen | neutrale Meldung, keine Inhalte, kein Hinweis auf den Besitzer |
 
 ---
+
+### 12.12 Tarif, Erweiterungen und Verlängerung im Dashboard
+
+| Bereich | Anzeige |
+| --- | --- |
+| Kopf des TAGs | Chip mit Stufe (`Free` … `All Inclusive`), `gültig bis 12.03.2028`, Restlaufzeit in Tagen |
+| Free-Zustand | `dormant`: Hinweis „Test-Slot belegt – TAG aktivieren, sobald frei“ · `active`: `Test endet in 3 Tagen` + `Jetzt freischalten` |
+| `limited`/`deletion_pending` | Banner `Test beendet am …` + `Inhalte werden in X Tagen gelöscht` + `Aktivieren` |
+| `expired` | Banner `Abgelaufen am …` + `Verlängern` / `Upgrade`, Daten bleiben lesbar |
+| Upgrade | Auswahl der höheren Stufe mit **Differenzpreis** und Hinweis „Laufzeit bleibt unverändert“ |
+| Erweiterungen | Karten `+10 GB`, `+36 Monate`, `Event-Boost (7 Tage)` mit Preis und sofortiger Wirkung |
+| Aktive Erweiterungen | Liste mit Ablaufdatum (`+10 GB bis 12.03.2028`, `Event-Boost bis 14.06.2026 23:59`) |
+| Quoten | Fortschrittsanzeige je Feature (`120 von 200 Bildern`, `3,2 von 5 GB`) inklusive Erweiterungen |
+| Preisänderung | Hinweis `Für diesen TAG gilt die Konfiguration vom {Datum}`, wenn `config_version` älter ist |
+| Download | bei Free deaktiviert mit Erklärung (`Download ist ab Standard enthalten`) |
+
+Regeln: keine automatische Verlängerung, keine Zahlungsdaten im Client, kein Zwangs-Upgrade vor Ablauf, Erweiterungen wirken sofort.
+
+### 12.13 Benachrichtigungen im Dashboard
+
+| Bereich | Festlegung |
+| --- | --- |
+| Kanäle | Schalter je Ereignistyp: `E-Mail`, `Push`, `beides`, `aus` |
+| Geräte | Liste der registrierten Geräte (Bezeichnung, zuletzt gesehen, `entfernen`) |
+| Push aktivieren | Button `Push aktivieren` → Browser-Berechtigung + `pushManager.subscribe`; Hinweis „auf iOS nur in der installierten App“ |
+| Test | Button `Testbenachrichtigung senden` (E-Mail + Push) |
+| Verlauf | letzte 20 Benachrichtigungen mit Kanal und Status (`zugestellt`, `per E-Mail zugestellt`, `fehlgeschlagen`) |
+| Free | Benachrichtigungen sind auch im Free-Modus testbar (Limit 20/Tag/Konto) |
+
+
 
 ## 13. Technische Umsetzung
 
@@ -1093,6 +1565,42 @@ Breit gesammelt, **nicht** Teil von v1. Jede Zeile nennt die Voraussetzung, dami
 
 ---
 
+### 16.6 Tarife, Ausgabe und Laufzeit
+
+| ID | Kriterium | Prüfung |
+| --- | --- | --- |
+| AC-33 | Free-Konto kann maximal 3 TAGs und maximal 3 Testfenster anlegen; das vierte wird mit `free_quota_exceeded` abgelehnt | E2E |
+| AC-34 | Nach Testablauf ist der TAG `limited`: Besucher sehen eine neutrale Seite, der Besitzer ein Upgrade | E2E + Zeit-Test |
+| AC-35 | Upgrade behält die `tagId`, ändert die Laufzeit nicht und berechnet die Differenz | E2E |
+| AC-36 | Ablauf führt zu `expired`; Verlängerung innerhalb 90 Tagen ergibt +36 Monate | E2E |
+| AC-37 | Dynamic Link: nur `https`, Zielwechsel wirkt beim nächsten Scan, kein Per-TAG-KV-Eintrag | E2E + KV-Inspektion |
+| AC-38 | Preis-/Grenzänderung in KV wirkt nicht auf bestehende Entitlements (`config_version`) | Konfigurationstest |
+| AC-39 | Ungültige oder fehlende `price-tiers`/`feature-config` liefern `503 config_invalid`, keine Default-Preise | Konfigurationstest |
+| AC-40 | Ein Konto kann 10 Free-TAGs anlegen; das elfte wird mit `free_quota_exceeded` abgelehnt | E2E |
+| AC-41 | Es ist genau **ein** Free-TAG aktiv; weitere sind `dormant` und öffentlich neutral; nach Slot-Freigabe ist ein anderes aktivierbar | E2E |
+| AC-42 | Im Free-Modus ist **kein Download** möglich (`403 download_not_allowed`) – für Besitzer und Gäste, Bilder wie Dokumente | E2E |
+| AC-43 | Free-Grenzen greifen: Content 30 Bilder/100 MB, Event 20 Bilder/100 MB/Video 30 s → `quota_exceeded` | E2E |
+| AC-44 | Nach Testende `limited` + Benachrichtigung; nach 14 Tagen sind die Medien gelöscht, der TAG-Datensatz bleibt | Zeit-Test |
+| AC-45 | Kauf/Upgrade während einer Veranstaltung wirkt sofort (Grenzen, Download), Inhalte bleiben, `tagId` bleibt | E2E |
+| AC-46 | Erweiterung ist additiv ohne Laufzeit-Reset; `event_boost` endet nach 7 Tagen automatisch | E2E + Zeit-Test |
+| AC-47 | Benachrichtigung wird per E-Mail zugestellt; ohne Push-Berechtigung erfolgt Fallback auf E-Mail; Free-Limit 20/Tag greift | E2E |
+
+### 16.7 Meine Tags und TAG-Detail
+
+| ID | Kriterium | Prüfung |
+| --- | --- | --- |
+| AC-48 | Nach dem Login landet der Nutzer auf `/tags` und sieht „Meine Tags" mit Statusgruppen | E2E |
+| AC-49 | Gruppenzähler stimmen mit den angezeigten Zeilen überein; leere Gruppen sind ausgeblendet | E2E |
+| AC-50 | Suche nach Name und `tagId` (Teilstring, case-insensitiv) filtert serverseitig | E2E |
+| AC-51 | Alle fünf Sortierungen wirken innerhalb der Gruppen, nicht über sie hinweg | E2E |
+| AC-52 | Preset-, Status-, Regions- und Free-Filter sind kombinierbar und im URL-Zustand abgebildet | E2E |
+| AC-53 | Kachel zeigt entweder 3 Thumbnails oder das Preset-Icon; Status ist Text, nicht nur Farbe | UI-Test |
+| AC-54 | Klick auf die Zeile öffnet `/tags/{tagId}`; der Kopf zeigt `tagId`, Status, Region, Stufe | E2E |
+| AC-55 | Nicht zutreffende Unter-Navigationspunkte sind ausgeblendet (z. B. `Freigaben` unter Premium) | UI-Test |
+| AC-56 | Die Übersicht entspricht dem jeweiligen Preset (12.4–12.7) inkl. Kennzahl und Karten | Review |
+| AC-57 | Mobil: Seitenleiste als Drawer, Filter als Sheet, Kachel als Karte, keine horizontale Tabelle | manueller Test |
+| AC-58 | 1.000 TAGs im Konto: Liste p95 < 300 ms in Staging, Pagination 20 Einträge | Lasttest |
+
 ## 17. Offene Entscheidungen
 
 | ID | Entscheidung | Optionen | Empfehlung | Blockiert |
@@ -1100,7 +1608,7 @@ Breit gesammelt, **nicht** Teil von v1. Jede Zeile nennt die Voraussetzung, dami
 | **D-1** | Auslieferung der Startseite | Cloudflare Pages / Worker mit Templates | **Pages** | Kapitel 13, W1 |
 | **D-2** | Regionszwang | Konto-Region zwingend / frei wählbar | **Konto-Region zwingend** | 3.1, AC-13 |
 | **D-3** | Claim-Autorität im MVP | TAG-D1 / Control Plane (PHP) | **TAG-D1 mit identischem Vertrag**, Umzug später | 5.1 |
-| **D-4** | Preise und Pakete | sofort / nach Produktentscheidung | S12 ohne Zahlen, `/de/preise` erst mit Werten | S12 |
+| **D-4** | Preise und Pakete | – | **entschieden:** sechs Stufen 0/5/10/15/20/50 € (siehe D-22, D-26 und `Preis-und-Feature-Matrix.md`) | – |
 | **D-5** | Preset-Anzeigenamen | deutsch / englisch | deutsch, `Content Vault` bleibt Eigenname | S3 |
 | **D-6** | Übergabe-Fristen | 7 Tage / 30 Tage | **7 Tage**, Karenz 24 h | 5.2, AC-20 |
 | **D-7** | Beispiel-TAG der Startseite | nur Staging / Production | **eigenes Production-Beispiel-TAG** (`EXAMPLE_TAG_ID`) | S2, AC-06 |
@@ -1109,6 +1617,36 @@ Breit gesammelt, **nicht** Teil von v1. Jede Zeile nennt die Voraussetzung, dami
 | **D-10** | Gästebuch in v1 | ja / nein | **ja**, nur im Preset `event` | 4.3 |
 | **D-11** | Besucher-PIN | v1 / v1.1 | **v1** (Mechanik existiert bereits) | 6.1 |
 | **D-12** | Schrift | Inter + JetBrains Mono / nur Inter | **Inter + Mono** für Kennungen | 8.3 |
+| **D-13** | Vorratsblöcke: Definition vs. Verbrauch | beides in KV / KV + D1 | **KV = Definition, D1 = Zähler/Verbrauch** | 4.6 |
+| **D-14** | Per-TAG-Einträge in KV | nötig / nicht nötig | **keine** – Range + Gruppe genügen | 4.6 |
+| **D-15** | Wer erzeugt Claim-PIN-Hashes | TCP / Edge | **TCP** (Druck), Edge erhält nur Hashes | 5.1, 19 |
+| **D-16** | Personendaten an TCP | vollständig / minimal | **nur `sub`, Region, Zeitpunkte, Metadaten** | 19.8 |
+| **D-17** | Inhalte im TCC sichtbar | ja / nein | **nein**, nur bei Abuse-Fall mit Bezug | 19, Anhang D |
+| **D-18** | Synchronisation Edge → TCP | direkt / Outbox | **Edge-Outbox + signierte Events + täglicher Abgleich** | 19.6 |
+| **D-19** | Bestehende TAGs beim TCP-Start | ignorieren / Backfill | **einmaliger Backfill** aus der Edge | 19.7 |
+| **D-20** | Ausführung des Dynamic-Link-Redirects | App / Router-D1 / Per-TAG-KV | **App in v1**, Router-D1 als Zielbild | 4.2.4, 19 |
+| **D-21** | Dynamic Link als Preset oder Zusatzfeature | Preset / Feature | **Preset**, nicht nachrüstbar an anderen Presets | 4.2.4 |
+| **D-22** | Laufzeit und Verlängerung | 24/36 Monate / anders | **24 Monate, +36 Monate Verlängerung** | 4.8 |
+| **D-23** | Kulanz nach Ablauf | 0 / 30 / 90 Tage | **90 Tage** zum alten Preis | 4.10 |
+| **D-24** | Preisänderungen für Bestand | sofort / Bestandsschutz | **Bestandsschutz** über `config_version` | 4.10 |
+| **D-25** | Zahlungsanbieter | v1 integriert / später | **v1 manuelle Freischaltung**, Anbieter später | 4.10 |
+| **D-26** | Gilt die Preisstufe pro TAG oder pro Konto | TAG / Konto | **pro TAG** | 4.8 |
+| **D-27** | Umfang „All Inclusive" bei neuen Features | alles / nur freigegebene | **nur während der Laufzeit freigegebene Fähigkeiten** | 4.8 |
+| **D-28** | Vorproduzierte Spezial-TAGs | V1 gedruckte ID / V2 Claim-Code | **V1** (Zuordnung beim Kauf), V2 nur Option | 4.11 |
+| **D-29** | Begrenzung des Free-Tests | Wiederholungen zählen / Slot | **ein aktiver Test-Slot pro Konto**, keine Zählung von Wiederholungen | 4.9 |
+| **D-30** | Free-Laufzeit | einheitlich / feature-abhängig | **feature-abhängig 3–30 Tage** (Lost & Found 3, Dynamic/Content 14, Event 30) | 4.9 |
+| **D-31** | Free-Kontingent pro Konto | 1 / 3 / 10 | **10 Free-TAGs**, davon 1 aktiv | 4.9 |
+| **D-32** | Download im Free-Modus | erlaubt / verboten | **verboten** – alle Medien, Besitzer und Gäste | 4.9, 16.6 |
+| **D-33** | Löschfrist nach Testende | sofort / 14 Tage | **14 Tage** mit Benachrichtigung, danach Medienlöschung | 4.9 |
+| **D-34** | Erweiterungen | nur über Stufe / Add-ons | **Add-ons additiv und stapelbar**, kein Laufzeit-Reset | 4.12 |
+| **D-35** | Event-Boost | frei oder bezahlt / Dauer | **nur bezahlte TAGs**, 7 Tage, endet automatisch | 4.12 |
+| **D-36** | Benachrichtigungskanäle | E-Mail/Push/SMS | **E-Mail + Push**, SMS dokumentiert als `planned` | 4.13 |
+| **D-37** | Push-Voraussetzung | immer / installierte PWA | **nur installierte PWA**, sonst automatischer E-Mail-Fallback | 4.13 |
+| **D-38** | Free-Benachrichtigungen | gesperrt / testbar | **testbar**, Limit 20/Tag/Konto | 4.9, 4.13 |
+| **D-39** | Gruppierung in „Meine Tags" | nach Status / nach Preset | **nach Status**, Preset über Filter | 12.1 |
+| **D-40** | Suchumfang | Name+ID / auch Inhalte | **Name und `tagId`** in v1; Volltext später | 12.1 |
+| **D-41** | Detail-Navigation | eine Seite / Unter-Navigation | **Unter-Navigation** (mobil Tabs) | 12.3 |
+| **D-42** | Seitenleisten-Einträge | frei / fest | **fest**: Meine Tags, TAG anlegen, Tarife, Zahlungen, Einstellungen, Benachrichtigungen, Hilfe | 12.1 |
 
 ---
 
@@ -1117,14 +1655,17 @@ Breit gesammelt, **nicht** Teil von v1. Jede Zeile nennt die Voraussetzung, dami
 | Etappe | Inhalt | Ergebnis |
 | --- | --- | --- |
 | **W1 – Gerüst** | `apps/home-app` als Workspace, `tokens.css`, Header mit Logo-Assets, Footer, Build-Skript, `/healthz`, `/ → /de/` | deploybares Gerüst mit S1, S14 |
-| **W2 – Startseite** | S2–S13 mit Copy, Beispiel-TAG-QR, Statuschips, ohne JS nutzbar | Startseite vollständig |
-| **W3 – Unterseiten** | `/de/funktionen`, `/de/regionen`, `/de/preise` (Struktur), `/de/fuer-organisationen`, Hilfe, Recht | alle Links `200` |
+| **W2 – Startseite** | S2–S13 inkl. S12a (Feature-Detail) und S12b (Erweiterungen), Beispiel-TAG-QR, Statuschips, ohne JS nutzbar | Startseite vollständig |
+| **W3 – Unterseiten** | `/de/funktionen`, `/de/regionen`, `/de/preise`, `/de/fuer-organisationen`, Hilfe, Recht | alle Links `200` |
 | **W4 – Regionen** | `APP_DB_EU`/`APP_DB_WORLD`, R2 je Region, `region` in `tag_routing` und KV-Projektion, `region_mismatch` | AC-13…AC-16 |
 | **W5 – Claim/Übergabe** | `tag_claims`, `tag_ownership`, `ownership_events`, `tag_transfers`; Endpunkte; Masken | AC-17…AC-22 |
 | **W6 – Freigaben** | `tag_releases`, Sitzungsbindung, Banner, Widerruf, Audit | AC-23…AC-28 |
-| **W7 – Abnahme** | Lighthouse, Tastatur/Screenreader, Link-Crawl, Scan-Test am Gerät, Log-Review | AC-01…AC-32 |
+| **W6a – Tarife & Erweiterungen** | `price-tiers`/`feature-config`/`addons` in KV, `tag_entitlements`, `tag_addons`, `tag_quota_usage`, Free-Slot (`tag_test_slots`), Upgrade/Verlängerung/Boost | AC-33…AC-39, AC-45, AC-46 |
+| **W6b – Benachrichtigungen** | `myqr24-notify`, Outbox, SMTP, VAPID/Push, Service-Worker-Handler, Präferenzen | AC-47 |
+| **W6c – Meine Tags** | `/tags` mit Gruppen, Suche/Sortierung/Filter, `tag_stats`, Detail-Kopf mit Unter-Navigation, preset-spezifische Übersichten | AC-48…AC-58 |
+| **W7 – Abnahme** | Lighthouse, Tastatur/Screenreader, Link-Crawl, Scan-Test am Gerät, Log-Review | AC-01…AC-58 |
 
-Reihenfolge: W1 → W2 → W3 parallel zu W4; W5/W6 nur nach W4 (sie brauchen die Regionstreue).
+Reihenfolge: W1 → W2 → W3 parallel zu W4; W5/W6/W6a nur nach W4 (Regionstreue), W6b nach W5 (braucht TAG-Ereignisse), W6c nach W6a (braucht Status und Quoten).
 
 ### 18.1 Vor W1 zu klären
 
@@ -1133,10 +1674,131 @@ Reihenfolge: W1 → W2 → W3 parallel zu W4; W5/W6 nur nach W4 (sie brauchen di
 3. Bildmaterial für S9 (Wartung) und S10 (Organisationen) – echte Fotos, Nutzungsrechte.
 4. Betreiberangaben für `/de/ueber-uns` und Impressum.
 5. Juristische Prüfung der Rechtstexte.
+6. Staging-Zugang begrenzen: `HOME_APP_USER_COUNT=10` in der account-app (siehe Umsetzungsplan Kapitel 6).
+
+**Detailplan:** [`Umsetzungsplan.md`](Umsetzungsplan.md) – Arbeitspakete W1–W7, Staging-Runbook, Login-Limit, Abnahmeplan.
 
 ---
 
+## 19. Abgrenzung zur TAG Control Plane (TCP) und zum TAG Control Center (TCC)
+
+### 19.1 Leitentscheidung
+
+> **Edge-first für Privatkunden, TCP-first für Registry und Vorfertigung.**
+
+- Der **gesamte Privatkundenpfad** (Konto, TAG anlegen, Inhalte, Freigaben, Claim-Einlösung, Übergabe, Lost & Found, Tarife) läuft auf Cloudflare – **ohne synchronen TCP-Aufruf**.
+- **TCP/TCC** verwalten **Vorfertigung** (Ranges, Vorratsblöcke, Produktionschargen, Claim-PIN-Erzeugung), **Management** (Lifecycle-Sperren, Routing-Publishing, Audit, Support) und werden über Schnittstellen mit den Verwaltungsdaten der Edge versorgt.
+- **Reihenfolge:** Edge funktioniert vollständig allein. TCP kommt hinzu, ohne den Kundenpfad zu verändern. Es gibt keinen Zeitpunkt, an dem ein Kunde auf TCP warten muss.
+
+### 19.2 Verantwortungsmatrix (System of Record)
+
+| Attribut | Autorität | Edge hält | TCP hält |
+| --- | --- | --- | --- |
+| Range, Gruppe, Vorratsblock | **TCP** (Zielbild), v1 Konfiguration | Kopie (KV) | Original |
+| TAG-Existenz (`tagId`, Länge, `decodedValue`) | **TCP** vergibt Bereiche; Edge vergibt IDs daraus | Original der Ausgabe | Bereich + Ausgaberegel |
+| Ausgabekanal (`free-block`, `selfprint-block`, `produced`) | **TCP** (Policy) | Merkmal am TAG | Original |
+| Region des TAGs | **Edge** (Konto) | Original | Spiegel |
+| Claim-PIN (Hash) | **TCP erzeugt** | Hash + Verbrauch | Erzeugungsnachweis |
+| Owner (`sub`, Pseudonym) | **Edge** | Original | Spiegel |
+| Inhalte, Blöcke, Medien | **Edge** | Original | **nichts** |
+| Freigaben, Owner-/Besucher-PIN | **Edge** | Original | **nichts** |
+| Entitlement (Stufe, Laufzeit) | **Edge** | Original | Spiegel (Abrechnung/Statistik) |
+| Lifecycle-Sperre / Recall | **TCP** entscheidet | setzt um (fail-closed) | Original |
+| Routing-Projektion (`TAG_CONFIG`) | **TCP** (Publisher) | liest | schreibt |
+| Audit (Verwaltung) | **TCP** | eigenes Audit | Original |
+| Abuse-/Support-Fall | **Edge** meldet | Fall + Inhalt | Fallakte, Entscheidung |
+
+### 19.3 Was TCP und TCC ausschließlich tun
+
+| Aufgabe | Beschreibung |
+| --- | --- |
+| Range-Governance | Ranges anlegen/ändern, Gruppen und Feature-Zuweisungen, `RANGE_CHECK`-Konformität |
+| Vorrats- und Chargenverwaltung | Vorratsblöcke definieren (Free, Self-Print, Produktion), Quoten, Freigabe und Sperre |
+| Produktion | Druck-/Exportaufträge, Chargen, QA, Ausschuss, Nachdruck, Übergabe |
+| Claim-PIN-Erzeugung | PINs generieren, hashen, mit Charge ausgeben; Hashes an die Edge liefern |
+| Lifecycle-Sperren | `suspended`, `recalled`, `expired` anordnen und publizieren |
+| Routing-Publishing | KV-Projektion (Range-Index, Gruppen, Features), Outbox, Retry |
+| Verwaltungssicht | Registry-Liste, Ausgabestatus, Claim-Verbrauch (read-only), Abuse-Fälle, Support-Aktionen |
+| Audit | sämtliche Verwaltungsvorgänge, Korrelation, Aufbewahrung |
+
+**TCC zeigt:** Registry, Vorratsblöcke, Chargen, Claim-Verbrauch (Zähler), Lifecycle-Aktionen, Abuse-Fälle, Support-Werkzeuge.
+**TCC zeigt nicht:** Inhalte, Medien, Freigaben, Owner-PINs, Chat, Gästebuchbeiträge (D-17).
+
+### 19.4 Was die Edge ausschließlich tut
+
+| Aufgabe | Beschreibung |
+| --- | --- |
+| Konto und Session | Registrierung, Login, Region (account-app) |
+| Ausgabe | `tagId` aus Vorratsblock, D1-Reservierung, Codec-Encoding |
+| Claim-Einlösung | PIN prüfen, Owner setzen, PIN verbrauchen |
+| Inhalte | Blöcke, Medien, Verlauf, Veröffentlichung |
+| Schutz und Freigaben | Owner-/Besucher-PIN, zeitliche Freigaben, Sitzungen |
+| Besitzwechsel | Übergabe-PIN, atomarer Wechsel, Audit |
+| Tarife | Entitlements, Upgrade, Verlängerung, Testfenster |
+| Öffentliche Ansicht | TAG-Seite, Lost & Found, Dynamic-Link-Redirect |
+| Meldungen | Abuse-Fall erzeugen und an TCP übergeben |
+
+### 19.5 Ausgabemodell (Verweis)
+
+Die drei Wege (Free-Block, Self-Print-Block, vorproduzierte Charge) und die KV-/D1-Zuständigkeit stehen in **4.6**, **4.7** und **4.11**. Für die Abgrenzung gilt: **Die Edge vergibt IDs nur innerhalb eines von TCP (bzw. v1: von der Konfiguration) freigegebenen Blocks.**
+
+### 19.6 Schnittstellen
+
+**TCP → Edge (Provisionierung und Steuerung)**
+
+| Nachricht | Inhalt | Regel |
+| --- | --- | --- |
+| `provisioning.batch` | `batchId`, `rangeId`, `blockId`, `productClass`, `region`, `tagIds[]`, `claimPinHashes[]`, `printOrderRef` | Service-Token + HMAC, idempotent je `batchId` |
+| `lifecycle.status` | `tagId`, `status` (`suspended`/`recalled`/`expired`), Grund, Zeitpunkt | Edge setzt fail-closed um |
+| `block.status` | `blockId`, `status` (`open`/`blocked`/`retired`), Quota-Änderung | Edge stoppt/erlaubt Ausgabe |
+| `pricing.config` | `price-tiers`, `feature-config` mit `configVersion` | Edge übernimmt versioniert, Bestandsschutz bleibt |
+| `claim.reset` | `tagId`, neue Claim-PIN (Hash) nach Support-Fall | nur mit Vorgangs-ID |
+
+**Edge → TCP (Verwaltung füllen)**
+
+| Ereignis | Inhalt | Regel |
+| --- | --- | --- |
+| `tag.issued` | `tagId`, `blockId`, `source`, `tier`, Region, Preset, Zeitpunkt | Outbox, idempotent |
+| `tag.claimed` | `tagId`, `ownerSub`, Region, `claimBatchRef`, Zeitpunkt | keine E-Mail, keine PIN |
+| `tag.setup.completed` | `tagId`, Fähigkeiten, Inhaltsrevision | nur Metadaten |
+| `tag.entitlement.changed` | `tagId`, `tier`, `valid_from`, `valid_until`, `renewal_count` | Abrechnung/Statistik |
+| `tag.ownership.transferred` | `tagId`, alter/neuer `sub`, Zeitpunkt | Pseudonyme |
+| `tag.content.published` | `tagId`, Revision, Blockanzahl, Sichtbarkeitsverteilung | **keine** Inhalte |
+| `tag.deactivated` | `tagId`, Grund (Owner) | Abgrenzung zur TCP-Sperre |
+| `tag.abuse.reported` | `tagId`, Kategorie, `caseId` | ohne Melder-Identität |
+
+Jedes Event trägt `eventId`, `occurredAt`, `schemaVersion`, `signature`; Wiederholung bis Quittung, danach Dead-Letter.
+
+### 19.7 Ausfall und Abgleich
+
+| Fall | Verhalten |
+| --- | --- |
+| TCP nicht erreichbar | Kunde arbeitet vollständig weiter; Events stauen sich in der Edge-Outbox (max. 30 Tage), Retry mit Backoff |
+| Edge nicht erreichbar | TCP arbeitet weiter (Registry, Produktion, Publishing); Claims bleiben offen bis Edge wieder verfügbar |
+| Nachholbedarf | täglicher Reconciliation-Snapshot (Aggregate je Block/Region), Abweichungen als Fall |
+| Ersteinführung TCP | **einmaliger Backfill** (D-19): Edge exportiert je TAG `tagId`, `ownerSub`, Region, Ausgabequelle, Entitlement, Zeitpunkte |
+| Datenverlust Edge-Outbox | Snapshot-Vergleich erkennt Lücken; Ereignisse werden aus dem Zustand rekonstruiert |
+
+### 19.8 Datensparsamkeit in der Verwaltung
+
+- TCP erhält **keine** Inhalte, Medien, PIN-Werte, Freigabe- oder Chat-Daten.
+- Personenbezug ausschließlich als Konto-Pseudonym (`sub`) plus Zeitpunkt; keine E-Mail-Adresse.
+- Abuse-Fälle nennen Kategorie und `caseId`; Inhalte sieht die Verwaltung nur mit Fallbezug.
+- Aufbewahrung im TCP: Verwaltungs- und Auditdaten 12 Monate (konfigurierbar), danach Aggregation.
+
+### 19.9 Konflikte und Sperren
+
+| Konflikt | Entscheidung |
+| --- | --- |
+| TCP sperrt, Edge hat offene Sitzung | **TCP gewinnt**; Sessions werden beim nächsten Request ungültig, Besucher sieht neutrale Seite |
+| Edge kennt Besitzer, TCP einen anderen | **Edge gewinnt** (nur Edge führt Owner) |
+| Doppel-Claim | TCP verbraucht beim Export, Edge beim Einlösen; Abgleich über `claimBatchRef` + `tagId` |
+| Entitlement abgelaufen, TCP liefert „aktiv" | **Edge gewinnt** (Laufzeit ist Edge-Zustand) |
+| Block gesperrt, TAG bereits aktiv | Bestandsschutz: bestehende TAGs laufen weiter, nur Neuaustgabe stoppt |
+
 ## Anhang A – Datenmodell-Erweiterungen
+
+
 
 ```sql
 -- Region eines TAGs (nach Anlage unveraenderlich)
@@ -1210,6 +1872,205 @@ CREATE TABLE IF NOT EXISTS tag_features (
 
 Regeln: `tag_id` ist die öffentliche ID, `owner_sub` ein Konto-Pseudonym. Keine Klartext-PINs, keine Roh-IPs, alle Zeitstempel UTC ISO-8601. Änderungen laufen über `database/main.sql` und eine neue Migration.
 
+### Ausgabe, Tarife und Verwaltungs-Outbox
+
+```sql
+-- Vorratsbloecke: Spiegel der KV-Konfiguration (nur fuer Auswertung/Abgleich)
+CREATE TABLE IF NOT EXISTS tag_issuance_blocks (
+  block_id      TEXT PRIMARY KEY,
+  range_id      TEXT NOT NULL,
+  region        TEXT NOT NULL CHECK (region IN ('eu','world')),
+  source        TEXT NOT NULL CHECK (source IN ('free','selfprint','produced')),
+  length        INTEGER NOT NULL,
+  start_value   INTEGER NOT NULL,
+  end_value     INTEGER NOT NULL,
+  quota         INTEGER NOT NULL CHECK (quota > 0),
+  config_version INTEGER NOT NULL,
+  status        TEXT NOT NULL CHECK (status IN ('open','exhausted','blocked','retired')),
+  updated_at    TEXT NOT NULL
+);
+
+-- Atomarer Zaehler je Block (eine Zeile pro Block)
+CREATE TABLE IF NOT EXISTS tag_issuance_counter (
+  block_id      TEXT PRIMARY KEY REFERENCES tag_issuance_blocks(block_id) ON DELETE RESTRICT,
+  next_value    INTEGER NOT NULL,
+  used          INTEGER NOT NULL DEFAULT 0 CHECK (used >= 0),
+  updated_at    TEXT NOT NULL
+);
+
+-- Ausgabe eines TAGs
+CREATE TABLE IF NOT EXISTS tag_issuance (
+  tag_id        TEXT PRIMARY KEY REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  block_id      TEXT NOT NULL REFERENCES tag_issuance_blocks(block_id),
+  source        TEXT NOT NULL CHECK (source IN ('free','selfprint','produced')),
+  decoded_value INTEGER NOT NULL,
+  region        TEXT NOT NULL CHECK (region IN ('eu','world')),
+  preset        TEXT NOT NULL,
+  issued_at     TEXT NOT NULL
+);
+
+-- Entitlement (Preisstufe + Laufzeit)
+CREATE TABLE IF NOT EXISTS tag_entitlements (
+  tag_id          TEXT PRIMARY KEY REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  tier            TEXT NOT NULL CHECK (tier IN ('free','starter','standard','comfort','premium','all')),
+  source          TEXT NOT NULL CHECK (source IN ('free_block','selfprint_block','upgrade','renewal','manual')),
+  config_version  INTEGER NOT NULL,
+  valid_from      TEXT NOT NULL,
+  valid_until     TEXT NOT NULL,
+  renewal_count   INTEGER NOT NULL DEFAULT 0 CHECK (renewal_count >= 0),
+  status          TEXT NOT NULL CHECK (status IN ('active','limited','expired','revoked')),
+  updated_at      TEXT NOT NULL
+);
+
+-- Free-Testfenster (max. 3 Wiederholungen pro Konto)
+CREATE TABLE IF NOT EXISTS tag_trial_windows (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_sub   TEXT NOT NULL,
+  tag_id        TEXT NULL,
+  feature_id    TEXT NOT NULL,
+  started_at    TEXT NOT NULL,
+  ends_at       TEXT NOT NULL,
+  ended_reason  TEXT NULL CHECK (ended_reason IN ('expired','upgraded','cancelled'))
+);
+
+CREATE INDEX IF NOT EXISTS tag_trial_windows_account_idx
+  ON tag_trial_windows (account_sub, feature_id, started_at);
+
+-- Dynamic-Link-Ziele (Missbrauchsschutz, Verlauf)
+CREATE TABLE IF NOT EXISTS tag_redirect_targets (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  tag_id        TEXT NOT NULL REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  url           TEXT NOT NULL,
+  host          TEXT NOT NULL,
+  created_at    TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS tag_redirect_targets_tag_idx
+  ON tag_redirect_targets (tag_id, created_at);
+
+-- Edge -> TCP Outbox (Verwaltungsspiegel)
+CREATE TABLE IF NOT EXISTS management_outbox (
+  event_id      TEXT PRIMARY KEY,
+  event         TEXT NOT NULL,
+  schema_version INTEGER NOT NULL,
+  payload       TEXT NOT NULL,
+  occurred_at   TEXT NOT NULL,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  delivered_at  TEXT NULL,
+  dead_letter_at TEXT NULL
+);
+
+CREATE INDEX IF NOT EXISTS management_outbox_pending_idx
+  ON management_outbox (delivered_at, occurred_at);
+
+-- Erweiterungen (Add-ons) je TAG
+CREATE TABLE IF NOT EXISTS tag_addons (
+  id            TEXT PRIMARY KEY,
+  tag_id        TEXT NOT NULL REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  addon_id      TEXT NOT NULL,
+  kind          TEXT NOT NULL CHECK (kind IN ('storage','duration','boost','upgrade')),
+  amount        INTEGER NOT NULL,
+  purchased_at  TEXT NOT NULL,
+  valid_until   TEXT NULL,
+  revoked_at    TEXT NULL
+);
+
+CREATE INDEX IF NOT EXISTS tag_addons_tag_idx ON tag_addons (tag_id, valid_until);
+
+-- Verbrauch je TAG (Basis fuer Quotenpruefung)
+CREATE TABLE IF NOT EXISTS tag_quota_usage (
+  tag_id        TEXT PRIMARY KEY REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  media_count   INTEGER NOT NULL DEFAULT 0 CHECK (media_count >= 0),
+  storage_bytes INTEGER NOT NULL DEFAULT 0 CHECK (storage_bytes >= 0),
+  documents     INTEGER NOT NULL DEFAULT 0 CHECK (documents >= 0),
+  updated_at    TEXT NOT NULL
+);
+
+-- Vorberechnete Kennzahlen je TAG (Grundlage fuer "Meine Tags" und die Uebersicht)
+CREATE TABLE IF NOT EXISTS tag_stats (
+  tag_id        TEXT PRIMARY KEY REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  blocks        INTEGER NOT NULL DEFAULT 0 CHECK (blocks >= 0),
+  media_count   INTEGER NOT NULL DEFAULT 0 CHECK (media_count >= 0),
+  storage_bytes INTEGER NOT NULL DEFAULT 0 CHECK (storage_bytes >= 0),
+  documents     INTEGER NOT NULL DEFAULT 0 CHECK (documents >= 0),
+  open_reports  INTEGER NOT NULL DEFAULT 0 CHECK (open_reports >= 0),
+  last_event_at TEXT NULL,
+  updated_at    TEXT NOT NULL
+);
+
+-- Datensparsame Zugriffszahlen (aggregiert je Tag, keine IP, kein User-Agent)
+CREATE TABLE IF NOT EXISTS tag_views_daily (
+  tag_id        TEXT NOT NULL REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  day           TEXT NOT NULL,
+  views         INTEGER NOT NULL DEFAULT 0 CHECK (views >= 0),
+  PRIMARY KEY (tag_id, day)
+);
+
+-- Free-Test-Slot je Konto (genau ein aktiver Slot)
+CREATE TABLE IF NOT EXISTS tag_test_slots (
+  account_sub   TEXT PRIMARY KEY,
+  active_tag_id TEXT NULL,
+  activated_at  TEXT NULL,
+  released_at   TEXT NULL
+);
+
+-- Push-Subscriptions (personenbezogen, bleiben in der Edge)
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id            TEXT PRIMARY KEY,
+  account_sub   TEXT NOT NULL,
+  endpoint      TEXT NOT NULL UNIQUE,
+  p256dh        TEXT NOT NULL,
+  auth          TEXT NOT NULL,
+  device_label  TEXT NULL,
+  created_at    TEXT NOT NULL,
+  last_seen_at  TEXT NOT NULL,
+  revoked_at    TEXT NULL
+);
+
+CREATE INDEX IF NOT EXISTS push_subscriptions_account_idx
+  ON push_subscriptions (account_sub, revoked_at);
+
+-- Kanalwahl je Ereignistyp
+CREATE TABLE IF NOT EXISTS notification_preferences (
+  account_sub   TEXT NOT NULL,
+  event_type    TEXT NOT NULL,
+  email         INTEGER NOT NULL DEFAULT 1 CHECK (email IN (0,1)),
+  push          INTEGER NOT NULL DEFAULT 1 CHECK (push IN (0,1)),
+  updated_at    TEXT NOT NULL,
+  PRIMARY KEY (account_sub, event_type)
+);
+
+-- Ausgehende Benachrichtigungen (Zustellung asynchron durch myqr24-notify)
+CREATE TABLE IF NOT EXISTS notification_outbox (
+  id            TEXT PRIMARY KEY,
+  event_type    TEXT NOT NULL,
+  account_sub   TEXT NOT NULL,
+  tag_id        TEXT NULL,
+  payload       TEXT NOT NULL,
+  channels      TEXT NOT NULL,
+  scheduled_at  TEXT NOT NULL,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  sent_at       TEXT NULL,
+  failure       TEXT NULL
+);
+
+CREATE INDEX IF NOT EXISTS notification_outbox_pending_idx
+  ON notification_outbox (sent_at, scheduled_at);
+
+-- Zustellprotokoll (ohne Adressklartext, 90 Tage)
+CREATE TABLE IF NOT EXISTS notification_log (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  outbox_id     TEXT NOT NULL,
+  channel       TEXT NOT NULL CHECK (channel IN ('email','push','sms')),
+  status        TEXT NOT NULL CHECK (status IN ('delivered','failed','fallback')),
+  provider_ref  TEXT NULL,
+  created_at    TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS notification_log_outbox_idx
+  ON notification_log (outbox_id, created_at);
+```
+
 ## Anhang B – Assets und Herkunft
 
 | Asset | Quelle | Verwendung |
@@ -1225,3 +2086,26 @@ Regeln: `tag_id` ist die öffentliche ID, `owner_sub` ein Konto-Pseudonym. Keine
 | Version | Datum | Änderung |
 | --- | --- | --- |
 | 1.0 | 2026-12-11 | Erste eigenständige Spezifikation für Plattform und Startseite: regionale Datenhaltung, Presets und Fähigkeiten, Claim-PIN, Übergabe, zeitlich begrenzte Freigabe, TAG-Verwaltung, technische Umsetzung, Ideenkatalog, 32 Akzeptanzkriterien |
+| 1.1 | 2026-12-11 | Ergänzt: Systemgrenzen (1.5), regionale Ausgabe (3.5), Dynamic-Link-Preset (4.2.4), Vorratsblöcke (4.6/4.7), Preisstufen und Free-Testfenster (4.8–4.10), vorproduzierte Spezial-TAGs (4.11), Zustände `limited`/`expired` (6.6), Preisleiter und Detailansicht (S12/S12a), Abgrenzung TCP/TCC (Kapitel 19), 19 Entscheidungen (D-13…D-31), neue Tabellen in Anhang A, Anhang D |
+| 1.2 | 2026-12-11 | Free-Modell vereinfacht: **10 Free-TAGs**, **ein aktiver Test-Slot**, `dormant`, **kein Download im Free-Modus**, Free-Grenzen je Preset, Löschfrist 14 Tage (4.9); **Erweiterungen** `storage_pack`, `duration_extension`, `event_boost`, `tier_upgrade` (4.12); **Benachrichtigungen** E-Mail + Push, SMS optional (4.13); Zustände `dormant`/`deletion_pending` (6.6); Dashboard 12.8/12.9; Erweiterungskarten S12b; AC-40…AC-47; Entscheidungen D-29…D-38; neue Tabellen (Add-ons, Quoten, Test-Slots, Push, Notifications) |
+| 1.3 | 2026-12-11 | **Kapitel 12 neu strukturiert**: 12.1 „Meine Tags" (Seitenleiste, Statusgruppen, Suche/Sortierung/Filter, Kachel, Zustände, Mobil), 12.3 TAG-Detail mit gemeinsamem Kopf und Unter-Navigation, 12.4–12.7 preset-spezifische Übersichten (Dynamic Link, Lost & Found, Content Vault, Veranstaltung), Editor/Schutz/Besitz/Besucher auf 12.8–12.11, Tarif 12.12, Benachrichtigungen 12.13; Routen 7.3 und API 7.4 erweitert (`GET /tags` mit Parametern, `GET /tags/{id}/dashboard`); `tag_stats` und `tag_views_daily` in Anhang A; AC-48…AC-58; Entscheidungen D-39…D-42 |
+
+---
+
+## Anhang D – Was das TCC zeigt (und was nicht)
+
+| Bereich | Im TCC sichtbar | Nicht sichtbar |
+| --- | --- | --- |
+| Registry | `tagId`, Preset, Region, Ausgabequelle, Ausgabedatum, Status | Inhalte, Medien |
+| Vorratsblöcke | Block, Range, Region, Quota, Verbrauch, Status | – |
+| Chargen und Produktion | Charge, Druck-/Exportauftrag, QA, Ausschuss, Nachdruck, Übergabe | – |
+| Claim | Erzeugung, Export, Verbrauchszähler, Support-Reset | PIN-Werte, Owner-E-Mail |
+| Entitlements | Stufe, Laufzeit, Verlängerungen (Aggregat) | Rechnungsinhalte, Zahlungsdaten |
+| Owner | Pseudonym (`sub`), Region, Zeitpunkt | E-Mail, Name, Inhalte |
+| Sperren | `suspended`, `recalled`, Grund, Zeitpunkt | – |
+| Abuse-Fälle | Kategorie, `caseId`, Status, Entscheidung | Inhalt nur mit Fallbezug und Rolle |
+| Audit | alle Verwaltungsvorgänge mit Korrelation | Freigabe-/Chat-Daten |
+| Support | Suche nach `tagId`, Statuswechsel, Claim-Reset, Rückfragen | Owner-PIN, Besucher-PIN |
+| Erweiterungen | Anzahl und Umsatz je Erweiterungsart (Aggregat) | Inhalte, Zahlungsdaten |
+| Free-Kontingent | Anzahl Free-TAGs und belegte Test-Slots (Aggregat) | welche Inhalte getestet wurden |
+| Benachrichtigungen | Zustellstatistik je Kanal und Fehlerquote | Push-Endpoints, E-Mail-Adressen, Nachrichteninhalte |

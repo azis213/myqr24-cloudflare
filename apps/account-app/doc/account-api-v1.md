@@ -24,10 +24,10 @@ Einstieg für die tägliche Arbeit. Für Details gilt das jeweilige Kapitel in �
 
 | # | Methode + Pfad | Auth | Request | Erfolg | Fehler (Auszug) |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `POST /register` | Public | `email`, `region?`, `redirect_uri?`, `state?` | `202 pending_verification` | `invalid_email` · `invalid_redirect_uri` · `region_not_enabled` · `rate_limited` |
-| 2 | `POST /verify-email` | Public | `token`, `password`, `region?` | `200 verified` | `token_invalid` · `token_expired` · `token_used` · `weak_password` · `account_exists` |
+| 1 | `POST /register` | Public | `email`, `region?`, `redirect_uri?`, `state?` | `202 pending_verification` | `invalid_email` · `invalid_redirect_uri` · `region_not_enabled` · `rate_limited` · `user_limit_reached` |
+| 2 | `POST /verify-email` | Public | `token`, `password`, `region?` | `200 verified` | `token_invalid` · `token_expired` · `token_used` · `weak_password` · `account_exists` · `user_limit_reached` |
 | 3 | `POST /resend-verification` | Public | `email`, `region?` | `202 pending_verification` | `rate_limited` |
-| 4 | `POST /login` | Public | `email`, `password`, `region?` | `200 authenticated` + Token | `invalid_credentials` · `account_locked` · `rate_limited` |
+| 4 | `POST /login` | Public | `email`, `password`, `region?` | `200 authenticated` + Token | `invalid_credentials` · `account_locked` · `rate_limited` · `user_limit_reached` |
 | 5 | `POST /logout` | Session | — | `200 logged_out` | — (immer 200) |
 | 6 | `GET /session` | Session | — | `200 authenticated` + `user` | `unauthorized` · `region_unavailable` |
 | 7 | `GET /session/verify` | ApiKey | `?token=` | `200 { valid }` | `unauthorized` · `api_key_disabled` |
@@ -441,6 +441,7 @@ Zusatzfelder `region`, `hint`, `retryWithRegion`, `retryAfterSeconds`) aus.
 | `origin_forbidden` | 403 | Origin/Referer nicht in der Allowlist |
 | `csrf_invalid` | 403 | CSRF-Token fehlt oder passt nicht |
 | `client_transport_forbidden` | 403 | origin-loser Client bei `browser-only` |
+| `user_limit_reached` | 403 | geschlossene Testphase voll (`HOME_APP_USER_COUNT`), Feld `limit` |
 | `not_found` | 404 | unbekannte Route |
 | `method_not_allowed` | 405 | Methode auf bekannter Route nicht erlaubt |
 | `account_exists` | 409 | Aktivierung trifft auf ein bestehendes Konto |

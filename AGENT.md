@@ -102,6 +102,23 @@ Nicht in den Edge Worker bzw. Routing-KV aufnehmen:
 
 Diese gehören in spätere PWA-/API-Komponenten mit autoritativen Speichern (z. B. D1/PostgreSQL, private R2-Buckets, gegebenenfalls Durable Objects).
 
+### Betriebswelten und Autorität (ADR-003)
+
+Seit 2026-12-11 gilt eine bewusste Zweiteilung:
+
+- **Kundenwelt (Cloudflare):** Konto, TAG-Ausgabe, Inhalte, Freigaben, Claim-Einlösung, Übergabe, Tarife/Entitlements, Lost & Found. Diese Daten liegen in D1/R2 der TAG-Region.
+- **Verwaltungswelt (TCP/TCC, Dogado):** Ranges, Vorrats- und Produktionschargen, Claim-PIN-Erzeugung, Lifecycle-Sperren, Routing-Publishing, Audit, Support.
+
+Verbindliche Regeln daraus:
+
+1. **Kein synchroner TCP-Aufruf im Kundenpfad.** Die Edge ist für Kundenfunktionen immer vollständig; TCP wird nur asynchron über die Edge-Outbox informiert.
+2. **KV ist Konfiguration, nicht Zustand.** `price-tiers`, `feature-config`, `issuance-blocks` und die Routing-Projektion liegen in KV; Zähler, Entitlements, Owner und Inhalte liegen in D1/R2. KV darf nie als Zähler oder Sperrmechanismus dienen.
+3. **Vorratsblöcke statt freier ID-Vergabe.** Die Edge vergibt `tagId`s nur innerhalb eines freigegebenen Blocks (`free-block`, `selfprint-block`, `produced`).
+4. **Tarif-Gating passiert in der Anwendung**, nie im Edge-Router: der Router kennt keine Preisstufen.
+5. **Personendaten bleiben in der Edge.** Die Verwaltung erhält Pseudonyme (`sub`), Region, Zeitpunkte und Metadaten – keine Inhalte, keine PIN-Werte.
+
+Maßgeblich: [`docs/10-Architecture/ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md`](docs/10-Architecture/ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md) sowie [`apps/home-app/doc/Plattform-Spezifikation.md`](apps/home-app/doc/Plattform-Spezifikation.md) Kapitel 19 und [`apps/home-app/doc/Preis-und-Feature-Matrix.md`](apps/home-app/doc/Preis-und-Feature-Matrix.md).
+
 ## Entwicklungsregeln
 
 1. Änderungen an öffentlichen URL-Formaten, Feistel-Parametern, HMAC-Verhalten, Ranges oder Secrets sind sicherheitsrelevant und benötigen Architektur-, Test- und Dokumentationsupdates.

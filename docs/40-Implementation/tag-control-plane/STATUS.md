@@ -1,8 +1,16 @@
 # Implementierungsstatus: TAG Control Plane
 
 **Letzte Aktualisierung:** 2026-10-31
-**Statusregeln:** [README.md](README.md)  
-**Fachliche Stories:** [10-USER-STORIES.md](10-USER-STORIES.md)  
+**Statusregeln:** [README.md](README.md)
+**Fachliche Stories:** [10-USER-STORIES.md](10-USER-STORIES.md)
+
+> **Richtungsentscheidung 2026-12-11 – siehe [ADR-003](../../10-Architecture/ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md).**
+> Der Privatkundenpfad läuft vollständig in der Edge (Cloudflare). TCP verantwortet
+> **Registry und Vorfertigung** (Ranges, Vorratsblöcke, Chargen, Claim-PIN-**Erzeugung**,
+> Lifecycle-Sperren, Publishing, Audit) und führt die **Verwaltungssicht**, die asynchron
+> über Edge-Ereignisse gefüllt wird. Konsequenz für dieses Dokument: `CP-I03` wird als
+> „Provisionierung und Verwaltungsspiegel" geführt; eine öffentliche Claim-**Einlösung**
+> in der TCP ist nicht mehr vorgesehen.
 
 Die TAG Control Plane (TCP) ist das autoritative Laravel-/MySQL-Backend. Neben dem Sicherheitsfundament und W2L ist nun der private W3L-Vertrag [`control-plane-routing-admin-api-v1`](../../10-Architecture/35-Contracts/control-plane-routing-admin-api-v1.md) lokal implementiert: Feature-/Zuweisungsverwaltung auf vier Ebenen, Pool-/TAG-Materialisierung, Diff, atomare Outbox und ausschließlich lokaler Staging-Fake-Publisher. Eine öffentliche Runtime-API und reale Cloudflare-Publisher sind nicht freigegeben.
 
@@ -12,7 +20,7 @@ Die TAG Control Plane (TCP) ist das autoritative Laravel-/MySQL-Backend. Neben d
 | --- | --- | --- | --- | --- |
 | `CP-I01` | Plattformfundament | Laravel-13-Anwendung, MySQL-/UTC-Defaults, Audit-Basis, requestweite Korrelation, Health-/Readiness-Endpunkte, lokale MySQL-8.4-Tests sowie TCC-Contract-UI-Nachweis für den W1L-Browservertrag | Dogado PHP/MySQL/Composer/Cron, Auth-Entscheidung | implemented |
 | `CP-I02` | Pools, Ranges und TAG-Lebenszyklus | W2L-Baseline für AuthZ, Organisationsgrenze, Re-Authentisierung, Pool-Read, Range-/Pool-Anlage und idempotente `PATCH`-Updates mit Audit sowie lokale Fake-/Private-Codec-Reservierung mit Allocation-Job; Lifecycle bis `ready-to-publish` | Produkt-/Pooldefaults und externe Staging-Nachweise | implemented-local |
-| `CP-I03` | Claiming und kontrollierter JSON-Export | Claim-Gruppen und -Credentials, verschlüsselte Claim-PIN-Persistenz, Owner-Vorabzuweisung, persistente JSON-Exportaufträge für logische TAG-Ranges, unveränderliche Snapshots mit `exportOrderId` sowie externe QA-/Ausschuss-/Nachdruck-/Übergabereferenzen | Exportcontract, Claim- und Qualitätsprozess | planned |
+| `CP-I03` | Provisionierung, Claim-Erzeugung und Verwaltungsspiegel | Claim-Gruppen und -Credentials für vorproduzierte Chargen, verschlüsselte Claim-PIN-Persistenz, Provisionierungsbatch an die Edge, Ingest der Edge-Ereignisse (`tag.issued`, `tag.claimed`, `tag.entitlement.changed`), persistente JSON-Exportaufträge für logische TAG-Ranges, unveränderliche Snapshots mit `exportOrderId` sowie externe QA-/Ausschuss-/Nachdruck-/Übergabereferenzen. **Keine öffentliche Claim-Einlösung in der TCP** (ADR-003). | Exportcontract, Provisionierungs- und Qualitätsprozess | planned |
 | `CP-I04` | Routing-Projektion und Publishing | v1-Feature-Schemas, vier Zuweisungsebenen, Pool-/TAG-Materialisierung, kanonischer Diff, atomare Outbox, idempotenter Fake-Publisher, Publish/Retry/Unpublish und Processing-Claim | reale Staging-Ressourcen und Token bleiben W3D-Gate | implemented-local |
 | `CP-I05` | Öffentliche Basisdaten | veröffentlichter Basis-Vault, Public Read API, CORS/Cache/Rate Limits und TAG-App-Contract | Staging-API-Origin und PWA-Integration | planned |
 | `CP-I06` | Produkt-, Organisation- und POI-Policies | Produktgrenzen, Organisationen, POI-Review, Nachweise, Moderations- und Retention-Policies | Produkt-/Rechts-/Betriebsentscheidungen | planned |

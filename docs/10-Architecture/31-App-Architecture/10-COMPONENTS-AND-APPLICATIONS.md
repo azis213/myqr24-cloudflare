@@ -5,6 +5,14 @@
 **Ebene:** fachliche und technische Komponentenarchitektur
 **Grundlage:** [App- und Komponentenarchitektur – Übersicht](README.md)
 
+> **Abgrenzung seit 2026-12-11 – siehe [ADR-003](../ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md).**
+> Der Privatkundenpfad (Konto, TAG-Ausgabe aus Vorratsblöcken, Inhalte, Freigaben,
+> Claim-Einlösung, Übergabe, Tarife, Lost & Found) läuft vollständig auf Cloudflare.
+> TCP/TCC verwalten Registry, Vorfertigung, Produktion, Lifecycle-Sperren und Publishing
+> und werden **asynchron** über Ereignisse versorgt. Die in diesem Dokument beschriebene
+> alleinige TCP-Autorität für Claim und Ownership gilt nur noch für vorproduzierte Chargen
+> (Claim-PIN-**Erzeugung**); die **Einlösung** findet in der Edge statt.
+
 ## 1. Architekturziel
 
 Die TAG-Plattform verbindet zwei bewusst unterschiedliche Betriebswelten:
@@ -162,11 +170,11 @@ flowchart LR
 
 | Entscheidung                                          | Entscheidet ausschließlich                 | Konsumierende Komponenten                  |
 | ----------------------------------------------------- | ------------------------------------------- | ------------------------------------------ |
-| TAG reservieren und eindeutige ID vergeben            | TCP                                         | TCC, Produktionsprozess                    |
+| TAG reservieren und eindeutige ID vergeben            | TCP (Bereiche/Blöcke); die Edge vergibt IDs **innerhalb** eines freigegebenen Blocks | TCC, Produktionsprozess, Edge |
 | Range, Gruppe, Pool und Feature validieren            | TCP                                         | TCC, Publisher                             |
 | Produkt-, Laufzeit- und POI-Policy anwenden           | TCP                                         | TCC, TAG-App, Runtime API nur als Ergebnis |
-| Claim-Credential prüfen und verbrauchen              | TCP Claim-Service                           | TAG-App, TCC-Support                       |
-| Ownership Anchor einrichten oder ändern              | TCP IAM-/Ownership-Service                  | TAG-App, TCC                               |
+| Claim-Credential prüfen und verbrauchen              | **Edge** (Claim-Einlösung); TCP erzeugt die Credentials bei der Vorfertigung | TAG-App, TCC-Support (read-only) |
+| Ownership Anchor einrichten oder ändern              | **Edge** (Owner, Übergabe); TCP führt den Verwaltungsspiegel | TAG-App, TCC (Spiegel) |
 | TAG aktivieren, sperren, ablaufen lassen, archivieren | TCP Lifecycle-Service                       | Publisher, TCC, Runtime API                |
 | Routing-/Runtime-Projektion ableiten                  | TCP-Projektionslogik                        | Publisher                                  |
 | KV/R2 tatsächlich beschreiben                        | Publisher                                   | Cloudflare Data Plane                      |
