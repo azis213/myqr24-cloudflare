@@ -1,0 +1,315 @@
+/**
+ * TAG-Detail mit Struktur-Panels (Umsetzungsplan T6).
+ *
+ * Die Panels zeigen bewusst nur Gerüste: gleiche Raster und Zeilen wie später,
+ * aber ohne Inhalte – klar als „Struktur" gekennzeichnet.
+ */
+
+.detail-page {
+  gap: 0.9rem;
+}
+
+.detail-breadcrumb a {
+  color: #66766a;
+  text-decoration: none;
+  font-size: 0.85rem;
+}
+
+.detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.detail-head h1 {
+  margin: 0.1rem 0 0.2rem;
+}
+
+.detail-subtitle {
+  margin: 0 0 0.3rem;
+  color: #3d4a42;
+}
+
+.detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.2rem 0;
+}
+
+.detail-validity {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #66766a;
+}
+
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.detail-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.7rem;
+  font-size: 0.88rem;
+}
+
+.detail-banner p {
+  margin: 0;
+}
+
+.detail-banner.is-warn {
+  background: #fdf3e2;
+  border: 1px solid #e3cfa6;
+  color: #6b4a10;
+}
+
+.detail-banner.is-danger {
+  background: #fbe9e6;
+  border: 1px solid #e3b7ae;
+  color: #7d2a1c;
+}
+
+.detail-banner.is-info {
+  background: #eef3ee;
+  border: 1px solid #cfdcd2;
+  color: #2c4a37;
+}
+
+.detail-nav ul {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+}
+
+.detail-nav a {
+  display: inline-block;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid #dbe1da;
+  border-radius: 999px;
+  color: #3d4a42;
+  text-decoration: none;
+  font-size: 0.85rem;
+}
+
+.detail-nav a.is-active {
+  background: #12372a;
+  border-color: #12372a;
+  color: #fff;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 0.75rem;
+}
+
+.panel {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.9rem;
+  border: 1px solid #e3e9e3;
+  border-radius: 0.9rem;
+  background: #fff;
+  align-content: start;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.panel-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: #12372a;
+}
+
+.panel-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #66766a;
+}
+
+/* Platzhalter: reine CSS-Flächen, keine Bilder, keine Inhalte. */
+.structure-hero,
+.structure-preview {
+  border-radius: 0.6rem;
+  background: repeating-linear-gradient(45deg, #eef3ee, #eef3ee 8px, #e6ede7 8px, #e6ede7 16px);
+  min-height: 8rem;
+}
+
+.structure-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.structure-slot {
+  display: block;
+  aspect-ratio: 4 / 3;
+  border-radius: 0.45rem;
+  border: 1px dashed #c9d3cb;
+  background: #f7faf7;
+}
+
+.structure-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.structure-rows li {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid #eef3ee;
+}
+
+.structure-line {
+  display: block;
+  height: 0.6rem;
+  border-radius: 0.3rem;
+  background: #eef3ee;
+  flex: 1;
+}
+
+.structure-line:first-child {
+  flex: 0 0 4.5rem;
+}
+
+.structure-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.structure-metrics > div {
+  padding: 0.4rem 0.5rem;
+  border-radius: 0.55rem;
+  background: #f7faf7;
+}
+
+.structure-metrics dt {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #66766a;
+}
+
+.structure-metrics dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #12372a;
+}
+
+.structure-window {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.structure-window li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid #eef3ee;
+}
+
+.structure-window em {
+  font-style: normal;
+  color: #66766a;
+}
+
+.structure-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+}
+
+.structure-checklist li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.structure-check {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  border: 1px solid #c9d3cb;
+  background: #fff;
+  flex: 0 0 auto;
+}
+
+.structure-value {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #3d4a42;
+  word-break: break-word;
+}
+
+.structure-notice,
+.structure-form {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.5rem;
+  border-radius: 0.6rem;
+  background: #f7faf7;
+}
+
+.structure-button {
+  display: block;
+  height: 1.4rem;
+  width: 6rem;
+  border-radius: 999px;
+  background: #e3ebe5;
+}
+
+.structure-bars {
+  height: 4rem;
+  border-radius: 0.5rem;
+  background: linear-gradient(to top, #eef3ee 60%, transparent 60%);
+}
+
+.structure-qr {
+  display: grid;
+  place-items: center;
+  width: 6rem;
+  height: 6rem;
+  border-radius: 0.5rem;
+  border: 1px dashed #c9d3cb;
+  color: #8d9c92;
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+}
+
+.structure-storage .tag-row-storage {
+  margin-top: 0.35rem;
+}

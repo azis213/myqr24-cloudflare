@@ -1,0 +1,66 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+import { Sidebar } from "./Sidebar";
+
+const render = (props: Parameters<typeof Sidebar>[0] = {}, path = "/tags") =>
+  renderToStaticMarkup(
+    <MemoryRouter initialEntries={[path]}>
+      <Sidebar {...props} />
+    </MemoryRouter>,
+  );
+
+describe("Sidebar", () => {
+  it("zeigt die drei festen Gruppen in der richtigen Reihenfolge", () => {
+    const html = render();
+
+    const tags = html.indexOf(">Meine Tags<");
+    const billing = html.indexOf(">Abrechnung<");
+    const account = html.indexOf(">Konto<");
+
+    expect(tags).toBeGreaterThan(-1);
+    expect(billing).toBeGreaterThan(tags);
+    expect(account).toBeGreaterThan(billing);
+  });
+
+  it("verlinkt alle Menüpunkte der Spezifikation", () => {
+    const html = render();
+
+    for (const href of [
+      'href="/tags"',
+      'href="/tags/new"',
+      'href="/tarife"',
+      'href="/zahlungen"',
+      'href="/einstellungen"',
+      'href="/benachrichtigungen"',
+    ]) {
+      expect(html).toContain(href);
+    }
+
+    // Hilfe öffnet extern in einem neuen Tab.
+    expect(html).toContain('href="https://www.myqr24.com/de/hilfe"');
+    expect(html).toContain('rel="noreferrer"');
+    expect(html).toContain('target="_blank"');
+  });
+
+  it("markiert nur den genauen Eintrag als aktiv", () => {
+    expect(render({}, "/tags")).toContain('aria-current="page"');
+
+    const onNew = render({}, "/tags/new");
+    // „Meine Tags" ist auf /tags/new nicht aktiv, „+ TAG erstellen" schon.
+    const activeCount = onNew.split('aria-current="page"').length - 1;
+    expect(activeCount).toBe(1);
+    expect(onNew).toMatch(/aria-current="page"[^>]*>\+ TAG erstellen|>\+ TAG erstellen</);
+  });
+
+  it("zeigt die Sitzung mit Abmelden oder eine Anmeldung", () => {
+    const signedIn = render({ email: "anna@example.com" });
+    expect(signedIn).toContain("anna@example.com");
+    expect(signedIn).toContain("Abmelden");
+    expect(signedIn).not.toContain('href="/auth/start');
+
+    const anonymous = render();
+    expect(anonymous).toContain('href="/auth/start?returnTo=%2Ftags"');
+    expect(anonymous).toContain("Anmelden");
+  });
+});

@@ -1,0 +1,260 @@
+/**
+ * Rahmen der TAG-Verwaltung (Umsetzungsplan T1).
+ *
+ * Bewusst getrennt von `styles.css`: Die öffentliche TAG-Ansicht behält ihr
+ * Aussehen, die Verwaltung bekommt Seitenleiste, Kopfzeile und Inhaltsspalte.
+ * Alle Farben und Abstände kommen aus denselben Tokens (`--tag-*`), damit ein
+ * TAG-Theme weiterhin nur innerhalb des Panels wirkt.
+ */
+
+.admin-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #eef1eb;
+  color: #18221d;
+}
+
+.admin-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  background: #fff;
+  border-bottom: 1px solid #dbe1da;
+}
+
+.admin-brand {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  color: #12372a;
+}
+
+.admin-title {
+  margin: 0;
+  font-weight: 600;
+  color: #3d4a42;
+}
+
+.admin-account {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-burger,
+.admin-signout {
+  border: 1px solid #c9d3cb;
+  border-radius: 0.55rem;
+  background: #fff;
+  padding: 0.4rem 0.6rem;
+  font: inherit;
+  color: #1c2820;
+  cursor: pointer;
+}
+
+.admin-burger {
+  display: none;
+}
+
+.admin-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr);
+  gap: 1.5rem;
+  width: min(100% - 2rem, 84rem);
+  margin: 0 auto;
+  padding: 1.5rem 0 2rem;
+}
+
+.admin-sidebar-wrap {
+  min-width: 0;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #dbe1da;
+  border-radius: 1rem;
+  position: sticky;
+  top: 1rem;
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1.05rem;
+  color: #12372a;
+}
+
+.sidebar-group {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.sidebar-group-label {
+  margin: 0;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #66766a;
+}
+
+.sidebar-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.sidebar-link {
+  display: block;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.55rem;
+  color: #1c2820;
+  text-decoration: none;
+  font: inherit;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar-link:hover,
+.sidebar-link:focus-visible {
+  background: #eef3ee;
+}
+
+.sidebar-link.is-active {
+  background: #12372a;
+  color: #fff;
+  font-weight: 600;
+}
+
+.sidebar-account {
+  margin-top: auto;
+  display: grid;
+  gap: 0.35rem;
+  border-top: 1px solid #e3e9e3;
+  padding-top: 0.75rem;
+}
+
+.sidebar-account-mail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  color: #66766a;
+}
+
+.sidebar-signout {
+  color: #8a3b2e;
+}
+
+.admin-main {
+  min-width: 0;
+}
+
+.admin-page {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1.25rem;
+  background: #fff;
+  border: 1px solid #dbe1da;
+  border-radius: 1rem;
+}
+
+.admin-page h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.4vw, 2.1rem);
+  color: #12372a;
+}
+
+.admin-page p {
+  margin: 0;
+  color: #3d4a42;
+}
+
+.admin-note {
+  font-size: 0.85rem;
+  color: #66766a;
+}
+
+.auth-page {
+  margin: 3rem auto;
+}
+
+.admin-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  width: min(100% - 2rem, 84rem);
+  margin: 0 auto;
+  padding: 1rem 0 2rem;
+  color: #66766a;
+  font-size: 0.85rem;
+}
+
+.admin-footer a {
+  color: inherit;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 1023px) {
+  .admin-burger {
+    display: inline-flex;
+  }
+
+  .admin-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .admin-sidebar-wrap {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 20;
+    width: min(20rem, 86vw);
+    background: rgba(18, 55, 42, 0.35);
+    padding: 0;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 120ms ease-in;
+  }
+
+  .admin-sidebar-wrap.is-open {
+    transform: translateX(0);
+    visibility: visible;
+    width: 100%;
+    display: flex;
+    justify-content: flex-start;
+  }
+
+  .admin-sidebar-wrap .sidebar {
+    position: static;
+    height: 100%;
+    width: min(20rem, 86vw);
+    border-radius: 0;
+    overflow-y: auto;
+  }
+}

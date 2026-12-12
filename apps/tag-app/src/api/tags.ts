@@ -1,0 +1,159 @@
+import { fixtureTagList } from "../mocks/adminFixtures";
+import { usesFixtureData } from "../services/tagContentView";
+import { apiFetch, apiGet } from "./client";
+import type {
+  TagArt,
+  TagDashboard,
+  TagDetail,
+  TagListResponse,
+  TagRegion,
+  TagStatus,
+  TagTier,
+} from "./types";
+/**
+ * Client für „Meine Tags" (Umsetzungsplan T3).
+ *
+ * Der Server filtert, gruppiert und zählt; der Client schickt nur Parameter und
+ * zeigt die Antwort. Im Fixture-Modus (`VITE_TAG_APP_DATA_SOURCE=fixtures`,
+ * im Testmodus immer) kommt die Antwort aus `mocks/adminFixtures`.
+ */
+
+export type TagSort = "updated" | "created" | "expiry" | "name" | "storage";
+
+export interface TagListParams {
+  q?: string;
+  status?: TagStatus[];
+  art?: TagArt;
+  region?: "eu" | "world";
+  free?: boolean;
+  sort?: TagSort;
+  cursor?: string;
+  limit?: number;
+}
+
+/** Query-String der Liste; leere Filter werden weggelassen. */
+export function buildTagsQuery(params: TagListParams): Record<string, string | number | boolean | undefined> {
+  return {
+    q: params.q?.trim() || undefined,
+    status: params.status && params.status.length > 0 ? params.status.join(",") : undefined,
+    art: params.art,
+    region: params.region,
+    free: params.free ? "true" : undefined,
+    sort: params.sort,
+    cursor: params.cursor,
+    limit: params.limit,
+  };
+}
+
+/** Sichtbare Gruppen in fester Reihenfolge (Spezifikation §5.1). */
+export const TAG_GROUP_ORDER = ["limit", "freeTest", "active", "draft", "expired", "suspended"] as const;
+export type TagGroupKey = (typeof TAG_GROUP_ORDER)[number];
+
+const GROUP_FOR_STATUS: Record<TagStatus, TagGroupKey> = {
+  draft: "draft",
+  dormant: "draft",
+  active: "active",
+  limited: "expired",
+  expired: "expired",
+  deletion_pending: "expired",
+  suspended: "suspended",
+};
+
+export function groupForStatus(status: TagStatus): TagGroupKey {
+  return GROUP_FOR_STATUS[status] ?? "expired";
+}
+
+export async function fetchTags(
+  params: TagListParams = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<TagListResponse> {
+  if (usesFixtureData()) return fixtureTagList;
+  return apiGet<TagListResponse>("/api/v1/tags", buildTagsQuery(params), fetchImpl);
+}
+
+/* ---------------------------------------------------------------- Anlegen */
+
+export interface IssuanceInfo {
+  art: TagArt;
+  minTier: TagTier;
+  freeDays: number;
+  testSlotFree: boolean;
+}
+
+export interface CreateTagResponse {
+  tagId: string;
+  status: TagStatus;
+  tier: TagTier;
+  art: TagArt;
+  region: "eu" | "world";
+  validUntil?: string;
+}
+
+/** Verfügbarkeit vor Schritt 4 (Free-Test-Slot, Mindeststufe). */
+export async function fetchIssuance(art: TagArt, fetchImpl: typeof fetch = fetch): Promise<IssuanceInfo> {
+  return apiGet<IssuanceInfo>("/api/v1/tags/issuance", { art }, fetchImpl);
+}
+
+/**
+ * TAG anlegen. Auch im Fixture-Modus geht das über die API: eine erfundene
+ * `tagId` wäre schlimmer als ein Fehler.
+ */
+export async function createTag(
+  payload: ReturnType<typeof buildCreatePayload>,
+  fetchImpl: typeof fetch = fetch,
+): Promise<CreateTagResponse> {
+  return apiFetch<CreateTagResponse>("/api/v1/tags", { method: "POST", body: payload }, fetchImpl);
+}
+
+export interface BuildCreatePayloadInput {
+  art: TagArt;
+  name: string;
+  subtitle?: string;
+  tier: TagTier;
+  details: Record<string, unknown>;
+  ownerPin?: string;
+}
+
+export function buildCreatePayload(input: BuildCreatePayloadInput) {
+  return {
+    art: input.art,
+    name: input.name,
+    ...(input.subtitle ? { subtitle: input.subtitle } : {}),
+    tier: input.tier,
+    details: input.details,
+    ...(input.ownerPin ? { ownerPin: input.ownerPin } : {}),
+  };
+}
+
+
+/* ---------------------------------------------------------------- Detail */
+
+/** Kopf und Eckdaten eines TAGs. */
+export async function fetchTag(tagId: string, fetchImpl: typeof fetch = fetch): Promise<TagDetail> {
+  return apiGet<TagDetail>(`/api/v1/tags/${encodeURIComponent(tagId)}`, undefined, fetchImpl);
+}
+
+/** Kennzahlen der Übersicht; fehlende Werte bedeuten „noch keine Daten". */
+export async function fetchDashboard(tagId: string, fetchImpl: typeof fetch = fetch): Promise<TagDashboard> {
+  return apiGet<TagDashboard>(`/api/v1/tags/${encodeURIComponent(tagId)}/dashboard`, undefined, fetchImpl);
+}
+
+export interface PatchTagInput {
+  displayName?: string;
+  subtitle?: string;
+  details?: Record<string, unknown>;
+}
+
+export async function patchTag(tagId: string, input: PatchTagInput, fetchImpl: typeof fetch = fetch): Promise<TagDetail> {
+  return apiFetch<TagDetail>(
+    `/api/v1/tags/${encodeURIComponent(tagId)}`,
+    { method: "PATCH", body: input },
+    fetchImpl,
+  );
+}
+
+/** Löscht ein TAG; nur `draft` ist sofort löschbar. */
+export async function deleteTag(tagId: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  await apiFetch<void>(`/api/v1/tags/${encodeURIComponent(tagId)}`, { method: "DELETE" }, fetchImpl);
+}
+

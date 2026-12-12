@@ -121,6 +121,22 @@ Nach dem Entfernen des Launcher-Icons bot Chrome weder „App installieren" noch
 | APP-BLK-002 | APP-I03 bis APP-I07 | Die Hono Application API und die operative D1-Contentprojektion existieren lokal. Die neue Migration `0005`, Worker-Bereitstellung und `TAG_CONTENT_API_KEY_S01` sind noch nicht in Staging nachgewiesen; TCP-Publisher und Owner-/Gast-Sessions bleiben separat offen. | Migration/Secret nach Freigabe auf Staging anwenden und Smoke-Test ausführen; TCP-Publish sowie PIN-/Owner-/Gast-Upload später separat umsetzen. |
 | APP-BLK-003 | APP-US-061 | Kamera- und QR-Scan-API-Verfügbarkeit ist Browser- und Geräteabhängig; eine PWA kann externe NFC-/QR-Links nicht plattformübergreifend garantiert direkt übernehmen. | Scanner mit manueller Eingabe als Fallback implementieren; App Links/Universal Links nur bei späterer nativer Hülle bewerten. |
 
+## TAG-Verwaltung (Umsetzungsplan T0–T9, Stand 2026-12-12)
+
+Die Verwaltung aus [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../../apps/tag-app/doc/Tag-App-Spezifikation.md) ist umgesetzt und auf Staging deployt. Plan und Evidenz: [`apps/tag-app/doc/Umsetzungsplan.md`](../../../apps/tag-app/doc/Umsetzungsplan.md).
+
+| Baustein | Stand | Nachweis |
+| --- | --- | --- |
+| Shell, Seitenleiste, Sitzung (PKCE) | implementiert | `src/app/**`, `src/session/**`; Tests für `returnTo`-Allowlist, State-Mismatch, aktive Markierung |
+| Migration 0002 (`tag_ownership`, `tag_entitlements`, `tag_quota_usage`, `tag_stats`, `tag_addons`, `tag_test_slots`, `tag_issuance(_counter)`, `payment_intents/events`) | angewendet auf `myqr24-stg-db` | `test/database-schema.test.mjs` (9 Fälle, inkl. Migrationsvergleich und Kinder-Erhalt) |
+| `GET/POST /api/v1/tags`, `/issuance`, `/{id}`, `/{id}/dashboard`, `PATCH`, `DELETE`, `GET /tariffs`, `/purchase`, `/payments`, `/payments/simulate` | implementiert | `test/admin-*.test.ts` |
+| „Meine Tags", Assistent, Detail mit **Struktur-Panels**, Tarife, Zahlungen, Einstellungen, Benachrichtigungen | implementiert | Komponententests über `renderToStaticMarkup` |
+| Staging-Deploy (Worker + Pages), Smoke | erfolgreich | 6/6 Smoke-Prüfungen; E2E: Token 200 → Anlegen `active` → Kauf 1000 ct aus KV → Simulation `succeeded` |
+
+**Nicht Teil:** öffentliches Rendering der TAG-Inhalte (Gast-Ansicht) – siehe [`apps/tag-app/doc/Tag-Rendering-Spezifikation.md`](../../../apps/tag-app/doc/Tag-Rendering-Spezifikation.md). Die Detailseite zeigt dafür bereits das Gerüst.
+
+**Bekannte Einschränkungen:** „Mehr laden" nutzt den Cursor noch nicht im UI; Tag-IDs entstehen vorläufig lokal (Codec-Worker folgt); Tarif-Modell liegt in `src/tariff/` und wird in T4b nach `packages/tariff-model` gezogen.
+
 ## Aktualisierungsregel
 
 Nach jeder Iteration:

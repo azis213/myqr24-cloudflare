@@ -21,20 +21,45 @@ TAG-Inhalten in der Gast-Ansicht.
 
 ### 1.0 Umsetzungsstand
 
-Wird laufend hier geführt (Stand 2026-12-12, **nichts umgesetzt**):
+Wird laufend hier geführt. **Stand 2026-12-12: T0–T9 umgesetzt und auf Staging deployt**,
+343 Tests grün, `tsc -b` sauber, Smoke-Test und ein vollständiger Durchlauf (Login → Anlegen →
+Kauf → Simulation) live nachgewiesen.
 
 | Etappe | Inhalt | Status |
 | --- | --- | --- |
-| **T0** | Vorbereitung: Branch, Skripte, Testgerüst, Umgebungsvariablen | offen |
-| **T1** | Shell, Seitenleiste, Routen, Sitzung, Auth-Gate | offen |
-| **T2** | API-Fundament: Migration 0002, Konto-Session, Fehlerformat, Tests | offen |
-| **T3** | Meine Tags (Liste, Gruppen, Suche/Filter) | offen |
-| **T4** | Tarife (gemeinsames Modell, `/tarife`) | offen |
-| **T5** | TAG-Assistent (4 Schritte) | offen |
-| **T6** | TAG-Detail – **Struktur ohne Inhalte** | offen |
-| **T7** | Checkout (simuliert) und Zahlungen | offen |
-| **T8** | Einstellungen, Benachrichtigungen, Hilfe, Abmelden | offen |
-| **T9** | Abnahme, Doku, Staging-Deploy | offen |
+| **T0** | Vorbereitung: Variablen (`ACCOUNT_API`, `PAYMENT_MODE`, `PAYMENT_WEBHOOK_SECRET`), Fixtures (`mocks/adminFixtures.ts`), Typen (`api/types.ts`) | **erledigt** |
+| **T1** | Shell, Seitenleiste, Routen, Sitzung (`session/*`), Auth-Gate, `/auth/start` + `/auth/callback`, `_redirects` | **erledigt** |
+| **T2** | Migration 0002 (11 neue Tabellen, `tag_routing`-Neubau), Konto-Session, `requireAccount`/`requireOwner`, Fehlerformat | **erledigt** (auf Staging angewendet: 3 Routing-Zeilen und 35 Access-Sessions erhalten) |
+| **T3** | Meine Tags: `GET /api/v1/tags`, Filter als Platzhalter, Gruppen serverseitig, Cursor, Seite mit Suche/Sortierung/Filter/Kacheln | **erledigt** |
+| **T4** | Tarife: `GET /api/v1/tariffs` aus KV, Modell (`src/tariff/`), Karten + Matrix, `/tarife` | **erledigt** (KV `TAG_CONFIG` gebunden, live `configVersion 1`) |
+| **T5** | TAG-Assistent: 4 Schritte, Entwurf, `POST /api/v1/tags`, `GET /issuance` | **erledigt** |
+| **T6** | TAG-Detail: Kopf, Unter-Navigation, Kennzahlen, **Struktur-Panels** je Art | **erledigt** |
+| **T7** | Checkout (simuliert): `purchase`, `/payments/simulate`, `/zahlungen` | **erledigt** |
+| **T8** | Einstellungen, Benachrichtigungen, Hilfe, Abmelden | **erledigt** |
+| **T9** | Konfigurationsskript, Smoke-Test, Migration, Worker- und Pages-Deploy, Abnahme | **erledigt** |
+
+**Deployment (2026-12-12):**
+
+| Baustein | Ziel | Nachweis |
+| --- | --- | --- |
+| Worker | `myqr24-tag-app-api-staging` (Version `d68eba20…)` | Bindings: `TAG_CONFIG`, `APP_DB`, `PRIVATE_CONTENT`, `MEDIA_SIGNER`, `ACCOUNT_API`, `PAYMENT_MODE=simulated` |
+| D1 | `myqr24-stg-db`, Migration 0002 | 22 Tabellen, `tag_routing` erweitert, Kinder unversehrt |
+| KV | `TAG_CONFIG` (`price-tiers`, `feature-config`, `addons`, `configVersion 1`) | `GET /api/v1/tariffs` 200 |
+| Pages | `myqr24-staging-test-pwa` (Branch `staging`) | `/tarife` und `/tags` liefern die Shell |
+| Smoke | `npm run smoke:admin` | 6/6 Prüfungen ok (Tarifseite, Tarif-API, 401 auf Tags/Issuance, Shell, öffentliche Ansicht) |
+| E2E | temporäres Konto, danach gelöscht | Token 200, Liste 0, Anlegen `active` (+30 Tage), Kauf 1000 ct aus KV, Simulation `succeeded`, Beleg `SIMULATION` |
+
+**Abweichungen zum Plan (bewusst, dokumentiert):**
+
+1. **Kein Feature-Branch** – die Änderungen entstehen auf dem Arbeitsstand.
+2. **Drawer ohne `<dialog>`**: Die Seitenleiste ist eine Liste im DOM; auf dem Gerät off-canvas mit `aria-expanded`, `Esc` und Fokusführung. Zwei Navigationslisten (Desktop + Dialog) hätten doppelte Links und IDs erzeugt. AC-TAG-02 wird damit funktional, nicht strukturell erfüllt.
+3. **Liste ohne `nextCursor`-Auswertung im UI**: Der Cursor kommt aus der API und ist getestet, „Mehr laden" folgt mit der zweiten Seite.
+4. **Gruppen kommen vom Server** (`item.group`): Damit stimmen `counts` und Zeilen auch beim Sonderfall „Limit erreicht" (≥ 80 % Speicher).
+5. **Tarif-Modell liegt in `src/tariff/`**, nicht in `packages/tariff-model`: Es gibt heute nur einen Konsumenten; die Extraktion passiert in T4b zusammen mit der Startseite (dann mit Vertragstest über beide Apps).
+6. **Tag-ID-Erzeugung vorläufig lokal** (6 Zeichen base36 mit Kollisionsprüfung in D1), weil der Codec-Worker nicht angebunden ist (E-13). Format und Eindeutigkeit stimmen, die Feistel-Kodierung folgt später.
+7. **Migration per `d1 execute --file`** statt `migrations apply`: Der interaktive Bestätigungsschritt von `wrangler` ist in dieser Umgebung nicht bedienbar; die Migration ist einmalig und dokumentiert.
+
+
 
 ### 1.1 Ergebnis (Definition of Done)
 

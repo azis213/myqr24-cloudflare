@@ -15,6 +15,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:watch": "vitest",
+    "seed:config": "pwsh -NoProfile -File scripts/seed-config.ps1 -Target staging",
+    "smoke:admin": "node scripts/smoke-admin.mjs --base https://app-staging.myqr24.com",
     "deploy": "npm run build && wrangler pages deploy dist --project-name myqr24-tag-app --branch main --commit-dirty=true",
     "deploy:staging": "npm run build && wrangler pages deploy dist --project-name myqr24-staging-test-pwa --branch staging --commit-dirty=true"
   },

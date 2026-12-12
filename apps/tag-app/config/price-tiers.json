@@ -1,0 +1,12 @@
+{
+  "configVersion": 1,
+  "currency": "EUR",
+  "tiers": [
+    { "id": "free", "label": "Free", "price": 0, "order": 1, "termMonths": null, "renewalMonths": 0, "tagsPerAccount": 10, "freeOnly": true },
+    { "id": "starter", "label": "Starter", "price": 500, "order": 2, "termMonths": 24, "renewalMonths": 36, "tagsPerAccount": 5 },
+    { "id": "standard", "label": "Standard", "price": 1000, "order": 3, "termMonths": 24, "renewalMonths": 36, "tagsPerAccount": 10 },
+    { "id": "comfort", "label": "Comfort", "price": 1500, "order": 4, "termMonths": 24, "renewalMonths": 36, "tagsPerAccount": 25, "recommended": true },
+    { "id": "premium", "label": "Premium", "price": 2000, "order": 5, "termMonths": 24, "renewalMonths": 36, "tagsPerAccount": 50 },
+    { "id": "all", "label": "All Inclusive", "price": 5000, "order": 6, "termMonths": 24, "renewalMonths": 36, "tagsPerAccount": null }
+  ]
+}

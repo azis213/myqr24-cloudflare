@@ -1,12 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
-import type { FormEvent } from "react";
-import { Link, Navigate, NavLink, Route, Routes, useParams } from "react-router-dom";
+import type { FormEvent, ReactNode } from "react";
+import { Link, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { AdminPage } from "./app/AdminPage";
+import { AppShell } from "./app/AppShell";
+import { AuthCallbackPage } from "./app/AuthCallbackPage";
+import { AuthStartPage } from "./app/AuthStartPage";
 import { InstallStatus } from "./components/InstallStatus";
 import { TagStatusPanel, type StatusRequest } from "./components/TagStatusPanel";
 import { scanRequiredHint } from "./data/testTags";
 import { HomePage } from "./pages/HomePage";
 import { TestsPage } from "./pages/TestsPage";
-import { useInstallPrompt } from "./pwa/install";
+import { PlaceholderPage } from "./pages/admin/PlaceholderPage";
+import { TagsPage } from "./pages/tags/TagsPage";
+import { NewTagWizard } from "./pages/tags/new/NewTagWizard";
+import { TagDetailPage } from "./pages/tags/detail/TagDetailPage";
+import { NotificationsPage } from "./pages/notifications/NotificationsPage";
+import { PaymentsPage } from "./pages/payments/PaymentsPage";
+import { SettingsPage } from "./pages/settings/SettingsPage";
+import { TariffsPage } from "./pages/tariffs/TariffsPage";
+import { useInstallPrompt, type InstallController } from "./pwa/install";
 import { TagContentRenderer } from "./rendering/TagContentRenderer";
 import { summarizeRenderDocument } from "./rendering/document";
 import type { TagRenderDocument } from "./rendering/types";
@@ -34,9 +46,6 @@ function AppHeader() {
         <span>myQR24</span>
       </Link>
       <nav className="app-nav" aria-label="Hauptnavigation">
-        <NavLink className={({ isActive }) => (isActive ? "nav-link is-active" : "nav-link")} to="/tests">
-          Tests
-        </NavLink>
         <span className="environment-label">Staging · TAG-App</span>
       </nav>
     </header>
@@ -248,17 +257,127 @@ export function App() {
   const install = useInstallPrompt();
 
   return (
+    <Routes>
+      {/* Öffentlicher Rahmen: schlanke Kopfzeile, kein Verwaltungsmenü (E-01). */}
+      <Route
+        path="/"
+        element={
+          <PublicLayout install={install}>
+            <HomePage install={install} />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/tests"
+        element={
+          <PublicLayout install={install}>
+            <TestsPage />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/tag/:tagId"
+        element={
+          <PublicLayout install={install}>
+            <TagPage />
+          </PublicLayout>
+        }
+      />
+
+      {/* Anmeldung: eigener, Rahmen-freier Zwischenschritt. */}
+      <Route path="/auth/start" element={<AuthStartPage />} />
+      <Route path="/auth/callback" element={<AuthCallbackPage />} />
+
+      {/* Verwaltung: Seitenleiste + Sitzungspflicht (T1/T3). */}
+      <Route
+        path="/tags"
+        element={
+          <AdminPage title="Meine Tags">
+            <TagsPage />
+          </AdminPage>
+        }
+      />
+      <Route
+        path="/tags/new"
+        element={
+          <AdminPage title="TAG erstellen">
+            <NewTagWizard />
+          </AdminPage>
+        }
+      />
+      <Route
+        path="/tags/:tagId"
+        element={
+          <AdminPage title="TAG">
+            <TagDetailPage />
+          </AdminPage>
+        }
+      />
+      <Route
+        path="/tags/:tagId/preview"
+        element={
+          <AdminPage title="Vorschau">
+            <PlaceholderPage
+              description="Vorschau als Besitzer: dieselbe Ansicht wie beim Scan, aber ohne Signatur und mit allen eigenen Inhalten."
+              etappe="T6"
+              eyebrow="Vorschau"
+              title="Vorschau als Besitzer"
+            />
+          </AdminPage>
+        }
+      />
+      <Route
+        path="/tarife"
+        element={
+          <AppShell title="Tarife">
+            <TariffsPage />
+          </AppShell>
+        }
+      />
+      <Route
+        path="/zahlungen"
+        element={
+          <AdminPage title="Zahlungen">
+            <PaymentsPage />
+          </AdminPage>
+        }
+      />
+      <Route
+        path="/einstellungen"
+        element={
+          <AdminPage title="Einstellungen">
+            <SettingsPage />
+          </AdminPage>
+        }
+      />
+      <Route
+        path="/benachrichtigungen"
+        element={
+          <AdminPage title="Benachrichtigungen">
+            <NotificationsPage />
+          </AdminPage>
+        }
+      />
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+interface PublicLayoutProps {
+  install: InstallController;
+  children: ReactNode;
+}
+
+/** Öffentlicher Rahmen für Startseite, Testfälle und die Scan-Ansicht. */
+function PublicLayout({ install, children }: PublicLayoutProps) {
+  return (
     <div className="app-shell">
       <AppHeader />
-      <Routes>
-        <Route path="/" element={<HomePage install={install} />} />
-        <Route path="/tests" element={<TestsPage />} />
-        <Route path="/tag/:tagId" element={<TagPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      {children}
       <footer className="app-footer">
         <span>myQR24 Staging</span>
-        <span>Öffentliche TAG-Ansicht</span>
+        <Link to="/tests">Testfälle</Link>
         <InstallStatus
           onInstall={() => void install.install()}
           platform={install.platform}

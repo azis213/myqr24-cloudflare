@@ -1,0 +1,81 @@
+{
+  "configVersion": 1,
+  "free": { "tagsPerAccount": 10, "activeSlots": 1, "deletionWarningDays": 14, "downloadAllowed": false, "notificationsPerDay": 20 },
+  "features": {
+    "dynamic-link": {
+      "label": "Dynamic Link",
+      "minTier": "starter",
+      "runtime": { "free": { "unit": "days", "value": 7 } },
+      "limits": {
+        "free": { "targetChangesPerDay": 3, "download": false },
+        "starter": { "targetChangesPerDay": 30 },
+        "standard": { "targetChangesPerDay": 30 },
+        "comfort": { "targetChangesPerDay": 30 },
+        "premium": { "targetChangesPerDay": 30 },
+        "all": { "targetChangesPerDay": 30 }
+      },
+      "status": "available"
+    },
+    "lost-found": {
+      "label": "Lost & Found",
+      "minTier": "starter",
+      "runtime": { "free": { "unit": "days", "value": 3 } },
+      "limits": {
+        "free": { "reportsPerDay": 5, "chat": false, "download": false },
+        "starter": { "reportsPerDay": 50, "chat": false },
+        "standard": { "reportsPerDay": 50 },
+        "comfort": { "reportsPerDay": 50 },
+        "premium": { "reportsPerDay": 50, "chat": true },
+        "all": { "reportsPerDay": 50, "chat": true }
+      },
+      "status": "available"
+    },
+    "content-vault": {
+      "label": "Content Vault",
+      "minTier": "standard",
+      "runtime": { "free": { "unit": "days", "value": 14 } },
+      "limits": {
+        "free": { "blocks": 3, "media": 30, "storageMb": 100, "documents": 0, "download": false },
+        "standard": { "media": 50, "storageMb": 1000, "documents": 5, "download": true },
+        "comfort": { "media": 200, "storageMb": 5000, "documents": 20 },
+        "premium": { "media": 500, "storageMb": 20000, "documents": 50 },
+        "all": { "media": 2000, "storageMb": 100000, "documents": null }
+      },
+      "status": "available"
+    },
+    "event": {
+      "label": "Veranstaltung",
+      "minTier": "standard",
+      "runtime": { "free": { "unit": "days", "value": 30 } },
+      "limits": {
+        "free": { "media": 20, "storageMb": 100, "videoSeconds": 30, "guestbook": false, "download": false },
+        "standard": { "media": 200, "storageMb": 5000, "videoSeconds": 300, "download": true },
+        "comfort": { "media": 500, "storageMb": 20000 },
+        "premium": { "media": 500, "storageMb": 20000, "guestbook": true },
+        "all": { "media": 2000, "storageMb": 100000, "guestbook": true }
+      },
+      "status": "available"
+    }
+  },
+  "matrix": {
+    "groups": [
+      {
+        "label": "UPLOADS & GÄSTE",
+        "rows": [
+          { "feature": "Bilder", "values": { "free": "20", "standard": "200", "comfort": "500", "premium": "500", "all": "2000" } },
+          { "feature": "Speicher", "values": { "free": "100 MB", "standard": "5 GB", "comfort": "20 GB", "premium": "20 GB", "all": "100 GB" } },
+          { "feature": "Videos", "values": { "free": "bis 30 s", "standard": "bis 5 Min.", "comfort": "bis 5 Min.", "premium": "bis 5 Min.", "all": "bis 15 Min." } },
+          { "feature": "Gästebuch", "values": { "free": "–", "standard": "–", "comfort": "–", "premium": "✓", "all": "✓" } }
+        ]
+      },
+      {
+        "label": "INHALTE & DOWNLOAD",
+        "rows": [
+          { "feature": "Download", "values": { "free": "–", "standard": "✓", "comfort": "✓", "premium": "✓", "all": "✓" } },
+          { "feature": "Dokumente", "values": { "free": "–", "standard": "5", "comfort": "20", "premium": "50", "all": "unbegrenzt" } },
+          { "feature": "Zielwechsel/Tag", "values": { "free": "3", "starter": "30", "standard": "30", "comfort": "30", "premium": "30", "all": "30" } }
+        ]
+      }
+    ]
+  }
+}

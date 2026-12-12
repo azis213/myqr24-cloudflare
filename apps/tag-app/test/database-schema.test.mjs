@@ -5,6 +5,15 @@ import { describe, expect, it } from "vitest";
 
 const schema = readFileSync(fileURLToPath(new URL("../database/main.sql", import.meta.url)), "utf8");
 const initialMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0001_initial_schema.sql", import.meta.url)), "utf8");
+const adminMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0002_admin_verwaltung.sql", import.meta.url)), "utf8");
+
+const EXPECTED_TABLES = [
+  "global_content", "payment_events", "payment_intents", "tag_access_sessions", "tag_addons",
+  "tag_content", "tag_content_element_items", "tag_content_elements", "tag_content_items",
+  "tag_content_media_variants", "tag_entitlements", "tag_issuance", "tag_issuance_counter",
+  "tag_ownership", "tag_pin_credentials", "tag_pin_throttles", "tag_quota_usage",
+  "tag_range_content", "tag_routing", "tag_stats", "tag_test_slots",
+];
 
 function openDatabase(sql = initialMigration) {
   const db = new DatabaseSync(":memory:");
@@ -12,9 +21,46 @@ function openDatabase(sql = initialMigration) {
   return db;
 }
 
-describe("TAG Application D1 initial schema", () => {
-  it("keeps the generated initial migration in sync with main.sql", () => {
-    expect(initialMigration).toBe(schema);
+/** Tabellen und Indizes samt normalisiertem DDL, um zwei Schemata zu vergleichen. */
+function describeSchema(db) {
+  // `ALTER TABLE … RENAME` schreibt den Tabellennamen in Anführungszeichen in
+  // `sqlite_master`. Das ist derselbe Vertrag, deshalb wird hier normalisiert.
+  const normalize = (sql) => String(sql ?? "").replaceAll('"', "").replace(/\s+/g, " ").trim();
+  return db
+    .prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND sql IS NOT NULL ORDER BY type, name")
+    .all()
+    .map((row) => `${row.type} ${row.name}: ${normalize(row.sql)}`);
+}
+
+function tableNames(db) {
+  return db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    .all()
+    .map((row) => row.name);
+}
+
+describe("TAG Application D1 schema", () => {
+  it("keeps 0001 unverändert und main.sql als Summe 0001 + 0002", () => {
+    // 0001 ist unveränderlich; main.sql beschreibt den Zielzustand nach 0002.
+    expect(initialMigration).toContain("CREATE TABLE IF NOT EXISTS tag_routing");
+    expect(initialMigration).not.toContain("tag_ownership");
+    expect(schema).toContain("CREATE TABLE IF NOT EXISTS tag_ownership");
+    expect(adminMigration).toContain("CREATE TABLE IF NOT EXISTS tag_ownership");
+  });
+
+  it("applies 0001 and 0002 to the same schema as main.sql", () => {
+    const migrated = openDatabase();
+    try {
+      migrated.exec(adminMigration);
+      const fresh = openDatabase(schema);
+      try {
+        expect(describeSchema(migrated)).toEqual(describeSchema(fresh));
+      } finally {
+        fresh.close();
+      }
+    } finally {
+      migrated.close();
+    }
   });
 
   it("creates all expected tables with foreign keys enabled and no triggers", () => {
@@ -23,11 +69,7 @@ describe("TAG Application D1 initial schema", () => {
       expect(db.prepare("PRAGMA foreign_keys").get().foreign_keys).toBe(1);
       expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger'").all()).toEqual([]);
-      expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((row) => row.name)).toEqual([
-        "global_content", "tag_access_sessions", "tag_content", "tag_content_element_items",
-        "tag_content_elements", "tag_content_items", "tag_content_media_variants",
-        "tag_pin_credentials", "tag_pin_throttles", "tag_range_content", "tag_routing",
-      ]);
+      expect(tableNames(db)).toEqual(EXPECTED_TABLES);
     } finally {
       db.close();
     }
@@ -98,6 +140,92 @@ describe("TAG Application D1 initial schema", () => {
         VALUES ('tag-a', 'another-hash', 1, 'now')`)).toThrow();
       expect(() => db.exec(`INSERT INTO tag_pin_credentials (tag_id, pin_hash, pin_version, updated_at)
         VALUES ('missing-tag', 'hash', 1, 'now')`)).toThrow();
+      expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("accepts the lifecycle states of the administration and rejects unknown ones", () => {
+    const db = openDatabase(schema);
+    try {
+      for (const status of ["draft", "active", "dormant", "limited", "expired", "deletion_pending", "deactivated", "suspended"]) {
+        db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at)
+          VALUES ('tag-${status}', '${status}', 'internal', 'public', 1, 1, 'now')`);
+      }
+      expect(() => db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at)
+        VALUES ('tag-bad', 'unknown', 'internal', 'public', 1, 1, 'now')`)).toThrow();
+      expect(() => db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at, art)
+        VALUES ('tag-bad-art', 'active', 'internal', 'public', 1, 1, 'now', 'poi')`)).toThrow();
+      expect(() => db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at, tier)
+        VALUES ('tag-bad-tier', 'active', 'internal', 'public', 1, 1, 'now', 'gold')`)).toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("migrates existing routing rows and their children without loss", () => {
+    const db = openDatabase(initialMigration);
+    try {
+      db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, schema_version, updated_at)
+        VALUES ('keep-me', 'active', 'internal', 'pin_required', 7, 4, 2, '2026-12-01T10:00:00Z')`);
+      db.exec(`INSERT INTO tag_pin_credentials (tag_id, pin_hash, pin_version, updated_at)
+        VALUES ('keep-me', 'hash', 1, 'now')`);
+      db.exec(`INSERT INTO tag_access_sessions (id, tag_id, token_hash, access_version, scope, expires_at, created_at)
+        VALUES ('session-1', 'keep-me', 'token-hash', 7, 'pin', '2027-01-01T00:00:00Z', 'now')`);
+
+      db.exec(adminMigration);
+
+      expect(db.prepare("SELECT tag_id, status, protection_mode, access_version, content_revision, schema_version, art, owner_sub, tier FROM tag_routing").get()).toEqual({
+        tag_id: "keep-me",
+        status: "active",
+        protection_mode: "pin_required",
+        access_version: 7,
+        content_revision: 4,
+        schema_version: 2,
+        art: null,
+        owner_sub: null,
+        tier: null,
+      });
+      // Die Kinder überleben den Tabellenneubau, ihre Fremdschlüssel zeigen weiter.
+      expect(db.prepare("SELECT COUNT(*) AS count FROM tag_pin_credentials").get()).toEqual({ count: 1 });
+      expect(db.prepare("SELECT COUNT(*) AS count FROM tag_access_sessions").get()).toEqual({ count: 1 });
+      expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+      // Neue Statuswerte sind erlaubt, alte bleiben gültig.
+      expect(() => db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at)
+        VALUES ('draft-tag', 'draft', 'internal', 'public', 1, 1, 'now')`)).not.toThrow();
+      expect(() => db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at)
+        VALUES ('old-tag', 'deactivated', 'internal', 'public', 1, 1, 'now')`)).not.toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("keeps ownership, entitlement and payment rows bound to the routing row", () => {
+    const db = openDatabase(schema);
+    try {
+      db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at, owner_sub, art, tier)
+        VALUES ('tag-owned', 'active', 'internal', 'public', 1, 1, 'now', 'user-1', 'event', 'comfort')`);
+      db.exec(`INSERT INTO tag_ownership (tag_id, account_sub, source, granted_at) VALUES ('tag-owned', 'user-1', 'created', 'now')`);
+      db.exec(`INSERT INTO tag_entitlements (tag_id, tier, source, config_version, valid_from, valid_until, status)
+        VALUES ('tag-owned', 'comfort', 'manual', 4, 'now', '2028-12-12T00:00:00Z', 'active')`);
+      db.exec(`INSERT INTO tag_test_slots (account_sub, tag_id, granted_at) VALUES ('user-1', 'tag-owned', 'now')`);
+      db.exec(`INSERT INTO payment_intents (intent_id, account_sub, tag_id, product, tier, amount_cents, provider, status, config_version, idempotency_key, created_at)
+        VALUES ('intent-1', 'user-1', 'tag-owned', 'tier', 'comfort', 1500, 'simulator', 'succeeded', 4, 'idem-1', 'now')`);
+      db.exec(`INSERT INTO payment_events (event_id, intent_id, type, source, signature_valid, payload, received_at)
+        VALUES ('event-1', 'intent-1', 'payment.succeeded', 'simulator', 1, '{}', 'now')`);
+
+      // Ein zweiter Beleg mit derselben Idempotenz ist verboten.
+      expect(() => db.exec(`INSERT INTO payment_intents (intent_id, account_sub, tag_id, product, amount_cents, provider, status, config_version, idempotency_key, created_at)
+        VALUES ('intent-2', 'user-1', 'tag-owned', 'tier', 1500, 'simulator', 'succeeded', 4, 'idem-1', 'now')`)).toThrow();
+
+      // Löschen des TAGs räumt Besitz, Anspruch und Belege mit ab.
+      db.exec("DELETE FROM tag_routing WHERE tag_id = 'tag-owned'");
+      expect(db.prepare("SELECT COUNT(*) AS count FROM tag_ownership").get()).toEqual({ count: 0 });
+      expect(db.prepare("SELECT COUNT(*) AS count FROM tag_entitlements").get()).toEqual({ count: 0 });
+      expect(db.prepare("SELECT COUNT(*) AS count FROM payment_intents").get()).toEqual({ count: 0 });
+      expect(db.prepare("SELECT COUNT(*) AS count FROM payment_events").get()).toEqual({ count: 0 });
       expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     } finally {
       db.close();

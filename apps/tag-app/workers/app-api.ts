@@ -15,6 +15,11 @@ import {
 } from "./tag-content/principal";
 import { publishTagContent } from "./tag-content/publish";
 import { getTagContentDocument, getTagContentSource } from "./tag-content/read";
+import { createTag, getIssuance } from "./admin/create";
+import { deleteTag, getTagDashboard, getTagDetail, patchTag } from "./admin/detail";
+import { createPurchase, listPayments, simulatePayment } from "./admin/payments";
+import { listTags } from "./admin/tags";
+import { getTariffs } from "./admin/tariffs";
 import { handleTagTestAdminRequest } from "./tag-test-admin";
 
 const TAG_ID = /^(?:[0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})$/;
@@ -41,6 +46,14 @@ export interface AppApiEnv {
   TAG_TEST_ADMIN_KEY_S01?: string;
   /** Exact environment gate; production does not set this binding. */
   TAG_TEST_ADMIN_ENVIRONMENT?: string;
+  /** Basis-URL der account-app für die Verwaltungs-Session (Umsetzungsplan E-03). */
+  ACCOUNT_API?: string;
+  /** Zahlungsmodus: `simulated` (Staging), `manual` (Produktion). */
+  PAYMENT_MODE?: string;
+  /** KV `TAG_CONFIG`: Preise, Grenzen, Vorratsblöcke (Definition, kein Zustand). */
+  TAG_CONFIG?: KVNamespace;
+  /** HMAC-Secret für Zahlungsereignisse (Simulator/Anbieter). */
+  PAYMENT_WEBHOOK_SECRET?: string;
   MEDIA_SIGNER: Fetcher;
 }
 
@@ -452,6 +465,65 @@ app.post("/api/verify-pin", async (c) => {
 
 app.put("/api/v1/tags/:tagId/content", async (c) => {
   return publishTagContent(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+/**
+ * Verwaltung: eigene TAGs listen (Umsetzungsplan T3).
+ *
+ * Auth ist die Benutzer-Session (Bearer), nicht die TAG-Zugangssitzung: die
+ * Liste zeigt alle TAGs eines Kontos.
+ */
+app.get("/api/v1/tags", async (c) => {
+  return listTags(c.req.raw, c.env);
+});
+
+/** Verfügbarkeit vor dem letzten Assistenten-Schritt (T5). */
+app.get("/api/v1/tags/issuance", async (c) => {
+  return getIssuance(c.req.raw, c.env);
+});
+
+/** TAG anlegen (T5). */
+app.post("/api/v1/tags", async (c) => {
+  return createTag(c.req.raw, c.env);
+});
+
+/* TAG-Detail (T6). Die Reihenfolge ist wichtig: `/issuance` steht oben, damit
+   „issuance" nicht als `tagId` gelesen wird. */
+app.get("/api/v1/tags/:tagId/dashboard", async (c) => {
+  return getTagDashboard(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+app.get("/api/v1/tags/:tagId", async (c) => {
+  return getTagDetail(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+app.patch("/api/v1/tags/:tagId", async (c) => {
+  return patchTag(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+app.delete("/api/v1/tags/:tagId", async (c) => {
+  return deleteTag(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+/* Zahlungen (T7): Kauf, Belege und der Simulator für Staging. */
+app.post("/api/v1/tags/:tagId/purchase", async (c) => {
+  return createPurchase(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+app.get("/api/v1/payments", async (c) => {
+  return listPayments(c.req.raw, c.env);
+});
+
+app.post("/api/v1/payments/simulate", async (c) => {
+  return simulatePayment(c.req.raw, c.env);
+});
+
+/**
+ * Tarife aus KV (Umsetzungsplan T4). Öffentlich und kurz cachebar, weil die
+ * Startseite dieselbe Antwort nutzt und sie keine personenbezogenen Daten hat.
+ */
+app.get("/api/v1/tariffs", async (c) => {
+  return getTariffs(c.req.raw, c.env);
 });
 
 app.all("/api/test-admin/tags/:tagId", async (c) => {

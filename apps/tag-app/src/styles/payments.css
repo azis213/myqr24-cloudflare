@@ -1,0 +1,96 @@
+/**
+ * Belege und offene Zahlungen (Umsetzungsplan T7).
+ */
+
+.payments-page {
+  gap: 0.9rem;
+}
+
+.payments-simulation-note {
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.6rem;
+  background: #fdf3e2;
+  border: 1px solid #e3cfa6;
+  color: #6b4a10;
+  font-size: 0.85rem;
+}
+
+.payments-ok {
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.6rem;
+  background: #eef3ee;
+  border: 1px solid #cfdcd2;
+  color: #2c4a37;
+  font-size: 0.85rem;
+}
+
+.payments-section {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.payments-section h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: #12372a;
+}
+
+.payments-open {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.payments-open li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid #e3e9e3;
+  border-radius: 0.8rem;
+  background: #fff;
+}
+
+.payments-open li div {
+  display: grid;
+  gap: 0.1rem;
+  font-size: 0.85rem;
+  color: #66766a;
+}
+
+.payments-open li strong {
+  color: #18221d;
+}
+
+.payments-table-scroll {
+  overflow-x: auto;
+}
+
+.payments-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.payments-table th,
+.payments-table td {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid #eef3ee;
+  text-align: left;
+  vertical-align: top;
+}
+
+.payments-table thead th {
+  color: #66766a;
+  font-weight: 600;
+}
+
+.payments-table .chip {
+  margin-left: 0.35rem;
+}

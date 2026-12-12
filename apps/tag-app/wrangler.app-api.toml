@@ -12,6 +12,11 @@ routes = [{ pattern = "internal.s.myqr24.com/api/*", zone_name = "myqr24.com" }]
 # Enables test TAG routing administration only on the explicitly named staging
 # Worker. Without the dedicated secret below, the endpoint remains fail-closed.
 TAG_TEST_ADMIN_ENVIRONMENT = "staging"
+# Basis-URL der account-app für die Prüfung der Benutzer-Session
+# (Umsetzungsplan E-03). Ohne Wert antwortet die Verwaltungs-API fail-closed.
+ACCOUNT_API = "https://account-staging.myqr24.com"
+# Zahlungsmodus der Verwaltung: simulated (Staging), manual (Produktion).
+PAYMENT_MODE = "simulated"
 
 [[env.staging.d1_databases]]
 binding = "APP_DB"
@@ -23,6 +28,13 @@ migrations_dir = "database/migrations"
 [[env.staging.r2_buckets]]
 binding = "PRIVATE_CONTENT"
 bucket_name = "myqr24-stg-blob"
+
+# Konfiguration der Tarife und Vorratsblöcke. Derselbe Namespace wie im
+# Edge-Router (KV = Definition, D1 = Zustand, ADR-003): Preise werden an einer
+# Stelle gepflegt und von Startseite und TAG-App gelesen.
+[[env.staging.kv_namespaces]]
+binding = "TAG_CONFIG"
+id = "e05d3c9ead4b40b389e0e63db098e87a"
 
 [[env.staging.services]]
 binding = "MEDIA_SIGNER"

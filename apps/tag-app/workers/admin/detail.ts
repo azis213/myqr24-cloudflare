@@ -1,0 +1,175 @@
+import { requireOwner, type AdminAuthEnv } from "./auth";
+import { fail, json, notFound, readJsonBody } from "./http";
+import type { TagArt, TagRegion, TagStatus, TagTier } from "./tags";
+
+/**
+ * TAG-Detail, Kennzahlen, Ändern und Löschen (Umsetzungsplan T6).
+ *
+ * Jeder Endpunkt prüft Besitz serverseitig (`requireOwner`) und antwortet für
+ * fremde TAGs neutral mit `404`. Kennzahlen kommen aus `tag_stats` und
+ * `tag_quota_usage`; fehlen sie, sind die Werte `0` – keine erfundenen Zahlen.
+ */
+
+export type DetailEnv = AdminAuthEnv;
+
+interface RoutingRow {
+  tag_id: string;
+  art: TagArt | null;
+  display_name: string | null;
+  subtitle: string | null;
+  status: TagStatus;
+  tier: TagTier | null;
+  region: TagRegion | null;
+  created_at: string;
+  updated_at: string;
+  external_url: string | null;
+  valid_until: string | null;
+}
+
+interface StatsRow {
+  media_count: number | null;
+  item_count: number | null;
+  open_reports: number | null;
+  participants: number | null;
+  days_to_event: number | null;
+}
+
+interface QuotaRow {
+  bytes: number | null;
+  limit_value: number | null;
+}
+
+function daysUntil(value: string | null, now = Date.now()): number | undefined {
+  if (!value) return undefined;
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return undefined;
+  return Math.ceil((parsed - now) / 86_400_000);
+}
+
+async function loadRouting(env: DetailEnv, tagId: string): Promise<RoutingRow | null> {
+  return env.APP_DB.prepare(
+    `SELECT r.tag_id, r.art, r.display_name, r.subtitle, r.status, r.tier, r.region,
+            r.created_at, r.updated_at, r.external_url, e.valid_until
+       FROM tag_routing r
+       LEFT JOIN tag_entitlements e ON e.tag_id = r.tag_id
+      WHERE r.tag_id = ?1 LIMIT 1`,
+  )
+    .bind(tagId)
+    .first<RoutingRow>();
+}
+
+/** `GET /api/v1/tags/{tagId}` */
+export async function getTagDetail(request: Request, env: DetailEnv, tagId: string | undefined): Promise<Response> {
+  const auth = await requireOwner(request, env, tagId);
+  if (!auth.ok) return auth.response;
+  if (!tagId) return notFound();
+
+  const row = await loadRouting(env, tagId);
+  if (!row) return notFound();
+
+  const daysToExpiry = daysUntil(row.valid_until);
+  return json({
+    tagId: row.tag_id,
+    art: (row.art ?? "content-vault") as TagArt,
+    displayName: row.display_name ?? row.tag_id,
+    ...(row.subtitle ? { subtitle: row.subtitle } : {}),
+    status: row.status,
+    tier: (row.tier ?? "free") as TagTier,
+    region: (row.region ?? "eu") as TagRegion,
+    createdAt: row.created_at,
+    ...(row.valid_until ? { validUntil: row.valid_until } : {}),
+    ...(daysToExpiry !== undefined ? { daysToExpiry } : {}),
+    ...(row.external_url ? { targetUrl: row.external_url } : {}),
+  });
+}
+
+/** `GET /api/v1/tags/{tagId}/dashboard` */
+export async function getTagDashboard(request: Request, env: DetailEnv, tagId: string | undefined): Promise<Response> {
+  const auth = await requireOwner(request, env, tagId);
+  if (!auth.ok) return auth.response;
+  if (!tagId) return notFound();
+
+  const [stats, quota] = await Promise.all([
+    env.APP_DB.prepare(
+      "SELECT media_count, item_count, open_reports, participants, days_to_event FROM tag_stats WHERE tag_id = ?1 LIMIT 1",
+    )
+      .bind(tagId)
+      .first<StatsRow>(),
+    env.APP_DB.prepare(
+      "SELECT bytes, limit_value FROM tag_quota_usage WHERE tag_id = ?1 AND feature = 'storage' LIMIT 1",
+    )
+      .bind(tagId)
+      .first<QuotaRow>(),
+  ]);
+
+  return json({
+    mediaCount: stats?.media_count ?? 0,
+    photos: stats?.media_count ?? 0,
+    itemCount: stats?.item_count ?? 0,
+    openReports: stats?.open_reports ?? 0,
+    participants: stats?.participants ?? 0,
+    ...(typeof stats?.days_to_event === "number" ? { daysToEvent: stats.days_to_event } : {}),
+    storageBytes: quota?.bytes ?? 0,
+    ...(typeof quota?.limit_value === "number" ? { storageLimitBytes: quota.limit_value } : {}),
+  });
+}
+
+/** `PATCH /api/v1/tags/{tagId}` – Name, Untertitel und Ziel-URL. */
+export async function patchTag(request: Request, env: DetailEnv, tagId: string | undefined): Promise<Response> {
+  const auth = await requireOwner(request, env, tagId);
+  if (!auth.ok) return auth.response;
+  if (!tagId) return notFound();
+
+  const body = await readJsonBody(request);
+  if (!body) return fail(400, "validation_failed", "Bitte sende JSON.");
+
+  const name = typeof body.displayName === "string" ? body.displayName.trim() : undefined;
+  if (name !== undefined && (name.length < 3 || name.length > 60)) {
+    return fail(400, "validation_failed", "Höchstens 60 Zeichen.", "displayName");
+  }
+  const subtitle = typeof body.subtitle === "string" ? body.subtitle.trim() : undefined;
+  if (subtitle !== undefined && subtitle.length > 80) {
+    return fail(400, "validation_failed", "Höchstens 80 Zeichen.", "subtitle");
+  }
+  const targetUrl =
+    body.details && typeof body.details === "object" && !Array.isArray(body.details)
+      ? (body.details as { targetUrl?: unknown }).targetUrl
+      : undefined;
+  if (targetUrl !== undefined && (typeof targetUrl !== "string" || !/^https:\/\/[^/\s]+/i.test(targetUrl))) {
+    return fail(400, "validation_failed", "Nur HTTPS-Adressen sind erlaubt.", "targetUrl");
+  }
+
+  if (name === undefined && subtitle === undefined && targetUrl === undefined) {
+    return fail(400, "validation_failed", "Es wurde nichts zum Ändern übermittelt.");
+  }
+
+  await env.APP_DB.prepare(
+    `UPDATE tag_routing
+        SET display_name = COALESCE(?2, display_name),
+            subtitle = COALESCE(?3, subtitle),
+            external_url = COALESCE(?4, external_url),
+            updated_at = ?5
+      WHERE tag_id = ?1`,
+  )
+    .bind(tagId, name ?? null, subtitle ?? null, typeof targetUrl === "string" ? targetUrl : null, new Date().toISOString())
+    .run();
+
+  return getTagDetail(request, env, tagId);
+}
+
+/** `DELETE /api/v1/tags/{tagId}` – nur Entwürfe sofort, sonst `409`. */
+export async function deleteTag(request: Request, env: DetailEnv, tagId: string | undefined): Promise<Response> {
+  const auth = await requireOwner(request, env, tagId);
+  if (!auth.ok) return auth.response;
+  if (!tagId) return notFound();
+
+  const row = await loadRouting(env, tagId);
+  if (!row) return notFound();
+  if (row.status !== "draft") {
+    return fail(409, "tag_not_deletable", "Nur ein TAG mit offener Zahlung lässt sich sofort löschen.");
+  }
+
+  await env.APP_DB.prepare("DELETE FROM tag_routing WHERE tag_id = ?1").bind(tagId).run();
+  return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+}
+

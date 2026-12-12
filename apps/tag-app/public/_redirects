@@ -1,4 +1,10 @@
 /tag/* /index.html 200
+# Verwaltung der TAG-App (Umsetzungsplan T1, E-11): Die Liste selbst ist ein
+# Wildcard-Rewrite, damit `/tags/new` und `/tags/{id}` beim Direktaufruf und
+# Neuladen ankommen. Eine exakte Regel (`/tags /index.html 200`) waere falsch:
+# Pages normalisiert einen 200-Rewrite auf die Wurzeldatei `index.html` und
+# antwortet mit `308 Location: /`.
+/tags/* /index.html 200
 # Kein eigener Eintrag fuer die SPA-Routen (`/`, `/tests`): Cloudflare Pages
 # beantwortet fehlende Pfade dieses Projekts bereits mit der App-Shell
 # (200, `text/html`) - `/tests` funktioniert damit auch beim Direktaufruf und

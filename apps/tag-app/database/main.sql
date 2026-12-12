@@ -155,16 +155,158 @@ CREATE TABLE IF NOT EXISTS tag_range_content (
 );
 
 -- table: tag_routing
+-- Stand ab Migration 0002 (Umsetzungsplan T2): Lebenszyklus der Verwaltung
+-- (`draft`, `dormant`, `limited`, `deletion_pending`) und Fachfelder
+-- (`art`, `region`, `display_name`, `owner_sub`, `tier`).
+--
+-- Die alten Spalten und Werte bleiben unverändert, damit Scan-Pfad, Publish und
+-- `tag_access_sessions`/`tag_pin_credentials` weiter funktionieren. Neue
+-- Spalten sind absichtlich NULL-fähig: bestehende Zeilen werden durch die
+-- Migration nicht verändert.
 CREATE TABLE IF NOT EXISTS tag_routing (
   tag_id TEXT PRIMARY KEY,
-  status TEXT NOT NULL CHECK (status IN ('active', 'suspended', 'deactivated', 'expired')),
+  status TEXT NOT NULL CHECK (status IN (
+    'draft', 'active', 'dormant', 'limited', 'expired', 'deletion_pending',
+    'deactivated', 'suspended'
+  )),
   target_type TEXT NOT NULL CHECK (target_type IN ('internal', 'external')),
   external_url TEXT NULL,
   protection_mode TEXT NOT NULL CHECK (protection_mode IN ('public', 'pin_required', 'login_required', 'closed')),
   access_version INTEGER NOT NULL CHECK (access_version >= 1),
   content_revision INTEGER NOT NULL CHECK (content_revision >= 1),
   schema_version INTEGER NOT NULL DEFAULT 1,
+  art TEXT NULL CHECK (art IS NULL OR art IN ('dynamic-link', 'lost-found', 'content-vault', 'event')),
+  region TEXT NULL CHECK (region IS NULL OR region IN ('eu', 'world')),
+  display_name TEXT NULL,
+  subtitle TEXT NULL,
+  owner_sub TEXT NULL,
+  tier TEXT NULL CHECK (tier IS NULL OR tier IN ('free', 'starter', 'standard', 'comfort', 'premium', 'all')),
+  created_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z',
   updated_at TEXT NOT NULL
+);
+
+-- table: tag_ownership
+-- Besitz eines TAGs. Der Verlauf bleibt erhalten (`revoked_at`), damit
+-- Übergaben nachvollziehbar sind.
+CREATE TABLE IF NOT EXISTS tag_ownership (
+  tag_id TEXT NOT NULL REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  account_sub TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('created', 'claim', 'transfer')),
+  granted_at TEXT NOT NULL,
+  revoked_at TEXT NULL,
+  PRIMARY KEY (tag_id, account_sub)
+);
+
+-- table: tag_entitlements
+-- Stufe und Laufzeit; `config_version` friert die Preislogik ein (Bestandsschutz).
+CREATE TABLE IF NOT EXISTS tag_entitlements (
+  tag_id TEXT PRIMARY KEY REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  tier TEXT NOT NULL CHECK (tier IN ('free', 'starter', 'standard', 'comfort', 'premium', 'all')),
+  source TEXT NOT NULL CHECK (source IN ('free_block', 'selfprint_block', 'upgrade', 'renewal', 'manual', 'addon')),
+  config_version INTEGER NOT NULL CHECK (config_version >= 1),
+  valid_from TEXT NOT NULL,
+  valid_until TEXT NOT NULL,
+  renewal_count INTEGER NOT NULL DEFAULT 0 CHECK (renewal_count >= 0),
+  status TEXT NOT NULL CHECK (status IN ('active', 'expired', 'canceled'))
+);
+
+-- table: tag_quota_usage
+-- Verbrauch je Feature; die Grenze wird bei jeder Änderung serverseitig
+-- aufgelöst (Stufe + Erweiterungen) und hier mitgeschrieben.
+CREATE TABLE IF NOT EXISTS tag_quota_usage (
+  tag_id TEXT NOT NULL REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  feature TEXT NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0 CHECK (used >= 0),
+  limit_value INTEGER NULL CHECK (limit_value IS NULL OR limit_value >= 0),
+  bytes INTEGER NOT NULL DEFAULT 0 CHECK (bytes >= 0),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (tag_id, feature)
+);
+
+-- table: tag_stats
+-- Kennzahlen der Übersicht. Nur Summen, keine Personenbezüge.
+CREATE TABLE IF NOT EXISTS tag_stats (
+  tag_id TEXT PRIMARY KEY REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  media_count INTEGER NOT NULL DEFAULT 0 CHECK (media_count >= 0),
+  item_count INTEGER NOT NULL DEFAULT 0 CHECK (item_count >= 0),
+  open_reports INTEGER NOT NULL DEFAULT 0 CHECK (open_reports >= 0),
+  participants INTEGER NOT NULL DEFAULT 0 CHECK (participants >= 0),
+  days_to_event INTEGER NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- table: tag_addons
+-- Erweiterungen (Speicher, Laufzeit, Event-Boost) je TAG.
+CREATE TABLE IF NOT EXISTS tag_addons (
+  tag_id TEXT NOT NULL REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  addon_id TEXT NOT NULL,
+  active_until TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (tag_id, addon_id)
+);
+
+-- table: tag_test_slots
+-- Genau ein aktiver Free-Test je Konto (Spezifikation 4.9, D-29).
+CREATE TABLE IF NOT EXISTS tag_test_slots (
+  account_sub TEXT PRIMARY KEY,
+  tag_id TEXT NOT NULL UNIQUE REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  granted_at TEXT NOT NULL
+);
+
+-- table: tag_issuance
+-- Ausgabeprotokoll je TAG (Block, Quelle, Zeitpunkt).
+CREATE TABLE IF NOT EXISTS tag_issuance (
+  tag_id TEXT PRIMARY KEY REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  block_id TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('free', 'selfprint', 'manual')),
+  issued_at TEXT NOT NULL
+);
+
+-- table: tag_issuance_counter
+-- Verbrauch je Vorratsblock. KV bleibt Definition, D1 bleibt Zähler (D-13).
+CREATE TABLE IF NOT EXISTS tag_issuance_counter (
+  block_id TEXT PRIMARY KEY,
+  consumed INTEGER NOT NULL DEFAULT 0 CHECK (consumed >= 0),
+  updated_at TEXT NOT NULL
+);
+
+-- table: payment_intents
+-- Beleg eines Kaufs. `amount_cents` und `config_version` werden beim Anlegen
+-- eingefroren; der Client sendet nie einen Preis (Umsetzungsplan Startseite 12).
+CREATE TABLE IF NOT EXISTS payment_intents (
+  intent_id TEXT PRIMARY KEY,
+  account_sub TEXT NOT NULL,
+  tag_id TEXT NOT NULL REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  product TEXT NOT NULL CHECK (product IN
+    ('tier', 'upgrade', 'renewal', 'storage_pack', 'duration_extension', 'event_boost')),
+  tier TEXT NULL,
+  addon_id TEXT NULL,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+  currency TEXT NOT NULL DEFAULT 'EUR',
+  provider TEXT NOT NULL CHECK (provider IN ('simulator', 'manual', 'provider')),
+  provider_ref TEXT NULL,
+  status TEXT NOT NULL CHECK (status IN
+    ('created', 'pending', 'succeeded', 'declined', 'canceled', 'refunded')),
+  simulation_case TEXT NULL,
+  config_version INTEGER NOT NULL CHECK (config_version >= 1),
+  idempotency_key TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  settled_at TEXT NULL
+);
+
+-- table: payment_events
+-- Ereignisse zum Intent; `event_id` ist der Idempotenzschlüssel.
+CREATE TABLE IF NOT EXISTS payment_events (
+  event_id TEXT PRIMARY KEY,
+  intent_id TEXT NOT NULL REFERENCES payment_intents(intent_id) ON DELETE CASCADE,
+  type TEXT NOT NULL CHECK (type IN
+    ('payment.succeeded', 'payment.pending', 'payment.declined',
+     'payment.canceled', 'payment.refunded')),
+  source TEXT NOT NULL CHECK (source IN ('simulator', 'provider', 'manual')),
+  signature_valid INTEGER NOT NULL CHECK (signature_valid IN (0, 1)),
+  payload TEXT NOT NULL,
+  received_at TEXT NOT NULL,
+  applied_at TEXT NULL
 );
 
 -- index: tag_access_sessions_lookup_idx
@@ -194,3 +336,31 @@ CREATE INDEX IF NOT EXISTS tag_content_items_status_idx
 -- index: tag_routing_active_lookup_idx
 CREATE INDEX IF NOT EXISTS tag_routing_active_lookup_idx
   ON tag_routing (tag_id, status);
+
+-- index: tag_routing_owner_idx
+CREATE INDEX IF NOT EXISTS tag_routing_owner_idx
+  ON tag_routing (owner_sub, status, updated_at);
+
+-- index: tag_ownership_account_idx
+CREATE INDEX IF NOT EXISTS tag_ownership_account_idx
+  ON tag_ownership (account_sub, revoked_at);
+
+-- index: tag_entitlements_validity_idx
+CREATE INDEX IF NOT EXISTS tag_entitlements_validity_idx
+  ON tag_entitlements (valid_until, status);
+
+-- index: tag_addons_expiry_idx
+CREATE INDEX IF NOT EXISTS tag_addons_expiry_idx
+  ON tag_addons (active_until);
+
+-- index: payment_intents_idem_idx
+CREATE UNIQUE INDEX IF NOT EXISTS payment_intents_idem_idx
+  ON payment_intents (idempotency_key);
+
+-- index: payment_intents_tag_idx
+CREATE INDEX IF NOT EXISTS payment_intents_tag_idx
+  ON payment_intents (tag_id, created_at);
+
+-- index: payment_events_intent_idx
+CREATE INDEX IF NOT EXISTS payment_events_intent_idx
+  ON payment_events (intent_id, received_at);

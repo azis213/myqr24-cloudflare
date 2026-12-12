@@ -1,0 +1,8 @@
+{
+  "configVersion": 1,
+  "addons": [
+    { "id": "storage_pack_10gb", "label": "+10 GB", "price": 300, "kind": "storage", "amountGb": 10, "stackable": true, "term": "inherit" },
+    { "id": "duration_36m", "label": "+36 Monate", "price": 300, "kind": "duration", "amountMonths": 36, "stackable": true },
+    { "id": "event_boost", "label": "Event-Boost (7 Tage)", "price": 200, "kind": "boost", "amountMedia": 100, "amountGb": 5, "term": "days", "days": 7, "requiresPaidTier": true }
+  ]
+}

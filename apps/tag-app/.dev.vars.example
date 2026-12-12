@@ -15,3 +15,11 @@ TAG_CONTENT_API_KEY_S01='local-content-key-change-mee-00000000000006'
 
 TAG_TEST_ADMIN_KEY_S01='local-test-admin-key-000000000000000007'
 TAG_TEST_ADMIN_ENVIRONMENT='staging'
+
+# TAG-Verwaltung (Umsetzungsplan T0/T2).
+# Basis-URL der account-app für Session-Prüfung und Token-Tausch.
+ACCOUNT_API='http://127.0.0.1:8788'
+# Zahlungsmodus: simulated (Staging), manual (Produktion), provider (später).
+PAYMENT_MODE='simulated'
+# HMAC-Secret für POST /internal/payments/events (Simulator und Anbieter).
+PAYMENT_WEBHOOK_SECRET='local-payment-webhook-secret-change-me-00000007'
