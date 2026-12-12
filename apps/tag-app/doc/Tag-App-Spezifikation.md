@@ -1,11 +1,12 @@
 # Spezifikation: myQR24 TAG-App – TAG-Verwaltung
 
-**Version:** 1.0
+**Version:** 1.1
 **Stand:** 2026-12-12
 **Status:** Konzept zur Abstimmung (Struktur verbindlich, Preise und Grenzen sind Konfiguration)
 **Gilt für:** `apps/tag-app` – TAG-Erstellung, TAG-Verwaltung, Tarifdarstellung, Checkout-Vorbereitung
 **Vorgänger:** [`Plattform-Spezifikation.md`](../../home-app/doc/Plattform-Spezifikation.md) Kapitel 12
 (dort ersetzt durch eine Kurzfassung mit Verweis hierher)
+**Umsetzungsplan:** [`Umsetzungsplan.md`](Umsetzungsplan.md)
 **Führende Tarif-Quelle:** [`Preis-und-Feature-Matrix.md`](../../home-app/doc/Preis-und-Feature-Matrix.md)
 
 ---
@@ -21,9 +22,11 @@ Checkout-Einstieg.
 
 Das **öffentliche Rendern** von TAG-Inhalten (Scan-Ziel `/tag/{tagId}`, Blöcke, Galerie,
 Dokumente, PIN, Freigaben, Lost-&-Found-Meldung, Gästebuch) ist Teil derselben Anwendung, aber
-**nicht Teil dieser Spezifikation**. Es bleibt beschrieben in
-[`docs/10-Architecture/TAG_APP_ARCHITECTURE.md`](../../../docs/10-Architecture/TAG_APP_ARCHITECTURE.md),
-[`docs/40-Implementation/tag-app/`](../../../docs/40-Implementation/tag-app/README.md) und im Code
+**nicht Teil dieser Spezifikation**. Es ist in
+[`Tag-Rendering-Spezifikation.md`](Tag-Rendering-Spezifikation.md) beschrieben; Architektur und
+Implementierungsnachweis stehen in
+[`docs/10-Architecture/TAG_APP_ARCHITECTURE.md`](../../../docs/10-Architecture/TAG_APP_ARCHITECTURE.md)
+und [`docs/40-Implementation/tag-app/`](../../../docs/40-Implementation/tag-app/README.md), der Code
 unter `apps/tag-app/src/rendering/`.
 
 ### 1.2 Was hier spezifiziert wird
@@ -95,6 +98,7 @@ Besitzer braucht.
 | Sitzung | Bearer-Token aus `POST /api/v1/token` (PKCE), Aufbewahrung in `sessionStorage` je Tab |
 | Prüfung | `GET /api/v1/session` vor jedem Verwaltungsaufruf; `401` → neue Anmeldung |
 | Region | Aus dem Konto, **nicht** frei wählbar; Abweichung → `region_mismatch` |
+| Eigene TAGs ansehen | **Benutzer-Session genügt** – ohne Scan-Signatur und ohne Edge-Router über `/tags/{tagId}/preview` (Rendering-Spez §2.2). Fremde TAGs brauchen den Scan-Weg; ohne beides kein Inhalt |
 | Abmelden | Token löschen **und** IdP-Session löschen (`POST /api/v1/logout`), dann `/` |
 | Kontowechsel | neuer PKCE-Durchlauf, alter Tab verliert die Sitzung |
 
@@ -104,7 +108,7 @@ Der Gast-Modus ist bewusst **zweistufig**, damit v1 klein bleibt:
 
 | Stufe | Umfang | Status |
 | --- | --- | --- |
-| **G0 (v1)** | Keine Verwaltung ohne Anmeldung. `/tags*` leitet auf die Anmeldung um und kehrt danach an die gewünschte Stelle zurück. Öffentliche TAG-Ansicht `/tag/{tagId}` funktioniert ohne Konto (bestehendes Rendering). | **v1** |
+| **G0 (v1)** | Keine Verwaltung ohne Anmeldung. `/tags*` leitet auf die Anmeldung um und kehrt danach an die gewünschte Stelle zurück. Öffentliche TAG-Ansicht `/tag/{tagId}` funktioniert ohne Konto (bestehendes Rendering). **Eigene TAGs** sieht der Besitzer angemeldet ohne Scan über `/tags/{tagId}/preview` (Rendering-Spez §2.2). | **v1** |
 | **G1 (Phase 2)** | Lokale Liste der **im Browser gescannten TAGs** (Cache-TAGs) mit den öffentlichen Daten, die der Scan ohnehin geliefert hat. Klar gekennzeichnet als „nur auf diesem Gerät". Kein Erstellen, kein Bearbeiten, kein Bezahlen. | geplant |
 | **G2 (Phase 2)** | **Übernahme** einzelner Cache-TAGs in das angemeldete Konto (explizit per Knopfdruck, mit Bestätigung und Ergebnisliste) | geplant |
 | **G3 (Phase 3)** | „Meine TAGs" aus lokal gespeicherten, selbst erstellten TAGs ohne Konto | zurückgestellt |
@@ -248,6 +252,7 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 | `/tags` | **Meine Tags** (5) | ja | neu |
 | `/tags/new` | **TAG erstellen**, Assistent (6); `?art=&tier=&step=` | ja | neu |
 | `/tags/{tagId}` | TAG-Übersicht (7.3–7.7) | ja | neu |
+| `/tags/{tagId}/preview` | **Vorschau als Besitzer**: dieselbe Ansicht wie `/tag/{tagId}`, aber ohne Scan-Signatur (Rendering-Spez §2.2) | ja | neu |
 | `/tags/{tagId}/content` | Inhalte (7.8) | ja | neu (Rendering-Editor bestehend) |
 | `/tags/{tagId}/access` | Zugriff und Freigaben (7.8) | ja | neu |
 | `/tags/{tagId}/ownership` | Besitz und Übergabe (7.8) | ja | neu |
@@ -537,7 +542,7 @@ unveränderten Eingaben.
 | Kennung | `tagId` in Monospace mit `Kopieren` |
 | Chips | Status (`active`, `draft`, `limited`, `dormant`, `expired`, `suspended`), Region (`Europa`/`Global`), Stufe (`Free` … `All Inclusive`), optional `Freigabe aktiv bis HH:MM` |
 | Laufzeit | `gültig bis 11.03.2028` · Restlaufzeit in Tagen · bei Free der Countdown |
-| Aktionen | `Vorschau` (öffnet `/tag/{tagId}`), `QR`, `Übergeben`, `Einstellungen` |
+| Aktionen | `Vorschau` (öffnet `/tags/{tagId}/preview` – Besitzer-Weg ohne Scan-Signatur), `QR`, `Übergeben`, `Einstellungen` |
 | Hinweisbalken | bei `draft`: `Zahlung offen` + `Bezahlen` · bei Free/Limit: Freischalten · bei Ablauf: Löschfrist · bei Sperre: Support |
 
 ### 7.2 Unter-Navigation (links; nicht zutreffende Punkte werden ausgeblendet)
@@ -1118,6 +1123,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | Version | Datum | Änderung |
 | --- | --- | --- |
 | 1.0 | 2026-12-12 | Erste Fassung: Kapitel 12 der Startseiten-Spezifikation übernommen und auf die TAG-App übertragen; Seitenleiste, Gast-Stufenplan (G0–G3), Vier-Schritt-Assistent je TAG-Art, TAG-Detail mit **TAG-Speicher**, gemeinsame Tarifdarstellung (Modell + CSS + zwei Renderer), Checkout-Sicht, Laufzeit-/Löschregeln, API- und Datenmodell, Akzeptanzkriterien AC-TAG-01…40, Entscheidungen D-50…D-58 |
+| 1.1 | 2026-12-12 | **Besitzer-Vorschau ohne Scan:** eigene TAGs dürfen mit der Benutzer-Session über `/tags/{tagId}/preview` angezeigt werden (Route 4.3, Aktion 7.1, Zugang 3.1); fremde TAGs und nicht angemeldete Besucher brauchen weiterhin den Scan-Weg über den Edge-Router (Rendering-Spez §2) |
 
 ---
 
