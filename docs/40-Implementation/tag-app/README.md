@@ -30,6 +30,7 @@ Der Router-Nachweis befindet sich in [`../edge-router/`](../edge-router/). Eine 
 
 | Dokument | Inhalt |
 | --- | --- |
+| [`../../../apps/tag-app/doc/Tag-App-Spezifikation.md`](../../../apps/tag-app/doc/Tag-App-Spezifikation.md) | **Fachliche Spezifikation der TAG-Verwaltung** (Seitenleiste, Meine Tags, TAG-Assistent, TAG-Detail, Tarife, Checkout) – liegt bewusst bei der App |
 | [`STATUS.md`](STATUS.md) | Arbeitspakete, Stories, Iterationen, Abhängigkeiten und Fortschritt |
 | [`10-USER-STORIES.md`](10-USER-STORIES.md) | TAG-App-Epics, priorisierte User Stories und Akzeptanzkriterien |
 | [`20-TEST-STRATEGY.md`](20-TEST-STRATEGY.md) | Teststufen, Sicherheits-, PWA- und Staging-Strategie |

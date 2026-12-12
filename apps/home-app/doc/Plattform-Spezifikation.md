@@ -1,10 +1,10 @@
 # Spezifikation: myQR24 Plattform & Startseite
 
-**Version:** 1.0 (abgeleitet, eigenständig)
-**Stand:** 2026-12-11
+**Version:** 1.4 (abgeleitet, eigenständig)
+**Stand:** 2026-12-12
 **Status:** Entwurf zur Abstimmung
-**Umfang:** Öffentliche Startseite `www.myqr24.com` **und** TAG-Verwaltung in der tag-app – vom ersten Klick bis zum angelegten, geclaimten und verwalteten TAG
-**Technische Basis:** `apps/platform-home` (Worker) für die Startseite, `apps/tag-app` + `apps/account-app` für Konto und Verwaltung
+**Umfang:** Öffentliche Startseite `www.myqr24.com`, Preisleiter und Tarif-/Feature-Matrix; die TAG-Verwaltung ist in die TAG-App ausgelagert (Kapitel 12 verweist dorthin)
+**Technische Basis:** `apps/home-app` (Pages, statisch) für die Startseite, `apps/account-app` für Konto und Login, `apps/tag-app` für TAG-Verwaltung und TAG-Rendering
 
 ---
 
@@ -601,11 +601,15 @@ Blöcke können ein **Veröffentlichungsfenster** erhalten (`publish_from`, `pub
 
 ### 7.3 Anwendung (tag-app)
 
+Die Routen der TAG-App stehen hier nur als Übersicht; **verbindlich** ist
+[`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md) (dort
+auch `/tags/new` mit Assistent, `/tarife`, `/zahlungen`, `/auth/start`).
+
 | Route | Zweck |
 | --- | --- |
 | `/tags` | **Meine Tags**: Gruppen, Suche, Sortierung, Filter (`?q=&sort=&status=&preset=&region=&free=`) |
 | `/tags/new` | Neuer TAG: Preset wählen, Name, Region, Free oder Stufe |
-| `/tags/{tagId}` | Übersicht je Preset (12.4–12.7) |
+| `/tags/{tagId}` | Übersicht je TAG-Art (TAG-App-Spez. 7.4–7.7) |
 | `/tags/{tagId}/content` | Editor: Blöcke, Verlauf, Medien, Reihenfolge |
 | `/tags/{tagId}/access` | Zugriff: Owner-PIN, Besucher-PIN, Freigaben (`#freigabe`) |
 | `/tags/{tagId}/ownership` | Übergabe und Besitzverlauf |
@@ -617,6 +621,10 @@ Blöcke können ein **Veröffentlichungsfenster** erhalten (`publish_from`, `pub
 | `/lost-found/{tagId}` | Fundmeldung (Preset `lost-found`) |
 
 ### 7.4 API (Ergänzungen zur bestehenden Application API)
+
+Die Verwaltungs-API (`GET/POST /api/v1/tags`, `/tags/{tagId}/dashboard`, `/api/v1/tariffs`,
+`/purchase`) ist in der TAG-App-Spezifikation Kapitel 11 vollständig beschrieben; hier bleiben nur
+die Endpunkte, die die **Startseite** selbst nutzt (Anmeldung, Tarifanzeige).
 
 | Methode + Pfad | Zweck | Auth | v1 |
 | --- | --- | --- | --- |
@@ -1073,263 +1081,50 @@ Die Masken bleiben in der **account-app** (`account.myqr24.com`); die Startseite
 
 ---
 
-## 12. TAG-Verwaltung in der Anwendung
+## 12. TAG-Verwaltung – ausgelagert in die TAG-App
 
-### 12.1 Meine Tags `/tags`
+Die TAG-Verwaltung ist **vollständig Bestandteil der TAG-App** (`app.myqr24.com`). Sie wird dort
+spezifiziert und dort umgesetzt, weil die TAG-App die zentrale Anwendung ist, in der Benutzer ihre
+TAGs ansehen, scannen, anlegen und verwalten:
 
-Erste Seite nach dem Login. Der Besitzer sieht **alle** TAGs seines Kontos, gruppiert nach Zustand, und kommt von hier in jede Detailansicht.
+> **→ Spezifikation:** [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md)
+> **→ Führende Tarifquelle (bleibt hier):** [`Preis-und-Feature-Matrix.md`](Preis-und-Feature-Matrix.md)
 
-```text
-+----------------------+----------------------------------------------------------------+
-| [Logo] myQR24        |  Meine Tags                            [ + TAG anlegen ]       |
-|                      |  Jeder TAG, seine Inhalte, sein Status.                        |
-| TAGS                 |                                                                |
-|  * Meine Tags        |  [ Suche: Name oder TAG-ID ]  Sortierung [Zuletzt v]           |
-|  + TAG anlegen       |  Filter: [Preset v] [Aktiv] [Free-Test] [Limit]                |
-| ABRECHNUNG           |                                                                |
-|  Tarife              |  AKTIV - 1                                                     |
-|  Zahlungen           |  +--------------------------------------------------------+    |
-| KONTO                |  | [Bild][Bild][Bild]  Heizung Keller       [QR][Rad]     |    |
-|  Einstellungen       |  |                  Content Vault - t/4f7k2m              |    |
-|  Benachrichtigungen  |  |                  12.03.2026 - 8 Inhalte - 1,2 GB       |    |
-|  Hilfe               |  |                  gueltig bis 11.03.2028 - 812 Tage     |    |
-|                      |  |                  [========------] Speicher [Oeffnen]   |    |
-| [Avatar] Name        |  +--------------------------------------------------------+    |
-|         Konto        |                                                                |
-|                      |  FREE-TEST - 1                                                 |
-|                      |  +--------------------------------------------------------+    |
-|                      |  | [Bild]  Koffer Felix                 [QR][Rad]         |    |
-|                      |  |         Lost & Found - t/8b2k9p                        |    |
-|                      |  |         Test endet in 2 Tagen - 3 Meldungen            |    |
-|                      |  |         [ Aktivieren ab 5 EUR ] [ Oeffnen -> ]         |    |
-|                      |  +--------------------------------------------------------+    |
-+----------------------+----------------------------------------------------------------+
-```
+### 12.1 Kurzfassung
 
-**Seitenleiste** (fix, mobil als Drawer):
-
-| Bereich | Einträge |
+| Aspekt | Festlegung |
 | --- | --- |
-| TAGS | `Meine Tags` (aktiv), `+ TAG anlegen` |
-| ABRECHNUNG | `Tarife`, `Zahlungen` |
-| KONTO | `Einstellungen`, `Benachrichtigungen`, `Hilfe` |
-| Fuß | Nutzerkarte: Avatar, Name, Kontotyp (`Persönliches Konto`) → `Einstellungen` |
+| Einstieg | `https://app.myqr24.com/tags` – feste Seitenleiste links: `Meine Tags`, `TAG erstellen`, `Tarife`, `Zahlungen`, `Einstellungen`, `Benachrichtigungen`, `Hilfe` |
+| Liste | TAGs gruppiert nach Zustand (`Limit`, `Free-Test`, `Aktiv`, `Entwurf`, `Abgelaufen`, `Gesperrt`), Suche über Name und `tagId`, Sortierung, Filter, URL-Zustand, 20 pro Seite |
+| Anlegen | vier Schritte: **Typ → Details → Tarif → Prüfen**; je TAG-Art eigene Felder; Free ist sofort aktiv, bezahlte TAGs sind bis zur Zahlung `draft` |
+| Detail | gemeinsamer Kopf, Unter-Navigation (`Übersicht`, `Inhalte`, `Zugriff`, `Freigaben`, `Besitz`, `Einstellungen`), Kennzahlen je TAG-Art inklusive **TAG-Speicher** |
+| Tarife | eine Datenquelle (`GET /api/v1/tariffs` aus KV) und eine Optik für Startseite **und** TAG-App; Klick auf einen Tarif führt nach der Anmeldung direkt in den Assistenten |
+| Ohne Anmeldung | nur öffentliche TAG-Ansicht und Tarif-Liste; **kein** Anlegen. Cache-Anzeige gescannter TAGs folgt in Phase 2 |
+| Laufzeit | Free-Test je Art (3/14/30 Tage), danach `limited`; bezahlte TAGs werden nie wegen Speicher gelöscht |
 
-**Gruppen** (in dieser Reihenfolge, leere Gruppen werden ausgeblendet):
+### 12.2 Was in diesem Dokument bleibt
 
-| Gruppe | Enthält | Kopfzeile | Besonderheit |
-| --- | --- | --- | --- |
-| Limit erreicht | `active`, Quote ≥ 80 % | `LIMIT ERREICHT · n` | roter Hinweis + `+10 GB` |
-| Free-Test | `active` + `tier=free` | `FREE-TEST · n` | Countdown + `Aktivieren ab 5 €` |
-| Aktiv | `active` (bezahlt) | `AKTIV · n` | Restlaufzeit + Speicherbalken |
-| Entwurf | `dormant` | `ENTWURF · n` | `Slot belegt` oder `Aktivieren` |
-| Abgelaufen | `limited`, `expired`, `deletion_pending` | `ABGELAUFEN · n` | Löschhinweis, `Aktivieren`/`Verlängern` |
-| Gesperrt | `suspended` | `GESPERRT · n` | nur lesen, Support-Link |
-
-- Gruppen sind auf-/zuklappbar (`<section aria-labelledby>`, Zustand in `localStorage`).
-- Die Gruppen-Zähler kommen aus derselben Listen-Antwort (`counts`), nicht aus einer zweiten Anfrage.
-- Sortierung gilt **innerhalb** der Gruppen; die Gruppenzugehörigkeit ist immer die primäre Ordnung.
-
-
-
-**Suche, Sortierung, Filter:**
-
-| Funktion | Festlegung |
+| Thema | Abschnitt |
 | --- | --- |
-| Suche | Name und `tagId` (Teilstring, Groß/Klein egal), serverseitig, 300 ms entprellt |
-| Sortierung | `Zuletzt geändert` (Standard), `Erstellt`, `Ablauf`, `Name`, `Speicher` |
-| Filter | Preset (Dynamic Link, Lost & Found, Content Vault, Veranstaltung), Status (Mehrfachauswahl), Region (`eu`/`world`), `nur Free` |
-| Anzeige | aktive Filter als entfernbare Chips + `Zurücksetzen` |
-| URL-Zustand | `?q=&sort=&status=&preset=&region=&free=` (teilbar, Back-Button-fähig) |
-| Pagination | 20 Einträge, `Mehr laden` mit Cursor – kein Endlos-Scroll |
-| Kein Treffer | `Keine TAGs für diese Auswahl.` + `Filter zurücksetzen` |
+| Preise, Grenzen, Laufzeiten, Free-Modell, Entitlements, Erweiterungen | 4.8–4.13 und [`Preis-und-Feature-Matrix.md`](Preis-und-Feature-Matrix.md) |
+| Claim-PIN, Übergabe, Besitz | 5.1–5.3 |
+| Zeitlich begrenzte Freigabe | 6.1–6.6 |
+| Routen der Anwendung (`/tags`, `/tags/new`, `/tag/{tagId}`, …) | 7.3 |
+| API der Verwaltung | 7.4 |
+| Anmeldung und Registrierung (account-app) | 11 |
+| Datenmodell-Ergänzungen | Anhang A |
+| Akzeptanzkriterien der Startseite | 16.1–16.6 |
 
-**Kachel (eine Zeile):**
+### 12.3 Was nicht mehr hier steht
 
-| # | Element | Inhalt |
-| --- | --- | --- |
-| 1 | Bildstreifen | bis zu 3 signierte Thumbnails (Vault-Medien); sonst Preset-Icon |
-| 2 | Titel | `displayName` + Preset-Chip |
-| 3 | Meta | `tagId` (Monospace) · erstellt am · Anzahl Inhalte · Speicher |
-| 4 | Status | Stufe + `gültig bis` + Restlaufzeit · Free-Countdown · `Test beendet am …` |
-| 5 | Quotenbalken | nur bei Content/Event; Farbe ab 80 % und 100 % |
-| 6 | Aktionen | `QR` (Download), `Einstellungen`, Hauptbutton `Öffnen →` |
-
-- Die ganze Zeile ist ein Link (`<a href="/tags/{tagId}">`); die Aktionen liegen als eigene Buttons darin (Fokusreihenfolge: Link → QR → Einstellungen → Öffnen).
-- Status wird immer **als Text** angezeigt, nie nur über Farbe.
-
-**Zustände:**
-
-| Zustand | Anzeige |
-| --- | --- |
-| Kein TAG im Konto | Preset-Karten (4) + `Ersten TAG anlegen` |
-| Laden | 3 Skeleton-Zeilen |
-| Fehler | `Liste konnte nicht geladen werden.` + `Erneut versuchen` |
-| Gesperrt (`suspended`) | Zeile sichtbar, Hauptbutton wird `Details` |
-| Free-Slot belegt | bei `dormant`: `Test-Slot belegt – Aktivieren, sobald frei` |
-
-**Mobil und Barrierefreiheit:**
-
-- Seitenleiste wird Drawer (Burger im Kopf), Filter als Bottom-Sheet, Kachel wird Karte (Bild oben, Meta, Status, Aktionen).
-- Gruppen als `<section aria-labelledby>` mit `aria-expanded`; Zähler im zugänglichen Namen (`Aktiv, 3 TAGs`).
-- Keine horizontal scrollenden Tabellen; Touch-Ziele ≥ 44 px.
-
-### 12.2 Neuer TAG `/tags/new`
-
-1. Preset wählen (**vier** Karten: Dynamic Link, Lost & Found, Content Vault, Veranstaltung) mit Kurzbeschreibung und Preisstufe.
-2. Name und optionaler Untertitel.
-3. Region bestätigen (Vorauswahl = Konto-Region; Abweichung nicht möglich).
-4. Free-Modus oder Stufe wählen: `Kostenlos testen` (Slot prüfen) oder direkt eine Stufe kaufen.
-5. Optional sofort Owner-PIN setzen.
-6. Ergebnis: `tagId`, QR-Download (SVG/PNG in drei Größen), Anleitung zum Anbringen, Link zur Übersicht.
-
-### 12.3 TAG-Detail `/tags/{tagId}`
-
-Gemeinsamer Kopf für alle Presets, darunter eine preset-abhängige Unter-Navigation.
-
-| Kopf-Element | Inhalt |
-| --- | --- |
-| Brotkrumen | `← Meine Tags` |
-| Eyebrow | `Preset · erstellt am 12.03.2026` |
-| `h1` | `displayName` |
-| Kennung | `tagId` in Monospace mit `Kopieren` |
-| Chips | Status (`active`, `limited`, `dormant`, `expired`, `suspended`), Region (`Europa`/`Global`), Stufe (`Free` … `All Inclusive`), optional `Freigabe aktiv bis HH:MM` |
-| Laufzeit | `gültig bis 11.03.2028` · Restlaufzeit in Tagen · bei Free der Countdown |
-| Aktionen | `Vorschau` (öffnet `/tag/{tagId}`), `QR`, `Übergeben`, `Einstellungen` |
-| Hinweisbalken | bei Free/Limit: Freischalten · bei Ablauf: Löschfrist · bei Sperre: Support |
-
-**Unter-Navigation** (links; nicht zutreffende Punkte werden ausgeblendet):
-
-| Eintrag | Route | Sichtbar bei |
-| --- | --- | --- |
-| `Übersicht` | `/tags/{tagId}` | immer |
-| `Inhalte` | `/tags/{tagId}/content` | Presets mit Blöcken (Content Vault, Veranstaltung; bei Lost & Found die Hinweise) |
-| `Zugriff` | `/tags/{tagId}/access` | immer |
-| `Freigaben` | `/tags/{tagId}/access#freigabe` | ab Premium |
-| `Besitz` | `/tags/{tagId}/ownership` | immer |
-| `Einstellungen` | `/tags/{tagId}/settings` | immer |
-
-Die `Übersicht` ist je Preset unterschiedlich (12.4–12.7) und nutzt ein einheitliches Raster: **großer Kennzahlblock links**, **Medien-/Statusblock rechts**, darunter Karten für Aktion, Checkliste, Aktivität und Speicher.
-
-
-
-### 12.4 Übersicht `dynamic-link`
-
-| Bereich | Inhalt |
-| --- | --- |
-| Kennzahl links | große Zahl = **Tage bis Ablauf** (bzw. Countdown im Free), Label `Tage bis Ablauf`, darunter Stufe + `gültig bis` |
-| Ziel-URL | Feld mit aktueller URL, `Ändern`, Anzeige `zuletzt geändert am … · 2 von 30 Änderungen heute` |
-| Prüfung | Hinweis bei ungültigem Ziel (kein HTTPS, intern, eigener Host) mit Grund |
-| Rechts | Vorschau-Karte: Zielhost, Favicon-Platzhalter, `Vorschau öffnen` |
-| Karten darunter | `QR & Link` (kopieren, QR herunterladen), Checkliste `Vor dem Einsatz` (Ziel geprüft, QR gedruckt, Vorschau getestet, Testnachricht gesendet), `Zugriffe` (7 Tage, datensparsam), `Ablauf & Verlängerung` |
-| Aktionen | `Ziel ändern`, `Vorschau`, `Verlängern`, `Upgrade` |
-| Free | Hinweisbalken `Kein Download, Zielwechsel 3/Tag` + `Aktivieren ab 5 €` |
-
-### 12.5 Übersicht `lost-found`
-
-| Bereich | Inhalt |
-| --- | --- |
-| Kennzahl links | große Zahl = **offene Fundmeldungen**, darunter `Meldungen insgesamt`, `letzte Meldung vor 2 Stunden` |
-| Liste | letzte 5 Meldungen: Zeitpunkt, Kurztext, Status (`neu`, `beantwortet`, `erledigt`) |
-| Rechts | Karte `Was Finder sehen`: Vorschau der öffentlichen Seite (ohne Telefonnummer), Hinweis `Kontaktdaten bleiben verborgen` |
-| Karten darunter | `QR & Link`, Checkliste `Vor dem Einsatz` (Rückgabehinweis hinterlegt, Fundmeldung getestet, Kontaktweg geprüft, Testnachricht gesendet), `Rückgabe` (offen/abgeschlossen, Verlauf), `Chat` (ab Premium) |
-| Aktionen | `Meldungen ansehen`, `Vorschau`, `Upgrade` |
-| Free | `Test endet in 2 Tagen`, danach `limited` + Löschhinweis; Chat im Free nicht verfügbar |
-
-### 12.6 Übersicht `content-vault`
-
-| Bereich | Inhalt |
-| --- | --- |
-| Kennzahl links | große Zahl = **Inhalte** (Blöcke + Medien), darunter `8 Blöcke · 25 Bilder · 2 Dokumente` |
-| Quoten | Speicherbalken `1,2 GB von 5 GB`, Warnung ab 80 %, `+10 GB` buchen |
-| Rechts | Medienstreifen (3–4 Thumbnails) mit `Automatisch: die neuesten Inhalte` und `Inhalte auswählen` |
-| Verlauf | letzte 3 Einträge + `nächste Fälligkeit 11.09.2026` (nur wenn Verlauf genutzt) |
-| Karten darunter | `QR & Link`, Checkliste `Vor dem Einsatz` (Inhalte veröffentlicht, Sichtbarkeiten geprüft, QR gedruckt, Testnachricht gesendet), `Zugriffe` (7 Tage), `Download` (bei Free deaktiviert) |
-| Aktionen | `Inhalte bearbeiten`, `Vorschau`, `Erweiterung buchen`, `Übergeben` |
-| Free | `30 Bilder / 100 MB`, **kein Download**, Löschhinweis nach Testende |
-
-### 12.7 Übersicht `event`
-
-| Bereich | Inhalt |
-| --- | --- |
-| Kennzahl links | große Zahl = **Tage bis zur Veranstaltung** (negativ = `Tage seit dem Fest`), Badge `Fotos werden gesammelt` |
-| Metriken | Fotos, Videos, Sprachnachrichten, `Tage noch online`; Platzanzeige `25 von 60 Plätzen` |
-| Rechts | Collage (4 Bilder) + `Automatisch: die neuesten Fotos` / `Fotos auswählen` |
-| Zeitfenster | `Ablauf vor dem Fest` / `Galerie nach dem Fest` mit Status |
-| Karten darunter | `Für deine Gäste` (Link kopieren, QR herunterladen), Checkliste `Vor dem Tag` (Gästeseite eingerichtet, Galerie freigegeben, QR gedruckt, Testnachricht gesendet), `Wann etwas ankam` (Balken je Stunde/Tag, umschaltbar), `Wer dabei war` (Punkteraster, `9 von 10 haben etwas geteilt`), `Speicher` |
-| Aktionen | `Galerie ansehen`, `Originale herunterladen` (nicht im Free), `Gästebuch moderieren`, `Event-Boost` |
-| Free | `20 Bilder / 100 MB`, Video ≤ 30 s, **kein Download**, kein Gästebuch; Kauf während des Fests schaltet sofort frei |
-
-
-
-### 12.8 Editor `/tags/{tagId}/content`
-
-- Blöcke: `Kopfbereich`, `Text`, `Galerie`, `Dokumente`, `Link`, `Verlauf`, `Hinweis`, `Kontakt`.
-- Jeder Block: Titel, Inhalt, **Sichtbarkeit**, Reihenfolge (Drag & Drop mit Tastaturalternative).
-- Verlauf: Einträge mit Datum, Ereignis, Notiz, optional Dokument. Einträge sind nach dem Speichern unveränderlich; Korrekturen werden als neuer Eintrag erfasst (`Korrektur zu …`).
-- Medien: Upload mit Fortschritt, Typ- und Größenprüfung, Status `wird geprüft` / `verfügbar` / `abgelehnt`.
-- Veröffentlichen: `Änderungen veröffentlichen` erzeugt eine neue Revision; Hinweis „Wirksam beim nächsten Scan“.
-
-### 12.9 Schutz und Freigabe `/tags/{tagId}/access`
-
-```text
-Owner-PIN:        [ setzen ] [ ändern ]        Status: gesetzt am 12.03.2026
-Besucher-PIN:     [ setzen ] [ entfernen ]      Status: nicht gesetzt
-Freigabe:         [ Nur geteilte ] [ Auch private ]  [ 15 Min. ]  [ Freigabe starten ]
-Letzte Freigaben: 12.03.2026 14:20 (15 Min.) - 11.03.2026 09:05 (5 Min.)
-```
-
-### 12.10 Besitz und Übergabe `/tags/{tagId}/ownership`
-
-| Zustand | Anzeige |
-| --- | --- |
-| Eigenbesitz | `Du besitzt diesen TAG.` + Button `TAG übergeben` |
-| Übergabe erzeugt | PIN (12 Zeichen) mit Kopierfunktion, Ablaufdatum, Button `Widerrufen` |
-| Übergabe angenommen | `Dieser TAG gehört jetzt {E-Mail}.` + Besitzverlauf |
-| Claim ausstehend | `Einrichtung nicht abgeschlossen.` + Button `Einrichtung fortsetzen` (7 Tage) |
-
-### 12.11 Ansichten für Besucher
-
-| Zustand | Anzeige |
-| --- | --- |
-| TAG nicht zugeordnet | `Dieser TAG ist noch nicht zugeordnet.` + `TAG übernehmen` (Claim-PIN) |
-| Aktiv, öffentlich | TAG-Seite mit `public`-Blöcken |
-| Aktiv, `pin_required` | PIN-Feld (Besucher-PIN), neutrale Fehlermeldung |
-| Freigabe aktiv | TAG-Seite + Banner `Freigabe aktiv bis HH:MM` |
-| Freigabe abgelaufen | `Die Freigabe ist abgelaufen.` + optional `Zugriff anfragen` |
-| Gesperrt oder abgelaufen | neutrale Meldung, keine Inhalte, kein Hinweis auf den Besitzer |
+- **Meine Tags, TAG-Detail, Editor, Zugriff, Besitz, Checkout und Benachrichtigungen in der
+  Oberfläche** – siehe TAG-App-Spezifikation Kapitel 5–10.
+- **Ansichten für Besucher** (`/tag/{tagId}`, PIN, Freigabe-Banner) – das ist Rendering der
+  TAG-App und steht in [`docs/10-Architecture/TAG_APP_ARCHITECTURE.md`](../../../docs/10-Architecture/TAG_APP_ARCHITECTURE.md).
+- **Akzeptanzkriterien der Verwaltung** (früher AC-48…AC-58) – jetzt `AC-TAG-01…AC-TAG-40` in der
+  TAG-App-Spezifikation.
 
 ---
-
-### 12.12 Tarif, Erweiterungen und Verlängerung im Dashboard
-
-| Bereich | Anzeige |
-| --- | --- |
-| Kopf des TAGs | Chip mit Stufe (`Free` … `All Inclusive`), `gültig bis 12.03.2028`, Restlaufzeit in Tagen |
-| Free-Zustand | `dormant`: Hinweis „Test-Slot belegt – TAG aktivieren, sobald frei“ · `active`: `Test endet in 3 Tagen` + `Jetzt freischalten` |
-| `limited`/`deletion_pending` | Banner `Test beendet am …` + `Inhalte werden in X Tagen gelöscht` + `Aktivieren` |
-| `expired` | Banner `Abgelaufen am …` + `Verlängern` / `Upgrade`, Daten bleiben lesbar |
-| Upgrade | Auswahl der höheren Stufe mit **Differenzpreis** und Hinweis „Laufzeit bleibt unverändert“ |
-| Erweiterungen | Karten `+10 GB`, `+36 Monate`, `Event-Boost (7 Tage)` mit Preis und sofortiger Wirkung |
-| Aktive Erweiterungen | Liste mit Ablaufdatum (`+10 GB bis 12.03.2028`, `Event-Boost bis 14.06.2026 23:59`) |
-| Quoten | Fortschrittsanzeige je Feature (`120 von 200 Bildern`, `3,2 von 5 GB`) inklusive Erweiterungen |
-| Preisänderung | Hinweis `Für diesen TAG gilt die Konfiguration vom {Datum}`, wenn `config_version` älter ist |
-| Download | bei Free deaktiviert mit Erklärung (`Download ist ab Standard enthalten`) |
-
-Regeln: keine automatische Verlängerung, keine Zahlungsdaten im Client, kein Zwangs-Upgrade vor Ablauf, Erweiterungen wirken sofort.
-
-### 12.13 Benachrichtigungen im Dashboard
-
-| Bereich | Festlegung |
-| --- | --- |
-| Kanäle | Schalter je Ereignistyp: `E-Mail`, `Push`, `beides`, `aus` |
-| Geräte | Liste der registrierten Geräte (Bezeichnung, zuletzt gesehen, `entfernen`) |
-| Push aktivieren | Button `Push aktivieren` → Browser-Berechtigung + `pushManager.subscribe`; Hinweis „auf iOS nur in der installierten App“ |
-| Test | Button `Testbenachrichtigung senden` (E-Mail + Push) |
-| Verlauf | letzte 20 Benachrichtigungen mit Kanal und Status (`zugestellt`, `per E-Mail zugestellt`, `fehlgeschlagen`) |
-| Free | Benachrichtigungen sind auch im Free-Modus testbar (Limit 20/Tag/Konto) |
-
-
 
 ## 13. Technische Umsetzung
 
@@ -1585,21 +1380,20 @@ Breit gesammelt, **nicht** Teil von v1. Jede Zeile nennt die Voraussetzung, dami
 | AC-46 | Erweiterung ist additiv ohne Laufzeit-Reset; `event_boost` endet nach 7 Tagen automatisch | E2E + Zeit-Test |
 | AC-47 | Benachrichtigung wird per E-Mail zugestellt; ohne Push-Berechtigung erfolgt Fallback auf E-Mail; Free-Limit 20/Tag greift | E2E |
 
-### 16.7 Meine Tags und TAG-Detail
+### 16.7 Meine Tags und TAG-Detail (ausgelagert)
+
+Die Kriterien der TAG-Verwaltung (früher AC-48…AC-58) sind mit der Spezifikation in die TAG-App
+gewandert und dort als **`AC-TAG-01`…`AC-TAG-40`** geführt:
+
+> [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md#16-akzeptanzkriterien)
+
+Hier bleiben nur die Grenzkriterien zur Startseite; die alten IDs AC-48…AC-58 werden **nicht**
+wiederverwendet:
 
 | ID | Kriterium | Prüfung |
 | --- | --- | --- |
-| AC-48 | Nach dem Login landet der Nutzer auf `/tags` und sieht „Meine Tags" mit Statusgruppen | E2E |
-| AC-49 | Gruppenzähler stimmen mit den angezeigten Zeilen überein; leere Gruppen sind ausgeblendet | E2E |
-| AC-50 | Suche nach Name und `tagId` (Teilstring, case-insensitiv) filtert serverseitig | E2E |
-| AC-51 | Alle fünf Sortierungen wirken innerhalb der Gruppen, nicht über sie hinweg | E2E |
-| AC-52 | Preset-, Status-, Regions- und Free-Filter sind kombinierbar und im URL-Zustand abgebildet | E2E |
-| AC-53 | Kachel zeigt entweder 3 Thumbnails oder das Preset-Icon; Status ist Text, nicht nur Farbe | UI-Test |
-| AC-54 | Klick auf die Zeile öffnet `/tags/{tagId}`; der Kopf zeigt `tagId`, Status, Region, Stufe | E2E |
-| AC-55 | Nicht zutreffende Unter-Navigationspunkte sind ausgeblendet (z. B. `Freigaben` unter Premium) | UI-Test |
-| AC-56 | Die Übersicht entspricht dem jeweiligen Preset (12.4–12.7) inkl. Kennzahl und Karten | Review |
-| AC-57 | Mobil: Seitenleiste als Drawer, Filter als Sheet, Kachel als Karte, keine horizontale Tabelle | manueller Test |
-| AC-58 | 1.000 TAGs im Konto: Liste p95 < 300 ms in Staging, Pagination 20 Einträge | Lasttest |
+| AC-59 | „Meine Tags" in der Kopfzeile der Startseite führt nach der Anmeldung auf `/tags` der TAG-App | E2E |
+| AC-60 | Die Preisleiter der Startseite zeigt dieselben Stufen, Preise und Feature-Texte wie `/tarife` der TAG-App | Vertragstest |
 
 ## 17. Offene Entscheidungen
 
@@ -1643,10 +1437,10 @@ Breit gesammelt, **nicht** Teil von v1. Jede Zeile nennt die Voraussetzung, dami
 | **D-36** | Benachrichtigungskanäle | E-Mail/Push/SMS | **E-Mail + Push**, SMS dokumentiert als `planned` | 4.13 |
 | **D-37** | Push-Voraussetzung | immer / installierte PWA | **nur installierte PWA**, sonst automatischer E-Mail-Fallback | 4.13 |
 | **D-38** | Free-Benachrichtigungen | gesperrt / testbar | **testbar**, Limit 20/Tag/Konto | 4.9, 4.13 |
-| **D-39** | Gruppierung in „Meine Tags" | nach Status / nach Preset | **nach Status**, Preset über Filter | 12.1 |
-| **D-40** | Suchumfang | Name+ID / auch Inhalte | **Name und `tagId`** in v1; Volltext später | 12.1 |
-| **D-41** | Detail-Navigation | eine Seite / Unter-Navigation | **Unter-Navigation** (mobil Tabs) | 12.3 |
-| **D-42** | Seitenleisten-Einträge | frei / fest | **fest**: Meine Tags, TAG anlegen, Tarife, Zahlungen, Einstellungen, Benachrichtigungen, Hilfe | 12.1 |
+| **D-39** | Gruppierung in „Meine Tags" | nach Status / nach Preset | **nach Status**, Art über Filter | TAG-App-Spez. 5.1 |
+| **D-40** | Suchumfang | Name+ID / auch Inhalte | **Name und `tagId`** in v1; Volltext später | TAG-App-Spez. 5.2 |
+| **D-41** | Detail-Navigation | eine Seite / Unter-Navigation | **Unter-Navigation** (mobil Tabs) | TAG-App-Spez. 7.2 |
+| **D-42** | Seitenleisten-Einträge | frei / fest | **fest**: Meine Tags, TAG erstellen, Tarife, Zahlungen, Einstellungen, Benachrichtigungen, Hilfe | TAG-App-Spez. 4.1 |
 
 ---
 
@@ -1662,7 +1456,7 @@ Breit gesammelt, **nicht** Teil von v1. Jede Zeile nennt die Voraussetzung, dami
 | **W6 – Freigaben** | `tag_releases`, Sitzungsbindung, Banner, Widerruf, Audit | AC-23…AC-28 |
 | **W6a – Tarife & Erweiterungen** | `price-tiers`/`feature-config`/`addons` in KV, `tag_entitlements`, `tag_addons`, `tag_quota_usage`, Free-Slot (`tag_test_slots`), Upgrade/Verlängerung/Boost | AC-33…AC-39, AC-45, AC-46 |
 | **W6b – Benachrichtigungen** | `myqr24-notify`, Outbox, SMTP, VAPID/Push, Service-Worker-Handler, Präferenzen | AC-47 |
-| **W6c – Meine Tags** | `/tags` mit Gruppen, Suche/Sortierung/Filter, `tag_stats`, Detail-Kopf mit Unter-Navigation, preset-spezifische Übersichten | AC-48…AC-58 |
+| **W6c – Meine Tags** | `/tags` mit Gruppen, Suche/Sortierung/Filter, `tag_stats`, Detail-Kopf mit Unter-Navigation, preset-spezifische Übersichten – **umgesetzt in `apps/tag-app`** nach [`Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md) | AC-TAG-07…AC-TAG-23 |
 | **W7 – Abnahme** | Lighthouse, Tastatur/Screenreader, Link-Crawl, Scan-Test am Gerät, Log-Review | AC-01…AC-58 |
 
 Reihenfolge: W1 → W2 → W3 parallel zu W4; W5/W6/W6a nur nach W4 (Regionstreue), W6b nach W5 (braucht TAG-Ereignisse), W6c nach W6a (braucht Status und Quoten).
@@ -2089,6 +1883,7 @@ CREATE INDEX IF NOT EXISTS notification_log_outbox_idx
 | 1.1 | 2026-12-11 | Ergänzt: Systemgrenzen (1.5), regionale Ausgabe (3.5), Dynamic-Link-Preset (4.2.4), Vorratsblöcke (4.6/4.7), Preisstufen und Free-Testfenster (4.8–4.10), vorproduzierte Spezial-TAGs (4.11), Zustände `limited`/`expired` (6.6), Preisleiter und Detailansicht (S12/S12a), Abgrenzung TCP/TCC (Kapitel 19), 19 Entscheidungen (D-13…D-31), neue Tabellen in Anhang A, Anhang D |
 | 1.2 | 2026-12-11 | Free-Modell vereinfacht: **10 Free-TAGs**, **ein aktiver Test-Slot**, `dormant`, **kein Download im Free-Modus**, Free-Grenzen je Preset, Löschfrist 14 Tage (4.9); **Erweiterungen** `storage_pack`, `duration_extension`, `event_boost`, `tier_upgrade` (4.12); **Benachrichtigungen** E-Mail + Push, SMS optional (4.13); Zustände `dormant`/`deletion_pending` (6.6); Dashboard 12.8/12.9; Erweiterungskarten S12b; AC-40…AC-47; Entscheidungen D-29…D-38; neue Tabellen (Add-ons, Quoten, Test-Slots, Push, Notifications) |
 | 1.3 | 2026-12-11 | **Kapitel 12 neu strukturiert**: 12.1 „Meine Tags" (Seitenleiste, Statusgruppen, Suche/Sortierung/Filter, Kachel, Zustände, Mobil), 12.3 TAG-Detail mit gemeinsamem Kopf und Unter-Navigation, 12.4–12.7 preset-spezifische Übersichten (Dynamic Link, Lost & Found, Content Vault, Veranstaltung), Editor/Schutz/Besitz/Besucher auf 12.8–12.11, Tarif 12.12, Benachrichtigungen 12.13; Routen 7.3 und API 7.4 erweitert (`GET /tags` mit Parametern, `GET /tags/{id}/dashboard`); `tag_stats` und `tag_views_daily` in Anhang A; AC-48…AC-58; Entscheidungen D-39…D-42 |
+| 1.4 | 2026-12-12 | **TAG-Verwaltung in die TAG-App ausgelagert**: Kapitel 12 enthält nur noch Kurzfassung, Abgrenzung und Verweis auf [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md); 7.3/7.4 verweisen dorthin; 16.7 auf `AC-TAG-01…40` umgestellt, Grenzkriterien AC-59/AC-60 neu; D-39…D-42 zeigen auf die TAG-App-Spezifikation; W6c umgesetzt in `apps/tag-app`; Umfang der Startseite auf Website, Preisleiter und Matrix präzisiert |
 
 ---
 

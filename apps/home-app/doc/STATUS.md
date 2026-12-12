@@ -1,7 +1,11 @@
 # Status: myQR24 home-app
 
-**Stand:** 2026-12-11
+**Stand:** 2026-12-12
 **Bezug:** [`Umsetzungsplan.md`](Umsetzungsplan.md), [`Plattform-Spezifikation.md`](Plattform-Spezifikation.md), [`Preis-und-Feature-Matrix.md`](Preis-und-Feature-Matrix.md)
+**TAG-Verwaltung:** Die Spezifikation für „Meine Tags", TAG-Assistent, TAG-Detail und Tarifdarstellung
+liegt jetzt bei der App: [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md).
+Kapitel 12 dieser Spezifikation ist nur noch eine Kurzfassung mit Verweis; die Preisleiter der
+Startseite und die Matrix bleiben hier führend.
 
 ## Umgebung
 
