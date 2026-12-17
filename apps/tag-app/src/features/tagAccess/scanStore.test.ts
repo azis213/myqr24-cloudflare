@@ -11,12 +11,14 @@ import {
   upsertScan,
   type ScanEntry,
 } from "./scanStore";
+import { rememberScan } from "./rememberScan";
 
 function entry(overrides: Partial<ScanEntry> = {}): ScanEntry {
   return {
     tagId: "aaaaaa",
     mode: "pin",
     enabledFeatures: ["vault"],
+    addedAt: "2026-12-01T10:00:00.000Z",
     scannedAt: "2026-12-01T10:00:00.000Z",
     lastOpenedAt: "2026-12-02T10:00:00.000Z",
     scanStored: true,
@@ -79,6 +81,32 @@ describe("Scanlist-Speicher", () => {
 
     await upsertScan(entry({ tagId: "dddddd", scanUrl: "https://s.myqr24.com/t/aaaaaa" }));
     expect((await loadScans()).find((row) => row.tagId === "dddddd")?.scanUrl).toBe("https://s.myqr24.com/t/dddddd");
+  });
+
+  it("behält den Aufnahmezeitpunkt und zieht ihn für Altbestand aus scannedAt nach", async () => {
+    await rememberScan({
+      info: { tagId: "aaaaaa", scope: "pin", expiresAt: "", ttlSeconds: 0 },
+      mode: "pin",
+      scanStored: true,
+    });
+    const first = (await loadScans())[0];
+    expect(first.addedAt).toBeTruthy();
+    const addedAt = first.addedAt;
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await rememberScan({
+      info: { tagId: "aaaaaa", scope: "pin", expiresAt: "", ttlSeconds: 0 },
+      mode: "pin",
+      scanStored: true,
+    });
+    expect((await loadScans())[0].addedAt).toBe(addedAt);
+
+    // Altbestand ohne addedAt übernimmt den ersten Scan-Zeitpunkt.
+    const legacy = { ...entry({ tagId: "bbbbbb" }) } as Record<string, unknown>;
+    delete legacy.addedAt;
+    await upsertScan(legacy as never);
+    const migrated = (await loadScans()).find((row) => row.tagId === "bbbbbb");
+    expect(migrated?.addedAt).toBe(migrated?.scannedAt);
   });
 
   it("sortiert nach Datum bzw. Scan und gruppiert nach dem ersten Feature der festen Reihenfolge", () => {

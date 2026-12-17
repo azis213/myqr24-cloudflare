@@ -11,6 +11,7 @@ function entry(overrides: Partial<ScanEntry> = {}): ScanEntry {
     displayName: "Hochzeit Anna & Ben",
     mode: "pin",
     enabledFeatures: ["vault"],
+    addedAt: "2026-12-01T10:00:00.000Z",
     scannedAt: "2026-12-01T10:00:00.000Z",
     lastOpenedAt: "2026-12-02T10:00:00.000Z",
     sessionExpiresAt: "2026-12-20T10:00:00.000Z",
@@ -43,6 +44,17 @@ describe("Scanlist-Ansicht", () => {
     expect(markup).toContain("Nur auf diesem Gerät");
     expect(markup).toContain("Scan-Link");
     expect(markup).toContain("Noch kein TAG gescannt");
+  });
+
+  it("zeigt Aufnahme-, Scan- und Öffnungszeitpunkt", () => {
+    const markup = render({
+      kind: "ready",
+      entries: [entry({ addedAt: "2026-12-01T09:00:00.000Z" })],
+    });
+    expect(markup).toContain("Hinzugefügt");
+    expect(markup).toContain("Zuletzt gescannt");
+    expect(markup).toContain("Zuletzt geöffnet");
+    expect(markup).toContain("01.12.2026");
   });
 
   it("kennzeichnet gültige Zugänge, abgelaufene Sessions und den PIN-Reentry", () => {

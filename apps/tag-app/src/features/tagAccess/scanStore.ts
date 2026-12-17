@@ -26,6 +26,8 @@ export interface ScanEntry {
   enabledFeatures: string[];
   art?: string;
   mode: ScanMode;
+  /** Zeitpunkt der Aufnahme in die Scanlist (ISO); wird nie überschrieben. */
+  addedAt: string;
   /** Zeitpunkt des Scans (ISO). */
   scannedAt: string;
   /** Letzter Aufruf der Ansicht (ISO). */
@@ -123,6 +125,8 @@ function normalize(value: unknown): ScanEntry | null {
       : [],
     ...(typeof value.art === "string" ? { art: value.art } : {}),
     mode: value.mode,
+    // Altbestand ohne addedAt: der erste Scan war die Aufnahme in die Liste.
+    addedAt: typeof value.addedAt === "string" && value.addedAt ? value.addedAt : value.scannedAt,
     scannedAt: value.scannedAt,
     lastOpenedAt: value.lastOpenedAt,
     ...(typeof value.sessionExpiresAt === "string" ? { sessionExpiresAt: value.sessionExpiresAt } : {}),

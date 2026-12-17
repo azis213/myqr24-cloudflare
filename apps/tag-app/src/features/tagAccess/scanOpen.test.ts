@@ -10,6 +10,7 @@ function entry(overrides: Partial<ScanEntry> = {}): ScanEntry {
     scanUrl: "https://s.myqr24.com/t/aaaaaa",
     mode: "pin",
     enabledFeatures: ["vault"],
+    addedAt: "2026-12-01T10:00:00.000Z",
     scannedAt: "2026-12-01T10:00:00.000Z",
     lastOpenedAt: "2026-12-02T10:00:00.000Z",
     scanStored: true,

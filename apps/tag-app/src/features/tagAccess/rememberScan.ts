@@ -48,6 +48,7 @@ export async function rememberScan(input: {
     enabledFeatures: Array.isArray(features) ? features : existing?.enabledFeatures ?? [],
     ...(existing?.art ? { art: existing.art } : {}),
     mode: input.mode,
+    addedAt: existing?.addedAt ?? existing?.scannedAt ?? now,
     scannedAt: existing?.scannedAt ?? now,
     lastOpenedAt: now,
     ...(input.info.expiresAt

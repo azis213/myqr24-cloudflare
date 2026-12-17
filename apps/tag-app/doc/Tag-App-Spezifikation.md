@@ -216,6 +216,7 @@ aktualisiert den Eintrag, er dupliziert ihn nicht). Gespeichert werden ausschlie
 | `enabledFeatures[]` | Feature-Gruppierung (`vault`, `lost-found`, `guestbook`, `check-in`) |
 | `art` | TAG-Art, nur wenn die API sie liefert |
 | `mode` | `pin` (nach PIN bestätigt) oder `public` |
+| `addedAt` | Zeitpunkt der **Aufnahme in die Scanlist**; wird nie überschrieben (Altbestand übernimmt den ersten Scan-Zeitpunkt) |
 | `scannedAt`, `lastOpenedAt` | ISO-Zeitpunkte für Sortierung und Anzeige |
 | `sessionExpiresAt` | Ende der Access-Session (Anzeige, keine Entscheidung) |
 | `scanStored` | `true`, wenn das Gerät eine Scan-Quittung für den PIN-Reentry besitzt |
@@ -255,6 +256,9 @@ bis der Nutzer ihn entfernt.
 
 **Aktionen je Eintrag:** `Öffnen` (Session ohne PIN oder Scan-Link) · `PIN eingeben` (nur bei
 vorhandener Scan-Quittung) · `Aus Liste entfernen`.
+
+**Zeitangaben je Karte:** `Hinzugefügt` (addedAt, unveränderlich), `Zuletzt gescannt` (scannedAt)
+und `Zuletzt geöffnet` (lastOpenedAt) – jeweils in der Locale der App (`de-DE`), umbruchfähig.
 `Aus Liste entfernen` löscht den lokalen Eintrag und widerruft Session **und** Scan-Quittung
 serverseitig (`POST /api/v1/tags/{tagId}/access/revoke`). Am Seitenfuß steht
 `Alle Scans von diesem Gerät entfernen` (= „Gerät vergessen", löscht IndexedDB `myqr24.tags` restlos).
@@ -1219,6 +1223,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-46 | Die Scanlist enthält ausschließlich Metadaten (keine Blockinhalte, Medien, PINs oder Tokens); `Gerät vergessen` leert IndexedDB `myqr24.tags` restlos | Unit + manuell |
 | AC-TAG-47 | Jeder Eintrag speichert den Scan-Link und zeigt ihn als aktiven Link; `Öffnen` ruft ihn auf und der Edge-Router stellt eine frische Signatur aus (PIN-TAGs verlangen danach weiterhin den Code) | E2E |
 | AC-TAG-48 | Bei gültiger Session öffnet die Scanlist den TAG **ohne erneuten PIN** (interner Weg, vorhandenes Cookie); der Status zeigt „Öffnen ohne PIN" | E2E |
+| AC-TAG-49 | Jede Karte zeigt `Hinzugefügt`, `Zuletzt gescannt` und `Zuletzt geöffnet`; `addedAt` bleibt bei erneutem Öffnen unverändert | UI-Test |
 
 ---
 
@@ -1249,6 +1254,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.2 | 2026-12-17 | **Scanlist statt Cache-TAGs (Phase 2):** `/scanlist` als v1-Übersicht aller gespeicherten Scans (nur Metadaten in IndexedDB `myqr24.tags`), Sortierung nach Datum, optionale Gruppierung nach Features; Öffnen nur mit gültigem Access-Token, PIN-Reentry **ohne neuen Scan** (3.6, 3.2, 3.3, 3.5, 4.2, 4.3, 7.8, 11, 12); Gastzugang mit owner-definierter Sessiondauer und sofortigem Session-Widerruf bei PIN-Wechsel; AC-TAG-40 neu gefasst, AC-TAG-41…46 ergänzt; D-58 revidiert, D-68 ergänzt |
 | 1.3 | 2026-12-17 | **Scan-Link in der Scanlist:** Jeder Eintrag speichert den kanonischen Scan-Link (`https://…/t/<tagId>`); `Öffnen` ruft ihn auf und der Edge-Router stellt eine frische Signatur aus (kein Ersatz für die PIN; nur konfigurierte Scan-Origins werden gespeichert). 3.6, AC-TAG-47 |
 | 1.4 | 2026-12-17 | **Scan-Link aktiv und Öffnen ohne PIN:** Der Link wird als aktiver Link angezeigt; `Öffnen` nutzt bei gültiger Session den internen Weg (kein erneuter PIN), sonst Scan-Quittung oder Scan-Link. Neuer Status-Endpunkt `GET …/access/session` (3.6, 11, AC-TAG-47/48) |
+| 1.5 | 2026-12-17 | **Aufnahmezeitpunkt in der Scanlist:** Neues Feld `addedAt` (unveränderlich; Altbestand aus `scannedAt`); jede Karte zeigt Hinzugefügt-, Scan- und Öffnungszeitpunkt (3.6, AC-TAG-49) |
 
 ---
 

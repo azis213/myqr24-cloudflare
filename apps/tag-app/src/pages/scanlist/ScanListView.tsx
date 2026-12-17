@@ -78,10 +78,20 @@ function ScanCard({
           </p>
         )}
         <p className="scan-item-status">{status}</p>
-        <p className="scan-item-date">
-          {formatDate(entry.lastOpenedAt) && <>Zuletzt geöffnet: {formatDate(entry.lastOpenedAt)}</>}
-          {formatDate(entry.scannedAt) && <> · gescannt: {formatDate(entry.scannedAt)}</>}
-        </p>
+        <dl className="scan-item-times">
+          <div>
+            <dt>Hinzugefügt</dt>
+            <dd>{formatDate(entry.addedAt) ?? "–"}</dd>
+          </div>
+          <div>
+            <dt>Zuletzt gescannt</dt>
+            <dd>{formatDate(entry.scannedAt) ?? "–"}</dd>
+          </div>
+          <div>
+            <dt>Zuletzt geöffnet</dt>
+            <dd>{formatDate(entry.lastOpenedAt) ?? "–"}</dd>
+          </div>
+        </dl>
       </div>
       <div className="scan-item-actions">
         {target.kind === "scan" ? (
