@@ -28,6 +28,15 @@ describe("HomePage", () => {
     expect(html).not.toContain("/t/g3brcxowbb");
   });
 
+  it("bietet den QR-Scanner als großen Einstieg an", () => {
+    const html = render();
+
+    expect(html).toContain('href="/scanner"');
+    expect(html).toContain("QR-TAG scannen");
+    expect(html).toContain("NFC-TAG scannen");
+    expect(html).toContain("bald");
+  });
+
   it("zeigt die Fixture-Karten nur im Fixture-Modus", () => {
     expect(render()).not.toContain("Lokale Vorschau");
 

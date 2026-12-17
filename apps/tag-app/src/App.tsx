@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { AdminPage } from "./app/AdminPage";
@@ -78,6 +78,11 @@ function AppHeader() {
     </header>
   );
 }
+
+/** Scanner als eigener Chunk: Kamera und Decoder laden erst beim Aufruf. */
+const ScannerPage = lazy(() =>
+  import("./pages/scanner/ScannerPage").then((module) => ({ default: module.ScannerPage })),
+);
 
 function TagPage() {
   const { tagId = "" } = useParams();
@@ -363,6 +368,16 @@ export function App() {
         element={
           <PublicLayout install={install}>
             <HomePage install={install} />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/scanner"
+        element={
+          <PublicLayout install={install}>
+            <Suspense fallback={<main className="status-page">Scanner wird geladen …</main>}>
+              <ScannerPage />
+            </Suspense>
           </PublicLayout>
         }
       />

@@ -11,6 +11,7 @@
  *  6. `/tags` liefert die Shell (Deep-Link)
  *  7. `/accounts/collections/scans` liefert die Shell (Sammlung im Verwaltungsmenü)
  *  8. `/api/v1/me/collections/scans` ohne Token ist 401 (Merkliste geschützt)
+ *  9. `/scanner` liefert die Shell (Scanner lädt als eigener Chunk)
  *
  * Aufruf: node apps/tag-app/scripts/smoke-admin.mjs --base https://app-staging.myqr24.com
  */
@@ -71,6 +72,10 @@ await check("Merkliste ohne Token", "/api/v1/me/collections/scans", (response) =
 );
 
 await check("Meine Scans (Shell)", "/accounts/collections/scans", (response, body) =>
+  response.status === 200 && body.includes('<div id="root">') ? true : { ok: false, detail: `HTTP ${response.status}` },
+);
+
+await check("Scanner (Shell, eigener Chunk)", "/scanner", (response, body) =>
   response.status === 200 && body.includes('<div id="root">') ? true : { ok: false, detail: `HTTP ${response.status}` },
 );
 

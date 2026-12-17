@@ -1305,3 +1305,163 @@ a {
   font-weight: 750;
   cursor: pointer;
 }
+
+/* Scanner + Hero (Spezifikation 1.9, §3.9) */
+.scan-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 1rem 0 0.4rem;
+}
+
+.button-hero {
+  min-height: 3.2rem;
+  padding: 0.9rem 1.6rem;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.scanner-page {
+  width: min(100% - 2rem, 46rem);
+  margin: 0 auto;
+  padding: 1.2rem 0 3rem;
+}
+
+.scanner-stage,
+.scanner-result,
+.scanner-options {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid #cfdad2;
+  border-radius: 0.9rem;
+  background: #fff;
+}
+
+.scanner-video {
+  width: 100%;
+  max-height: 60vh;
+  border-radius: 0.7rem;
+  background: #0d1f17;
+  object-fit: cover;
+}
+
+.scanner-placeholder {
+  margin: 0;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: #4a5a51;
+  background: #f4f8f5;
+  border-radius: 0.7rem;
+}
+
+.scanner-file {
+  justify-self: start;
+  cursor: pointer;
+  position: relative;
+}
+
+.scanner-file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.scanner-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.5rem 0;
+}
+
+.scanner-option.is-disabled {
+  opacity: 0.55;
+}
+
+.scanner-option span {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.scanner-option small {
+  color: #4a5a51;
+  font-size: 0.78rem;
+}
+
+.scanner-option-hint {
+  margin: 0;
+  color: #4a5a51;
+  font-size: 0.8rem;
+}
+
+.scanner-result h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  word-break: break-word;
+}
+
+.scanner-raw {
+  margin: 0;
+  padding: 0.6rem;
+  background: #f4f8f5;
+  border-radius: 0.6rem;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.scanner-wlan {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.scanner-wlan div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px dashed #dbe5de;
+  padding-bottom: 0.25rem;
+}
+
+.scanner-wlan dt {
+  color: #4a5a51;
+  font-size: 0.8rem;
+}
+
+.scanner-wlan dd {
+  margin: 0;
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.scanner-notice {
+  margin: 0.8rem 0 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.6rem;
+  font-size: 0.85rem;
+}
+
+.scanner-notice.is-success {
+  background: #dcefe2;
+  color: #14532d;
+}
+
+.scanner-notice.is-error {
+  background: #f7e0dd;
+  color: #7f1d1d;
+}
+
+.scan-badge-tag { background: #dcefe2; color: #14532d; }
+.scan-badge-link { background: #e3e9f7; color: #1e3a8a; }
+.scan-badge-wlan { background: #f4e6cd; color: #6a4a12; }
+.scan-badge-text { background: #ececec; color: #3f3f46; }
+
+.scan-item-position {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  color: #34463b;
+}

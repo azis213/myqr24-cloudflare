@@ -121,4 +121,41 @@ describe("Ansicht „Meine Scans“ (Sammlung)", () => {
     expect(error).toContain("Die Sammlung konnte nicht geladen werden.");
     expect(error).toContain("Erneut versuchen");
   });
+
+  it("zeigt weitere Scans mit Positionszeile und Typ-Chip", () => {
+    const rows = mergeScanRows([], [], [
+      {
+        id: "capture-1",
+        kind: "wlan",
+        label: "Cafe-Gast",
+        wlan: { ssid: "Cafe-Gast", security: "WPA", hidden: false, hasPassword: true },
+        addedAt: "2026-12-01T10:00:00.000Z",
+        scannedAt: "2026-12-01T10:00:00.000Z",
+        lastOpenedAt: "2026-12-02T10:00:00.000Z",
+        location: { latitude: 48.1371, longitude: 11.5754, capturedAt: "2026-12-01T10:00:00.000Z" },
+      },
+    ]);
+    const markup = render({ kind: "ready", rows });
+    expect(markup).toContain("WLAN");
+    expect(markup).toContain("Cafe-Gast");
+    expect(markup).toContain("Position:");
+    expect(markup).toContain("openstreetmap.org");
+  });
+
+  it("sperrt den Sammlungsschalter bei zu langen Inhalten", () => {
+    const rows = mergeScanRows([], [], [
+      {
+        id: "capture-long",
+        kind: "text",
+        label: "Lang",
+        value: "x".repeat(300),
+        addedAt: "2026-12-01T10:00:00.000Z",
+        scannedAt: "2026-12-01T10:00:00.000Z",
+        lastOpenedAt: "2026-12-02T10:00:00.000Z",
+      },
+    ]);
+    const markup = render({ kind: "ready", rows });
+    expect(markup).toContain("Zu lang für die Sammlung (max. 255 Zeichen).");
+    expect(markup).toContain("disabled");
+  });
 });

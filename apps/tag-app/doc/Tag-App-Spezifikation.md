@@ -190,7 +190,8 @@ vorbelegtem Tarif; Schritt 1 bleibt über den Schrittweg erreichbar.
 | `sessionStorage` `myqr24.pkce`      | `verifier`, `state`, `returnTo`                 | bis zum Tausch                                |
 | `localStorage` `myqr24.draft.<art>` | Assistent-Entwurf (Schritt, Felder)                   | 7 Tage, „Entwurf verwerfen" löscht          |
 | `localStorage` `myqr24.ui.tags`     | Gruppen auf/zu, Sortierung, Ansicht                   | bis zum Zurücksetzen                         |
-| IndexedDB `myqr24.tags`               | **Scanlist**-Einträge (Metadaten je Scan, 3.6) | bis Eintrag entfernt oder „Gerät vergessen" |
+| IndexedDB `myqr24.tags` (Store `scans`) | **Scanlist**-Einträge je myQR24-TAG (Metadaten, 3.6) | bis Eintrag entfernt oder „Gerät vergessen" |
+| IndexedDB `myqr24.tags` (Store `captures`) | weitere Scans: fremder Link, Text, WLAN (3.6/3.9) | bis Eintrag entfernt oder „Gerät vergessen" |
 
 **Nichts davon** enthält Preise, Stufen, Quoten oder Berechtigungen als Entscheidungsgrundlage –
 nur Anzeigezustand. Die Scanlist enthält **keine** Inhalte, **keine** Tokens und **keine** PIN-Werte;
@@ -202,7 +203,7 @@ Die Scanlist ist die **geräteseitige Übersicht aller gespeicherten Scans**. Si
 Verwaltung und keine Zugriffsberechtigung: Sie zeigt nur TAGs, die dieses Gerät bereits geöffnet
 hat, und jede Ansicht prüft weiterhin serverseitig das Access-Token.
 
-**Speicher (verbindlich):** IndexedDB `myqr24.tags`, **ein Eintrag je `tagId`** (ein erneuter Scan
+**Speicher (verbindlich):** IndexedDB `myqr24.tags`, **ein Eintrag je `tagId`** im Store `scans` (ein erneuter Scan
 aktualisiert den Eintrag, er dupliziert ihn nicht). Gespeichert werden ausschließlich Metadaten:
 
 | Feld                              | Bedeutung                                                                                                                                                           |
@@ -212,15 +213,22 @@ aktualisiert den Eintrag, er dupliziert ihn nicht). Gespeichert werden ausschlie
 | `displayName`, `presentation` | Anzeige aus `view.tag`                                                                                                                                            |
 | `enabledFeatures[]`             | Feature-Gruppierung (`vault`, `lost-found`, `guestbook`, `check-in`)                                                                                        |
 | `art`                           | TAG-Art, nur wenn die API sie liefert                                                                                                                               |
-| `mode`                          | `pin` (nach PIN bestätigt) oder `public`                                                                                                                       |
+| `mode`                          | `pin` (nach PIN bestätigt) oder `public`; **fehlt**, solange der TAG nur gescannt wurde (Kamera-Scanner, Anzeige „unbekannt")                                        |
 | `addedAt`                       | Zeitpunkt der **Aufnahme in die Scanlist**; wird nie überschrieben (Altbestand übernimmt den ersten Scan-Zeitpunkt)                                         |
 | `scannedAt`, `lastOpenedAt`   | ISO-Zeitpunkte für Sortierung und Anzeige                                                                                                                          |
 | `sessionExpiresAt`              | Ende der Access-Session (Anzeige, keine Entscheidung)                                                                                                               |
 | `scanStored`                    | `true`, wenn das Gerät eine Scan-Quittung für den PIN-Reentry besitzt                                                                                           |
+| `location?`                     | optional: Position (`latitude`, `longitude`, `accuracyMeters?`, `capturedAt`) – nur nach Opt-in, nur lokal, nie serverseitig (3.9)                               |
 
 **Nicht gespeichert:** Blockinhalte, Items, Medien, Theme, RichText, PIN-Werte und **keine**
 Tokens. Tokens liegen ausschließlich in `HttpOnly`-Cookies (`myqr24_tag_access_<tagId>`,
 `myqr24_tag_scan_<tagId>`); die Scanlist enthält nur Verweise.
+
+**Weitere Scans (`captures`, 3.9):** Fremde Links, Text und WLAN-Codes liegen im selben IndexedDB
+unter `captures` (Schlüssel `id`, Dedupe über URL/Text/SSID). Sie erscheinen unter der TAG-Liste als
+Abschnitt **„Weitere Scans"** mit Chip (`Link`/`Text`/`WLAN`), Zeiten, optionaler Position und den
+Aktionen `Öffnen` (nur `http(s)`, **neuer Tab**), `TAG speichern` (Sammlung) und `Entfernen`.
+WLAN-Passwörter werden nie gespeichert.
 
 **Sortierung und Gruppierung** (URL-Zustand `?sort=&group=`, teilbar und mit funktionierendem
 Zurück-Button):
@@ -277,7 +285,8 @@ Die Scanlist selbst braucht **keine** Anmeldung und bleibt ohne Sitzung lesbar. 
 sieht, sieht **keine** Inhalte – nur Namen und Zeitpunkte. Das ist Absicht (Rendering-Spez §4.5).
 Über der Liste steht ausschließlich die Zeile **„Scans verwalten: `Login`"** (ohne Sitzung) bzw.
 **„Scans verwalten: `Meine Sammlung`"** (angemeldet) – kein Konto-Schalter je Eintrag und kein
-Account-API-Aufruf auf dieser Seite. Die Sammlung selbst liegt unter 3.7.
+Account-API-Aufruf auf dieser Seite. Die Sammlung selbst liegt unter 3.7. Die optionale Position
+(3.9) wird nur lokal gespeichert und mit einem externen Kartenlink angezeigt.
 
 ### 3.7 Sammlung „Meine Scans" `/accounts/collections/scans` (G1)
 
@@ -301,6 +310,7 @@ berechnet; für alle anderen Einträge fehlen beide Felder.
 | fremde URL / Text | Hostname bzw. Rohtext, Zeiten „–" | `http(s)` als Link, sonst nur Anzeige |
 | TAG gelöscht/deaktiviert | Badge **„Nicht erreichbar"** + Hinweis, Eintrag **bleibt** | Scan-Link (Edge-Router antwortet selbst) |
 | nur Cache | Badge „Nur im Cache", Übernahme über den Schalter | wie 3.6 |
+| fremder Link/Text/WLAN (nur Cache) | Chip `Link`/`Text`/`WLAN`, Label, Zeiten, `Position` (falls Opt-in) | Link im neuen Tab; WLAN/Text nur Anzeige |
 
 **Grundsatz:** Das Löschen oder Deaktivieren eines TAGs berührt **keine** Sammlung. Fehlt die
 `tag_routing`-Zeile (Hard-Delete) oder ist der Status `deactivated`/`deletion_pending`, wird der
@@ -336,8 +346,57 @@ Steuerzeichen werden serverseitig entfernt.
 | Limit erreicht | `409 limit_reached`, Hinweis „Sammlung ist voll" |
 
 Nach Erfolg: zurück zur Liste mit Hinweis; `401` führt über das Gate zur Anmeldung.
-**Später (nicht umgesetzt):** Kamera/QR-Scanner (`BarcodeDetector`, Fallback `getUserMedia`), der den
-erkannten Text in dasselbe Feld schreibt. Für beliebige URLs ist das Modell bereits offen.
+Der Kamera-Scanner (3.9) kann denselben Text direkt liefern.
+
+### 3.9 Kamera-Scanner `/scanner` (G1)
+
+Der Scanner ist **kein Teil des Start-Bundles**: Route, Kamera-Code und Decoder liegen in eigenen
+Chunks (`ScannerPage`, `jsQR`) und werden erst beim Aufruf geladen. Der Einstieg ist der große
+Button **„QR-TAG scannen"** auf der Startseite; **„NFC-TAG scannen"** ist bis Phase 2 deaktiviert.
+
+**Ablauf:** `Kamera starten` (User-Gesture) → `getUserMedia` (`facingMode: environment`) → Decode
+alle 250 ms (nativer `BarcodeDetector`, sonst `jsQR`) → Treffer → **Cache schreiben** → Ergebnis
+zeigen → erst dann öffnen. Ohne Kamera/Erlaubnis: klare Fehlermeldung + **„Foto aufnehmen"**
+(`input capture`, Auswertung ausschließlich lokal).
+
+**Cache zuerst (verbindlich):** Jeder Scan wird **vor** jeder Aktion lokal gespeichert – auch ohne
+Anmeldung und auch dann, wenn der Nutzer danach nicht öffnet.
+
+| Inhalt | Ablage | Zusatz |
+| --- | --- | --- |
+| myQR24-TAG (`p./s.myqr24.com/t/<id>`, Loopback) | `scans` (`tagId`) | `mode` bleibt offen („unbekannt"), bis die TAG-Ansicht ihn kennt; `scanUrl` kanonisch ohne Query |
+| fremder Link (`http(s)`) | `captures` (`id`) | `url`, `host`; Öffnen nur in neuem Tab |
+| Text (kein Link) | `captures` | Rohtext (max. 2048 Zeichen), keine Öffnen-Aktion |
+| WLAN (`WIFI:…`) | `captures` | `ssid`, `security`, `hidden`, `hasPassword` – **kein Passwort** |
+
+**Ergebnis-Aktionen:**
+
+| Typ | Primär | Sekundär |
+| --- | --- | --- |
+| myQR24-TAG | `TAG öffnen` (gleicher Tab, signierter Bootstrap) | `TAG speichern` (Sammlung) |
+| fremder Link | `Öffnen` (**neuer Tab**, `noopener,noreferrer`) | `TAG speichern` |
+| WLAN | `WLAN-Details` (SSID, Sicherheit, Passwort kopieren) | `TAG speichern` (`WLAN: <ssid>`) |
+| Text | – | `TAG speichern` (Rohtext ≤ 255) |
+
+`TAG speichern` ohne Sitzung legt genau diesen Treffer in `sessionStorage`
+(`myqr24.scanner.pending`, 15 Minuten) und leitet zu `/auth/start?returnTo=/scanner`; nach der
+Rückkehr wird er einmalig übernommen. `http(s)` ist die einzige öffnungsfähige Form;
+`javascript:`/`data:`/Text werden nie geöffnet. WLAN-Passwörter werden nie in die Sammlung
+übernommen und nie an die API gesendet.
+
+**Optionen (Geräte-Opt-ins, Standard aus):**
+
+| Opt-in | Wirkt nur, wenn | Ohne Voraussetzung |
+| --- | --- | --- |
+| Scans automatisch in meine Sammlung übernehmen | `status = authenticated`; gilt für TAGs und fremde Links | Schalter grau + „Nur mit Anmeldung" + Login-Link |
+| Position beim Scannen merken | `navigator.geolocation` vorhanden | Schalter grau + „Dieses Gerät unterstützt keine Position" |
+
+- **Position:** einmal pro Scan (`latitude`, `longitude`, optional `accuracyMeters`, `capturedAt`), gespeichert **nur** in `ScanEntry.location` bzw. `ScanCapture.location`; Anzeige in Scanlist und Sammlung mit externem OSM-Link. Keine Übertragung an die API, keine Auswertung im Server, Löschen mit dem Eintrag oder „Gerät vergessen".
+- **WLAN:** Der QR-Code wird erkannt, angezeigt und gespeichert (SSID, Sicherheit, versteckt, `hasPassword`). Browser dürfen **kein** WLAN beitreten – der Screen nennt den Weg über das System-WLAN-Menü und bietet Kopieren für SSID/Passwort. Passwörter bleiben aus Cache und Sammlung heraus.
+- **Grenzen:** `captures` maximal 500 Einträge (ältester `lastOpenedAt` fällt heraus), Rohinhalt maximal 2048 Zeichen; kein Server-Aufruf außer `POST /api/v1/me/collections/scans` beim Speichern.
+- **NFC (Phase 2):** `NDEFReader` mit Feature-Detection, gleicher Ergebnis-View; auf iOS nicht verfügbar, Button bleibt deaktiviert.
+
+
 
 ---
 
@@ -399,7 +458,8 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 | Route                               | Seite                                                                                                                        | Auth | Quelle                           |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---- | -------------------------------- |
 | `/`                               | öffentliche Startseite der App (bestehend: PWA-Installation, Testfälle)                                                    | nein | bestehend                        |
-| `/scanlist`                       | **Scanlist** (3.6): gespeicherte Scans, sortier- und gruppierbar (`?sort=&group=`), Zeile „Scans verwalten: Login/Meine Sammlung" | nein | neu                              |
+| `/scanlist`                       | **Scanlist** (3.6): gespeicherte Scans, sortier- und gruppierbar (`?sort=&group=`), Zeile „Scans verwalten: Login/Meine Sammlung", Abschnitt „Weitere Scans" | nein | neu                              |
+| `/scanner`                        | **Kamera-Scanner** (3.9): eigener Lazy-Chunk, QR/WLAN/Link/Text, Cache zuerst                                      | nein | neu                              |
 | `/account/scans`, `/tags/scans`   | Alt-Links: leiten auf `/accounts/collections/scans` weiter (Bookmark-Schutz)                                                | ja   | neu                              |
 | `/accounts/collections/scans`     | **Meine Scans** (3.7): Favoritenliste + Cache, `?scope=&sort=` – Seitenleiste MEINE SAMMLUNG                                | ja   | neu                              |
 | `/accounts/collections/scans/new` | **Scan hinzufügen** (3.8): URL oder Scan-Text, ohne Prüfung, max. 255 Zeichen                                              | ja   | neu                              |
@@ -1175,9 +1235,11 @@ Neue KV-Dokumente (Konfiguration, keine Zustände): `price-tiers`, `feature-conf
 `issuance-blocks` – alle bereits in der Matrix definiert. **Kein** KV-Eintrag pro TAG.
 
 Clientseitig (nur Anzeigezustand): `myqr24.session`, `myqr24.pkce`, `myqr24.draft.<art>`,
-`myqr24.ui.tags`, IndexedDB `myqr24.tags` (Scanlist, 3.6 – **nur Metadaten**, keine Inhalte,
-keine Tokens). Die Account-Merkliste (3.7) wird **serverseitig** gehalten und im Client nur im
-Speicher (`accountScans`), nie in `localStorage`/IndexedDB kopiert.
+`myqr24.ui.tags`, `myqr24.scanner.prefs.v1`, `myqr24.scanner.pending` (nur während eines Logins),
+IndexedDB `myqr24.tags` mit den Stores `scans` (Scanlist, 3.6) und `captures` (Link/Text/WLAN, 3.9) –
+**nur Metadaten**, keine Inhalte, keine Tokens, keine WLAN-Passwörter. Die Account-Sammlung (3.7) wird
+**serverseitig** gehalten und im Client nur im Speicher (`collectionStore`), nie in
+`localStorage`/IndexedDB kopiert.
 
 ---
 
@@ -1196,7 +1258,10 @@ Speicher (`accountScans`), nie in `localStorage`/IndexedDB kopiert.
 | Caching              | `no-store` für alle Verwaltungsantworten; Tarife öffentlich mit kurzer TTL                                                                                                                                                                                                       |
 | Audit                | `ownership_events`, `payment_events`, `management_outbox` – keine Inhalte, keine Preise im Audit                                                                                                                                                                              |
 | Datensparsamkeit     | `tag_views_daily` zählt Zugriffe, keine Personen; Push-Subscriptions bleiben in der Edge                                                                                                                                                                                          |
-| Scanlist             | Nur Metadaten in IndexedDB `myqr24.tags`; **keine** Inhalte, Tokens oder PINs; keine Berechtigung, kein Export; `Gerät vergessen` löscht restlos                                                                                                                         |
+| Scanlist             | Nur Metadaten in IndexedDB `myqr24.tags` (`scans`/`captures`); **keine** Inhalte, Tokens, PINs oder WLAN-Passwörter; keine Berechtigung, kein Export; `Gerät vergessen` löscht restlos                                                                                                                         |
+| Kamera               | `getUserMedia` ausschließlich nach Klick auf „Kamera starten"; Stream wird nach Treffer/Verlassen gestoppt; keine Aufzeichnung, kein Upload von Bildern; Foto-Fallback wird nur lokal decodiert                                                                                                  |
+| Position             | Nur nach Opt-in und ausschließlich lokal (`scans.location`/`captures.location`); keine Übertragung an die API, kein Server-Log; Anzeige mit externem Kartenlink; Löschen mit Eintrag/„Gerät vergessen"                                                                                   |
+| QR-Inhalte           | Nur `http(s)` wird geöffnet (fremder Link in neuem Tab mit `noopener,noreferrer`); `javascript:`/`data:`/Text nie; fremde URLs werden nicht abgerufen; WLAN-Passwörter nur im Ergebnis-Screen kopierbar                                                                                  |
 | Sammlung             | `account_collection_entries` gehört dem Konto (`account_sub` aus der verifizierten Session); gespeichert werden nur URL/Scan-Text (1…255) und `added_at` – **keine** Prüfung, keine Inhalte; fremde Konten sind unerreichbar (`401`, kein Existenzhinweis). Fremde URLs werden **nicht** abgerufen (kein SSRF) und nur `http(s)` als Link gerendert; TAG-Löschung entfernt nichts, sie markiert `reachable=false` |
 | PIN-Sessions         | Cookie **je TAG** (`HttpOnly`), `pin_version` und `access_version` im Datensatz; PIN-Wechsel entwertet alle PIN-Sessions sofort; Sperre 5 Versuche / 15 Minuten gilt auch beim Reentry                                                                                   |
 | Scan-Quittung        | Zufallstoken nur im `HttpOnly`-Cookie, in D1 nur `token_hash`; Widerruf bei PIN-Entfernung, Wechsel des Schutzmodus, `access_version`-Reset und TAG-Löschung                                                                                                                  |
@@ -1299,6 +1364,13 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-52 | `POST /api/v1/me/collections/scans` speichert **jede** Eingabe mit 1…255 Zeichen (auch `javascript:`) idempotent je `(Konto, URL)`; 256 Zeichen → `400 invalid_entry`; ab 500 Einträgen → `409 limit_reached`; Antwort liefert `used`/`limit` | API-Test |
 | AC-TAG-53 | Wird ein TAG gelöscht (Hard-Delete) oder auf `deactivated` gesetzt, bleibt der Sammlungseintrag bestehen und wird mit `reachable:false` sowie Badge „Nicht erreichbar“ ausgeliefert – nichts wird automatisch entfernt | API + UI-Test |
 | AC-TAG-54 | Fremde URLs erscheinen nur mit URL und Zeitpunkt (kein `tagId`/`reachable`); `http(s)` wird als Link geöffnet, jeder andere Text nur angezeigt | UI-Test |
+| AC-TAG-55 | Der Scanner lädt erst beim Aufruf von `/scanner`: Start-Bundle enthält keinen Kamera-/Decoder-Code, `ScannerPage` und `jsQR` sind eigene Chunks; die Startseite bietet den großen Button „QR-TAG scannen" und den deaktivierten NFC-Button | Build + UI-Test |
+| AC-TAG-56 | Jeder Scan wird **vor** dem Öffnen lokal gespeichert: myQR24-TAGs in `scans` (ohne `mode`, Anzeige „unbekannt"), fremde Links/Texte/WLAN in `captures` (max. 500, Dedupe) | Unit-Test |
+| AC-TAG-57 | Die Kamera startet ausschließlich auf Klick; ohne Erlaubnis erscheint eine Erklärung mit Foto-Fallback; der Stream wird nach Treffer und beim Verlassen gestoppt | UI-Test + manuell |
+| AC-TAG-58 | Zwei Opt-ins (Auto-Übernahme nur angemeldet, Position nur mit Geolocation) sind standardmäßig aus; ohne Voraussetzung sind sie grau mit Hinweis; die Position wird nie an die API gesendet | UI-/Unit-Test |
+| AC-TAG-59 | Fremde Links öffnen in einem **neuen Tab** (`noopener,noreferrer`), `javascript:`/`data:`/Text nie; „TAG speichern" legt Link, `WLAN: <ssid>` oder Text (≤ 255) in der Sammlung ab, ohne Login über den Pending-Weg mit `returnTo=/scanner` | UI-/API-Test |
+| AC-TAG-60 | WLAN-QR-Codes werden als eigener Typ erkannt (SSID, Sicherheit, versteckt, `hasPassword`); das Passwort wird **nicht** gespeichert, nur im Ergebnis-Screen kopierbar; kein Auto-Connect | Unit-Test + manuell |
+
 
 ---
 
@@ -1318,6 +1390,10 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | **D-68** | Gruppierung der Scanlist                | Datum / Feature / TAG-Art                                                        | **Datum als Default, Feature-Gruppen optional** (`?group=feature`), TAG-Art nur als Chip                                                                                                              | 3.6             |
 | **D-73** | Sammlung im Konto | TAG-Scan-Liste / Favoritenliste | **Favoritenliste**: beliebige URL/Scan-Text 1…255 Zeichen in `account_collection_entries` mit stabiler `id`; **keine** URL-Prüfung; 500 Einträge (später tarifabhängig); Fremd-QR nur URL + Zeitpunkt | 3.7, 3.8 |
 | **D-74** | Verhalten bei TAG-Löschung | Eintrag entfernen / markieren | **markieren**: `reachable=false` bei fehlender `tag_routing`-Zeile oder `deactivated`/`deletion_pending`; nichts wird automatisch gelöscht; Reachability nur für Plattform-URLs | 3.7 |
+| **D-75** | Scanner-Technik | nur native API / jsQR-Fallback / ZXing | **`BarcodeDetector` + Lazy-`jsQR`**: iOS-tauglich, kleiner Chunk (kein Kamera-Code im Start-Bundle) | 3.9 |
+| **D-76** | Fremde QR-Inhalte | nur anzeigen / **alle cachen** | **alle cachen**: Links/Text/WLAN in `captures`; Öffnen nur `http(s)`, fremde Links im neuen Tab | 3.9 |
+| **D-77** | WLAN-Passwort | mitspeichern / **nie speichern** | **nie speichern**: nur SSID/Sicherheit/`hasPassword`; Passwort nur im Ergebnis-Screen kopierbar (später optionaler Opt-in) | 3.9 |
+
 
 ---
 
@@ -1334,6 +1410,8 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.6     | 2026-12-17 | **Merkliste „Meine Scans" im Konto:** Anmeldung in der TAG-App (Header, `returnTo`-Allowlist `/scanlist`, `/account/scans`); Schalter in der Scanlist; neue Seite `/account/scans` mit Account als führender Quelle (`scan_url` + `added_at`, keine TAG-ID-Spalte) und Cache als Ergänzung für Scan-/Öffnungszeit; Filter/Sortierung; API `GET/PUT/DELETE /api/v1/me/tag-scans`; Migration 0005 (3.4, 3.6, 3.7, 11, 13, AC-TAG-50…54, D-73)                                                     |
 | 1.7     | 2026-12-17 | **„Meine Scans" gehört zur Verwaltung:** Eintrag in der Seitenleiste unter MEINE TAGS, Route `/tags/scans` (vor `/tags/{tagId}`), kein eigener Menüpunkt mehr im öffentlichen Header; `/account/scans` leitet weiter, Allowlist bereinigt; Ansicht ohne eigenes `<h1>` (Titel in der Topbar) (3.7, 4.1, 4.2, 4.3, AC-TAG-51)                                                                                                                                                                            |
 | 1.8     | 2026-12-17 | **Sammlung als Favoritenliste:** neue Gruppe MEINE SAMMLUNG (`Meine Scans`, `Scan hinzufügen`), Pfade `/accounts/collections/scans(/new)`; beliebige URL/Scan-Text 1…255 Zeichen ohne Prüfung, stabile `id`, Limit 500 mit `used`/`limit`; Übernahme aus dem Cache nur noch in der Sammlung (Scanlist zeigt „Scans verwalten: Login/Meine Sammlung“); TAG-Löschung entfernt nichts mehr, sondern markiert `reachable=false`; Migration 0006 `account_collection_entries` (3.6–3.8, 4.1, 4.3, 11, 13, AC-TAG-50…54, D-73/D-74) |
+| 1.9     | 2026-12-17 | **Kamera-Scanner:** `/scanner` als Lazy-Chunk (Scanner + `jsQR` erst beim Aufruf), großer Startseiten-Button „QR-TAG scannen", NFC deaktiviert; **jeder** Scan landet zuerst im Cache (`scans` für TAGs ohne Modus, neuer Store `captures` für fremde Links/Text/WLAN), Optionen „automatisch in Sammlung" (grau ohne Login) und „Position merken" (lokal, nie API), WLAN-QR als eigener Typ ohne Passwort-Speicherung, „TAG speichern" inkl. Login-Rückweg, fremde Links im neuen Tab (3.6, 3.9, 4.1, 4.3, 11, 13, AC-TAG-55…60, D-75…77) |
+
 
 
 ---

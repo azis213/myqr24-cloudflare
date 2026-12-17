@@ -10,10 +10,20 @@
  */
 
 import { SCAN_ORIGIN, resolveScanOrigin, scanTagUrl, type ScanOriginSignals } from "../../config/scanOrigin";
+import { SCANS_STORE, openScanDatabase } from "./scanDb";
 
 export type ScanMode = "pin" | "public";
 export type ScanSort = "date" | "scanned";
 export type ScanGrouping = "none" | "feature";
+
+/** Position eines Scans; ausschließlich lokal (Spezifikation 1.9, §3.9). */
+export interface ScanLocation {
+  latitude: number;
+  longitude: number;
+  accuracyMeters?: number;
+  /** Zeitpunkt der Erfassung (ISO). */
+  capturedAt: string;
+}
 
 export interface ScanEntry {
   /** Gescannter TAG; Schlüssel des Eintrags. */
@@ -25,7 +35,11 @@ export interface ScanEntry {
   /** Feature-Gruppierung; Reihenfolge siehe `FEATURE_ORDER`. */
   enabledFeatures: string[];
   art?: string;
-  mode: ScanMode;
+  /**
+   * Zugangsart; fehlt, solange der TAG nur gescannt und noch nicht geöffnet
+   * wurde (z. B. Kamera-Scanner). Die Scanlist zeigt dann „unbekannt".
+   */
+  mode?: ScanMode;
   /** Zeitpunkt der Aufnahme in die Scanlist (ISO); wird nie überschrieben. */
   addedAt: string;
   /** Zeitpunkt des Scans (ISO). */
@@ -36,6 +50,8 @@ export interface ScanEntry {
   sessionExpiresAt?: string;
   /** `true`, wenn das Gerät eine Scan-Quittung für den PIN-Reentry besitzt. */
   scanStored: boolean;
+  /** Nur lokal gespeicherte Position (Opt-in, §3.9); nie serverseitig. */
+  location?: ScanLocation;
 }
 
 export const FEATURE_ORDER = ["vault", "lost-found", "guestbook", "check-in"] as const;
@@ -45,10 +61,6 @@ const FEATURE_LABELS: Record<string, string> = {
   guestbook: "Gästebuch",
   "check-in": "Check-in",
 };
-
-const DB_NAME = "myqr24.tags";
-const STORE_NAME = "scans";
-const DB_VERSION = 1;
 
 type Listener = () => void;
 
@@ -61,7 +73,7 @@ function isEntry(value: unknown): value is ScanEntry {
   const entry = value as Partial<ScanEntry>;
   return typeof entry.tagId === "string"
     && /^(?:[0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})$/.test(entry.tagId)
-    && (entry.mode === "pin" || entry.mode === "public")
+    && (entry.mode === undefined || entry.mode === "pin" || entry.mode === "public")
     && typeof entry.scannedAt === "string"
     && typeof entry.lastOpenedAt === "string";
 }
@@ -112,9 +124,29 @@ function defaultScanUrl(tagId: string): string | undefined {
   }
 }
 
+/** Prüft eine gespeicherte Position; kaputte Werte werden verworfen. */
+export function normalizeScanLocation(value: unknown): ScanLocation | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const location = value as Partial<ScanLocation>;
+  if (typeof location.latitude !== "number" || !Number.isFinite(location.latitude)) return undefined;
+  if (typeof location.longitude !== "number" || !Number.isFinite(location.longitude)) return undefined;
+  if (Math.abs(location.latitude) > 90 || Math.abs(location.longitude) > 180) return undefined;
+  if (typeof location.capturedAt !== "string") return undefined;
+  const accuracy = typeof location.accuracyMeters === "number" && Number.isFinite(location.accuracyMeters)
+    ? { accuracyMeters: location.accuracyMeters }
+    : {};
+  return {
+    latitude: location.latitude,
+    longitude: location.longitude,
+    capturedAt: location.capturedAt,
+    ...accuracy,
+  };
+}
+
 function normalize(value: unknown): ScanEntry | null {
   if (!isEntry(value)) return null;
   const scanUrl = safeScanUrl(value.tagId, value.scanUrl) ?? defaultScanUrl(value.tagId);
+  const location = normalizeScanLocation(value.location);
   return {
     tagId: value.tagId,
     ...(scanUrl ? { scanUrl } : {}),
@@ -124,7 +156,8 @@ function normalize(value: unknown): ScanEntry | null {
       ? value.enabledFeatures.filter((feature): feature is string => typeof feature === "string")
       : [],
     ...(typeof value.art === "string" ? { art: value.art } : {}),
-    mode: value.mode,
+    ...(value.mode === "pin" || value.mode === "public" ? { mode: value.mode } : {}),
+    ...(location ? { location } : {}),
     // Altbestand ohne addedAt: der erste Scan war die Aufnahme in die Liste.
     addedAt: typeof value.addedAt === "string" && value.addedAt ? value.addedAt : value.scannedAt,
     scannedAt: value.scannedAt,
@@ -139,23 +172,7 @@ function emit(): void {
 }
 
 function openDatabase(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === "undefined") return Promise.resolve(null);
-  return new Promise((resolve) => {
-    let request: IDBOpenDBRequest;
-    try {
-      request = indexedDB.open(DB_NAME, DB_VERSION);
-    } catch {
-      resolve(null);
-      return;
-    }
-    request.onupgradeneeded = () => {
-      const database = request.result;
-      if (!database.objectStoreNames.contains(STORE_NAME)) database.createObjectStore(STORE_NAME, { keyPath: "tagId" });
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => resolve(null);
-    request.onblocked = () => resolve(null);
-  });
+  return openScanDatabase();
 }
 
 async function readPersisted(): Promise<ScanEntry[]> {
@@ -163,8 +180,8 @@ async function readPersisted(): Promise<ScanEntry[]> {
   if (!database) return entries;
   return new Promise((resolve) => {
     try {
-      const transaction = database.transaction(STORE_NAME, "readonly");
-      const request = transaction.objectStore(STORE_NAME).getAll();
+      const transaction = database.transaction(SCANS_STORE, "readonly");
+      const request = transaction.objectStore(SCANS_STORE).getAll();
       request.onsuccess = () => {
         const result = Array.isArray(request.result) ? request.result.map(normalize).filter((row): row is ScanEntry => row !== null) : [];
         resolve(result);
@@ -183,8 +200,8 @@ async function writePersisted(entry: ScanEntry | null, tagId?: string): Promise<
   if (!database) return;
   await new Promise<void>((resolve) => {
     try {
-      const transaction = database.transaction(STORE_NAME, "readwrite");
-      const store = transaction.objectStore(STORE_NAME);
+      const transaction = database.transaction(SCANS_STORE, "readwrite");
+      const store = transaction.objectStore(SCANS_STORE);
       if (entry) store.put(entry);
       else if (tagId) store.delete(tagId);
       transaction.oncomplete = () => {
@@ -275,8 +292,8 @@ export async function clearScans(): Promise<void> {
   if (database) {
     await new Promise<void>((resolve) => {
       try {
-        const transaction = database.transaction(STORE_NAME, "readwrite");
-        transaction.objectStore(STORE_NAME).clear();
+        const transaction = database.transaction(SCANS_STORE, "readwrite");
+        transaction.objectStore(SCANS_STORE).clear();
         transaction.oncomplete = () => {
           database.close();
           resolve();

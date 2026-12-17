@@ -127,9 +127,28 @@ src/pages/*.mjs         je Seite ein Template
 src/styles/site.css     Tokens und Komponenten (keine externen Schriften)
 src/client/site.js      ~1 KB: `state` für Logins ergänzen
 scripts/build.mjs       erzeugt dist/ inkl. _headers, _redirects, robots, sitemap
+scripts/make-brand-assets.mjs  erzeugt die Marken-PNGs aus `public/brand/icon.svg`
 scripts/deploy-home-app.ps1  Deploy-Skript (Build, Tests, Prüfungen, Upload, Smoke-Test)
 test/*.test.mjs         Struktur-, Inhalts-, Sicherheits- und Konfigurationstests
 ```
+
+### Marke
+
+Die Gestaltung folgt dem Brand-Sheet: Deep Navy `#0A2540`, Cyber Blue `#0066FF`,
+Scan Cyan `#00F2FE` (nur dekorativ), Digital Purple `#7B2CBF`, Weiß. Alle Werte stehen als
+Tokens in `src/styles/site.css`; die Wortmarke „my**QR24**" trägt den Verlauf Blau → Violett
+per `background-clip: text` (einfarbiger Fallback inklusive), Hero und Abschluss-Sektion
+zeigen das Blueprint-Raster, die Startseite nummeriert ihre Kapitel `01 | …`.
+
+`public/brand/icon.svg` ist die Quelle der Icons. Nach einer Änderung daran:
+
+```pwsh
+npm run brand:assets --workspace=@myqr24/home-app
+```
+
+Das erzeugt `qr-icon-192.png` und `qr-icon-512.png` neu (nutzt `sharp` aus dem
+Workspace-Root). Es ist **kein** Build-Schritt: die PNGs liegen im Repository, der Build
+kopiert sie nur.
 
 ## Deploy-Skript
 

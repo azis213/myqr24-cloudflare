@@ -54,6 +54,8 @@ describe("pkce", () => {
     expect(sanitizeReturnTo("/scanlist?sort=scanned")).toBe("/scanlist?sort=scanned");
     expect(sanitizeReturnTo("/accounts/collections/scans")).toBe("/accounts/collections/scans");
     expect(sanitizeReturnTo("/accounts/collections/scans/new")).toBe("/accounts/collections/scans/new");
+    expect(sanitizeReturnTo("/scanner")).toBe("/scanner");
+    expect(sanitizeReturnTo("/scanner?cb=1")).toBe("/scanner?cb=1");
     // Alter Pfad ohne Route: fällt auf das Standardziel zurück.
     expect(sanitizeReturnTo("/account/scans")).toBe(DEFAULT_RETURN_TO);
 

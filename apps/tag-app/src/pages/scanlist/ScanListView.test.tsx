@@ -1,9 +1,23 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ScanEntry } from "../../features/tagAccess/scanStore";
+import type { ScanCapture } from "../../features/scanner/captureStore";
 import { ScanListView, type ScanListState } from "./ScanListView";
 
 const NOW = Date.parse("2026-12-10T12:00:00.000Z");
+
+function capture(overrides: Partial<ScanCapture> = {}): ScanCapture {
+  return {
+    id: "capture-1",
+    kind: "wlan",
+    label: "Cafe-Gast",
+    wlan: { ssid: "Cafe-Gast", security: "WPA", hidden: false, hasPassword: true },
+    addedAt: "2026-12-01T10:00:00.000Z",
+    scannedAt: "2026-12-01T10:00:00.000Z",
+    lastOpenedAt: "2026-12-02T10:00:00.000Z",
+    ...overrides,
+  };
+}
 
 function entry(overrides: Partial<ScanEntry> = {}): ScanEntry {
   return {
@@ -22,10 +36,16 @@ function entry(overrides: Partial<ScanEntry> = {}): ScanEntry {
 
 function render(
   state: ScanListState,
-  overrides: { sort?: "date" | "scanned"; group?: "none" | "feature"; manageLabel?: string } = {},
+  overrides: {
+    sort?: "date" | "scanned";
+    group?: "none" | "feature";
+    manageLabel?: string;
+    captures?: ScanCapture[];
+  } = {},
 ) {
   return renderToStaticMarkup(
     <ScanListView
+      captures={overrides.captures ?? []}
       group={overrides.group ?? "none"}
       manageLabel={overrides.manageLabel ?? "Login"}
       now={NOW}
@@ -34,7 +54,9 @@ function render(
       onManage={() => undefined}
       onOpen={() => undefined}
       onRemove={() => undefined}
+      onRemoveCapture={() => undefined}
       onRetry={() => undefined}
+      onSaveCapture={() => undefined}
       onSortChange={() => undefined}
       sort={overrides.sort ?? "date"}
       state={state}
@@ -62,6 +84,42 @@ describe("Scanlist-Ansicht", () => {
     expect(authenticated).toContain("Scans verwalten:");
     expect(authenticated).toContain("Meine Sammlung");
     expect(authenticated).not.toContain('role="switch"');
+  });
+
+  it("zeigt weitere Scans aus dem Cache (WLAN, Link, Text)", () => {
+    const markup = render(
+      { kind: "ready", entries: [] },
+      {
+        captures: [
+          capture(),
+          capture({ id: "capture-2", kind: "link", label: "example.com", url: "https://example.com/x", host: "example.com" }),
+        ],
+      },
+    );
+    expect(markup).toContain("Weitere Scans");
+    expect(markup).toContain("WLAN");
+    expect(markup).toContain("Cafe-Gast");
+    expect(markup).toContain("Sicherheit: WPA");
+    expect(markup).toContain("Passwort im Code (nicht gespeichert)");
+    expect(markup).toContain('href="https://example.com/x"');
+    expect(markup).toContain("TAG speichern");
+    // Leerzustand der TAG-Liste verschwindet, wenn nur Captures existieren.
+    expect(markup).not.toContain("Noch kein TAG gescannt");
+  });
+
+  it("markiert einen nur gescannten TAG als „unbekannt“ und zeigt die Position", () => {
+    const markup = render({
+      kind: "ready",
+      entries: [
+        entry({
+          mode: undefined,
+          location: { latitude: 48.1371, longitude: 11.5754, accuracyMeters: 12, capturedAt: "2026-12-01T10:00:00.000Z" },
+        }),
+      ],
+    });
+    expect(markup).toContain("unbekannt");
+    expect(markup).toContain("Position:");
+    expect(markup).toContain("openstreetmap.org");
   });
 
   it("zeigt Aufnahme-, Scan- und Öffnungszeitpunkt", () => {

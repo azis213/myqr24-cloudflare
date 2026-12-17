@@ -2,19 +2,26 @@
    Farben ausschließlich über Tokens; keine Schatten außer Fokus. */
 
 :root {
-  --mq-green-900: #12372a;
-  --mq-gold-500: #f5c85b;
-  --mq-paper: #f6f7f2;
+  /* Markenfarben aus dem Brand-Sheet (Deep Navy, Cyber Blue, Scan Cyan, Digital Purple). */
+  --mq-navy-900: #0A2540;
+  --mq-blue-500: #0066FF;
+  --mq-blue-600: #0052CC;
+  --mq-blue-050: #EAF2FF;
+  --mq-cyan-400: #00F2FE;
+  --mq-purple-500: #7B2CBF;
+  --mq-gradient: linear-gradient(90deg, var(--mq-blue-500), var(--mq-purple-500));
+  --mq-paper: #F4F7FC;
   --mq-surface: #ffffff;
-  --mq-text: #18221d;
-  --mq-text-2: #59675f;
-  --mq-border: #d7ddd4;
-  --mq-focus: #0b6bcb;
-  --mq-danger: #a3271f;
-  --mq-ok: #1d6f4a;
+  --mq-text: #0F1B2D;
+  --mq-text-2: #5A6B84;
+  --mq-border: #DCE4F0;
+  --mq-focus: #0066FF;
+  --mq-danger: #B3261E;
+  --mq-ok: #0E7A5F;
 
-  --radius-card: 8px;
-  --radius-input: 6px;
+  --radius-card: 14px;
+  --radius-input: 10px;
+  --radius-chip: 999px;
   --wrap: 1120px;
   --space-1: 4px;
   --space-2: 8px;
@@ -57,7 +64,7 @@ svg {
 h1,
 h2,
 h3 {
-  color: var(--mq-green-900);
+  color: var(--mq-navy-900);
   letter-spacing: -0.02em;
   line-height: 1.15;
   text-wrap: balance;
@@ -84,7 +91,7 @@ p {
 }
 
 a {
-  color: var(--mq-green-900);
+  color: var(--mq-blue-500);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
@@ -128,12 +135,27 @@ a:hover {
 }
 
 .eyebrow {
-  font-size: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--mq-text-2);
+  color: var(--mq-blue-500);
   margin: 0 0 var(--space-2);
+}
+
+/* Kapitelnummer wie im Brand-Sheet: „01 | FUNKTIONEN" (rein visuell). */
+.eyebrow-index {
+  color: var(--mq-text-2);
+  letter-spacing: 0.14em;
+}
+
+.eyebrow-index::after {
+  content: "|";
+  margin-left: var(--space-2);
+  color: var(--mq-border);
 }
 
 .lead {
@@ -145,13 +167,17 @@ a:hover {
 .hint {
   color: var(--mq-text-2);
   font-size: 0.95rem;
-  border-left: 3px solid var(--mq-gold-500);
-  padding-left: var(--space-3);
+  background: var(--mq-blue-050);
+  border-left: 3px solid var(--mq-cyan-400);
+  border-radius: 0 var(--radius-input) var(--radius-input) 0;
+  padding: var(--space-3);
 }
 
 .env-banner {
-  background: var(--mq-gold-500);
-  color: var(--mq-text);
+  background: var(--mq-blue-050);
+  color: var(--mq-navy-900);
+  border-bottom: 1px solid var(--mq-border);
+  border-left: 3px solid var(--mq-cyan-400);
   font-size: 0.9rem;
   padding: var(--space-2) var(--space-5);
   text-align: center;
@@ -184,9 +210,37 @@ a:hover {
 
 .brand-word {
   font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--mq-green-900);
-  font-size: 1.05rem;
+  letter-spacing: -0.03em;
+  color: var(--mq-navy-900);
+  font-size: 1.15rem;
+}
+
+/*
+ * Wortmarke laut Brand-Sheet: „QR24" als Verlauf Cyber Blue → Digital Purple.
+ * Ohne `background-clip: text` (ältere Browser, forced-colors) bleibt eine
+ * einfarbige Fassung in Cyber Blue sichtbar – der Text ist nie unsichtbar.
+ */
+.brand-accent {
+  color: var(--mq-blue-500);
+}
+
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  .brand-accent {
+    background-image: var(--mq-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+.brand-sub {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mq-text-2);
 }
 
 .site-nav {
@@ -211,7 +265,7 @@ a:hover {
 
 .nav-link:hover,
 .nav-link.is-active {
-  border-bottom-color: var(--mq-green-900);
+  border-bottom-color: var(--mq-blue-500);
 }
 
 .header-auth {
@@ -284,23 +338,24 @@ a:hover {
 }
 
 .btn-primary {
-  background: var(--mq-green-900);
+  background: var(--mq-blue-500);
   color: #fff;
-  border: 1px solid var(--mq-green-900);
+  border: 1px solid var(--mq-blue-500);
 }
 
 .btn-primary:hover {
-  background: #0d2b20;
+  background: var(--mq-blue-600);
+  border-color: var(--mq-blue-600);
 }
 
 .btn-secondary {
   background: transparent;
-  color: var(--mq-green-900);
+  color: var(--mq-navy-900);
   border: 1px solid var(--mq-border);
 }
 
 .btn-secondary:hover {
-  border-color: var(--mq-green-900);
+  border-color: var(--mq-blue-500);
 }
 
 .btn-link {
@@ -308,9 +363,15 @@ a:hover {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--mq-green-900);
+  color: var(--mq-navy-900);
   text-decoration: underline;
+  text-decoration-color: var(--mq-blue-500);
+  text-decoration-thickness: 2px;
   text-underline-offset: 4px;
+}
+
+.btn-link:hover {
+  text-decoration-color: var(--mq-purple-500);
 }
 
 .btn-sm {
@@ -336,9 +397,12 @@ a:hover {
 }
 
 .section-closing {
-  background: var(--mq-green-900);
+  background-color: var(--mq-navy-900);
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 24px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 24px);
   color: #fff;
-  border-top: 0;
+  border-top: 2px solid var(--mq-cyan-400);
 }
 
 .section-closing h2,
@@ -347,18 +411,43 @@ a:hover {
 }
 
 .section-closing .lead {
-  color: #d9e3dc;
+  color: #c7d6ea;
 }
 
 .section-closing .btn-secondary {
   color: #fff;
-  border-color: #4f6b5c;
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.section-closing .btn-secondary:hover {
+  border-color: var(--mq-cyan-400);
+}
+
+.closing-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.closing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 
 /* ---------- Hero ---------- */
 
+/*
+ * Blueprint-Raster aus dem Brand-Sheet: Hairlines im 24-px-Raster, erzeugt mit
+ * CSS-Verläufen – kein Bild, kein zusätzlicher Request, keine Inline-Styles.
+ */
 .hero {
-  background: var(--mq-surface);
+  background-color: var(--mq-paper);
+  background-image:
+    repeating-linear-gradient(0deg, rgba(10, 37, 64, 0.05) 0 1px, transparent 1px 24px),
+    repeating-linear-gradient(90deg, rgba(10, 37, 64, 0.05) 0 1px, transparent 1px 24px);
   padding: var(--space-8) 0;
 }
 
@@ -408,13 +497,15 @@ a:hover {
 /* ---------- Beispiel-TAG ---------- */
 
 .tag-card {
-  background: var(--mq-paper);
+  background: var(--mq-surface);
   border: 1px solid var(--mq-border);
   border-radius: var(--radius-card);
   padding: var(--space-5);
 }
 
 .qr {
+  position: relative;
+  overflow: hidden;
   display: grid;
   place-items: center;
   background: #fff;
@@ -422,6 +513,25 @@ a:hover {
   border-radius: var(--radius-card);
   padding: var(--space-3);
   margin-bottom: var(--space-4);
+}
+
+/* Scan-Linie wie im App-Icon. Rein dekorativ, der QR bleibt vollständig lesbar. */
+.qr::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 50%;
+  height: 2px;
+  background: var(--mq-cyan-400);
+  opacity: 0.7;
+  box-shadow: 0 0 12px rgba(0, 242, 254, 0.55);
+}
+
+.tag-card-hint {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--mq-text-2);
 }
 
 .qr-svg {
@@ -507,7 +617,8 @@ a:hover {
 }
 
 .card-accent {
-  border-color: var(--mq-green-900);
+  border-color: var(--mq-blue-500);
+  border-width: 2px;
 }
 
 .card-number {
@@ -540,12 +651,16 @@ a:hover {
   display: inline-block;
   font-family: var(--font-mono);
   font-size: 0.82rem;
-  background: var(--mq-paper);
+  background: var(--mq-blue-050);
   border: 1px solid var(--mq-border);
-  border-radius: 4px;
-  padding: 3px 8px;
-  color: var(--mq-text);
+  border-radius: var(--radius-chip);
+  padding: 3px 10px;
+  color: var(--mq-navy-900);
   text-decoration: none;
+}
+
+a.chip:hover {
+  border-color: var(--mq-blue-500);
 }
 
 .chip-ok {
@@ -584,7 +699,7 @@ a:hover {
 }
 
 .flow strong {
-  color: var(--mq-green-900);
+  color: var(--mq-navy-900);
 }
 
 .flow li span:last-child {
@@ -613,14 +728,19 @@ a:hover {
   align-content: start;
 }
 
+/* Empfohlene Stufe: 2-px-Rahmen im Markenverlauf Blau → Violett. */
 .price-step.is-recommended {
-  border-color: var(--mq-green-900);
-  border-width: 2px;
+  border: 2px solid transparent;
+  background-image:
+    linear-gradient(var(--mq-surface), var(--mq-surface)),
+    linear-gradient(135deg, var(--mq-blue-500), var(--mq-purple-500));
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
 }
 
 .price-name {
   font-weight: 700;
-  color: var(--mq-green-900);
+  color: var(--mq-navy-900);
   margin: 0;
 }
 
@@ -667,7 +787,7 @@ a:hover {
   font-size: 0.82rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  background: var(--mq-paper);
+  background: var(--mq-blue-050);
 }
 
 .table-list {
@@ -738,7 +858,7 @@ a:hover {
   display: flex;
   align-items: center;
   font-weight: 600;
-  color: var(--mq-green-900);
+  color: var(--mq-navy-900);
   padding: var(--space-3) 0;
 }
 
@@ -875,6 +995,10 @@ a:hover {
     display: flex;
   }
 
+  .closing-inner {
+    align-items: flex-start;
+  }
+
   .section {
     padding: var(--space-7) 0;
   }
@@ -921,6 +1045,19 @@ a:hover {
 
 /* ---------- Bewegung ---------- */
 
+/* Windows-Kontrastmodus: Verläufe und Scan-Linien weichen harten Kanten. */
+@media (forced-colors: active) {
+  .brand-accent {
+    background-image: none;
+    color: inherit;
+  }
+
+  .eyebrow-index::after,
+  .qr::after {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -956,7 +1093,7 @@ a:hover {
 }
 
 .account-chip:hover {
-  border-color: var(--mq-green-900);
+  border-color: var(--mq-navy-900);
 }
 
 .header-auth button.btn-link,

@@ -83,7 +83,7 @@ function header(site, path) {
   <div class="wrap header-inner">
     <a class="brand" href="/de/" aria-label="myQR24 Startseite">
       <img src="/brand/icon.svg" width="28" height="28" alt="" />
-      <span class="brand-word">myQR24</span>
+      <span class="brand-word">my<span class="brand-accent">QR24</span></span>
     </a>
     <nav class="site-nav" aria-label="Hauptnavigation">
       <ul>${nav}</ul>
@@ -118,7 +118,8 @@ function footer(site) {
   <div class="wrap footer-inner">
     <div class="footer-brand">
       <img src="/brand/icon.svg" width="28" height="28" alt="" />
-      <span class="brand-word">myQR24</span>
+      <span class="brand-word">my<span class="brand-accent">QR24</span></span>
+      <span class="brand-sub">QR Scanner &amp; Generator</span>
       <p>NFC- und QR-TAGs mit Inhalten, die sich ändern lassen – einmalig bezahlt, ohne Abo.</p>
     </div>
     ${columns}
@@ -165,7 +166,7 @@ export function layout({
 <meta name="description" content="${esc(description)}" />
 ${robots}
 ${canonical}
-<meta name="theme-color" content="#12372a" />
+<meta name="theme-color" content="#0A2540" />
 <link rel="icon" href="/brand/qr-icon-192.png" sizes="192x192" type="image/png" />
 <link rel="apple-touch-icon" href="/brand/qr-icon-512.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -186,12 +187,23 @@ ${footer(site)}
 `;
 }
 
-export function section({ id, eyebrow, title, lead = "", content = "", tone = "", level = 2 }) {
+export function section({
+  id,
+  index = "",
+  eyebrow,
+  title,
+  lead = "",
+  content = "",
+  tone = "",
+  level = 2,
+}) {
   const heading = level === 1 ? "h1" : "h2";
+  const indexLabel =
+    index === "" ? "" : `<span class="eyebrow-index">${esc(index)}</span>`;
 
   return `<section class="section${tone ? ` section-${tone}` : ""}"${id ? ` id="${esc(id)}"` : ""}>
   <div class="wrap">
-    ${eyebrow ? `<p class="eyebrow">${esc(eyebrow)}</p>` : ""}
+    ${eyebrow ? `<p class="eyebrow">${indexLabel}${esc(eyebrow)}</p>` : ""}
     ${title ? `<${heading}>${esc(title)}</${heading}>` : ""}
     ${lead ? `<p class="lead">${esc(lead)}</p>` : ""}
     ${content}

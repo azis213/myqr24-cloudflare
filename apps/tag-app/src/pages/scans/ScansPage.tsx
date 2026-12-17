@@ -2,6 +2,8 @@ import { useEffect, useSyncExternalStore, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { addCollectionEntry, removeCollectionEntry } from "../../features/scans/collectionStore";
+import { removeCapture } from "../../features/scanner/captureStore";
+import { useCaptures } from "../../features/scanner/useCaptures";
 import { mergeScanRows, parseScanRowSort, parseScanScope, type ScanRow } from "../../features/scans/scanRows";
 import { useCollectionScans } from "../../features/scans/useCollectionScans";
 import { loadScans, removeScan, scanSnapshot, subscribeScans } from "../../features/tagAccess/scanStore";
@@ -19,6 +21,7 @@ export function ScansPage() {
   const [params, setParams] = useSearchParams();
   const collection = useCollectionScans();
   const cache = useSyncExternalStore(subscribeScans, scanSnapshot, scanSnapshot);
+  const captures = useCaptures();
   const [cacheReady, setCacheReady] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(
     params.get("added") ? "Der Eintrag wurde deiner Sammlung hinzugefügt." : undefined,
@@ -57,7 +60,9 @@ export function ScansPage() {
       if (row.inAccount) {
         if (row.id) await removeCollectionEntry(row.id);
       } else {
-        await addCollectionEntry({ url: row.url, addedAt: row.addedAt });
+        const url = row.collectionText ?? row.url;
+        if (!url) return;
+        await addCollectionEntry({ url, addedAt: row.addedAt });
       }
     } catch (error) {
       setNotice(
@@ -71,12 +76,12 @@ export function ScansPage() {
     }
   };
 
-  const rows = mergeScanRows(collection.items, cache);
+  const rows = mergeScanRows(collection.items, cache, captures.captures);
 
   let state: ScansState;
   if (collection.status === "error") {
     state = { kind: "error", message: collection.error ?? "Die Sammlung ist nicht erreichbar." };
-  } else if (!cacheReady || (collection.status === "loading" && collection.items.length === 0)) {
+  } else if (!cacheReady || captures.status === "loading" || (collection.status === "loading" && collection.items.length === 0)) {
     state = { kind: "loading" };
   } else {
     state = { kind: "ready", rows };
@@ -106,6 +111,7 @@ export function ScansPage() {
         onOpen={(row) => {
           if (row.tagId) navigate(`/tag/${row.tagId}`);
         }}
+        onRemoveCapture={(id) => void removeCapture(id)}
         onRemoveFromCache={(tagId) => {
           if (tagId) void removeScan(tagId);
         }}

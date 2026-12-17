@@ -27,7 +27,7 @@ import { qrSvg } from "../qr.mjs";
 const HERO_HTML = (site, qr) => `<section class="hero">
   <div class="wrap hero-inner">
     <div class="hero-copy">
-      <p class="eyebrow">${HERO.eyebrow}</p>
+      <p class="eyebrow"><span class="eyebrow-index">01</span>${HERO.eyebrow}</p>
       <h1>${HERO.title}</h1>
       <p class="lead">${HERO.lead}</p>
       <div class="hero-actions">
@@ -66,17 +66,20 @@ export const homePage = {
     return `${HERO_HTML(site, qr)}
 ${section({
   id: "funktionen",
+  index: "02",
   eyebrow: "Vier Wege zum Start",
   title: "Wofür Menschen TAGs wirklich benutzen",
   lead: "Jeder TAG kann seinen Zweck wechseln. Du entscheidest beim Einrichten, was der Scan zeigt – und änderst es später ohne neuen Aufkleber.",
   content: cardGrid(PRESETS, { className: "grid-4" }),
 })}
 ${section({
+  index: "03",
   eyebrow: "So funktioniert es",
   title: "Vier Schritte, kein neues Gerät",
   content: stepFlow(),
 })}
 ${section({
+  index: "04",
   eyebrow: "Das Problem",
   title: "Aufkleber bleiben, Inhalte veralten",
   lead: SECTION_COPY.problem,
@@ -92,12 +95,14 @@ ${section({
   </div>`,
 })}
 ${section({
+  index: "05",
   eyebrow: "Fähigkeiten",
   title: "Was ein TAG kann",
   lead: "Alle Funktionen lassen sich im kostenlosen Test ausprobieren. Die Stufe entscheidet später über Grenzen, nicht über die Art der Funktion.",
   content: cardGrid(CAPABILITIES),
 })}
 ${section({
+  index: "06",
   eyebrow: "Claim und Übergabe",
   title: "Vorproduziert übernehmen, später weitergeben",
   content: `<div class="split">
@@ -112,18 +117,21 @@ ${section({
   </div>`,
 })}
 ${section({
+  index: "07",
   eyebrow: "Zeitliche Freigabe",
   title: "Zugriff auf Zeit statt für immer",
   lead: SECTION_COPY.release,
   content: `<p class="chips">${["5 Minuten", "15 Minuten", "30 Minuten", "60 Minuten"].map((value) => `<span class="chip">${value}</span>`).join(" ")}</p>`,
 })}
 ${section({
+  index: "08",
   eyebrow: "Wartung und Betrieb",
   title: "Der TAG als Geräteakte",
   lead: SECTION_COPY.maintenance,
   content: MAINTENANCE_TABLE,
 })}
 ${section({
+  index: "09",
   eyebrow: "Für Organisationen",
   title: "Viele TAGs, eine Übersicht",
   lead: SECTION_COPY.organizations,
@@ -134,6 +142,7 @@ ${section({
   </div>`,
 })}
 ${section({
+  index: "10",
   eyebrow: "Regionen",
   title: "Daten in deiner Region",
   lead: SECTION_COPY.regions,
@@ -141,6 +150,7 @@ ${section({
 })}
 ${section({
   id: "preise",
+  index: "11",
   eyebrow: "Preise",
   title: "Einmalig zahlen, 24 Monate nutzen",
   lead: "Sechs Stufen von 0 bis 50 €, keine Abos, keine automatische Verlängerung. Verlängerung ist ein eigener Vorgang und läuft 36 Monate.",
@@ -149,6 +159,7 @@ ${section({
   ${addonGrid()}`,
 })}
 ${section({
+  index: "12",
   eyebrow: "Häufige Fragen",
   title: "Was vor dem ersten TAG gefragt wird",
   content: faqList(),

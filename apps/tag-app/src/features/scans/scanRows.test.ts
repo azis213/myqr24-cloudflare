@@ -150,3 +150,56 @@ describe("Öffnen aus der Sammlung", () => {
     expect(scanRowOpenTarget(receipt!, now)).toEqual({ kind: "receipt" });
   });
 });
+
+describe("Weitere Scans im Cache", () => {
+  const base = {
+    addedAt: "2026-12-01T10:00:00.000Z",
+    scannedAt: "2026-12-01T10:00:00.000Z",
+    lastOpenedAt: "2026-12-02T10:00:00.000Z",
+  };
+
+  it("macht aus Captures Cache-Zeilen mit Sammlungstext", () => {
+    const [row] = mergeScanRows([], [], [
+      {
+        id: "capture-1",
+        kind: "wlan",
+        label: "Cafe-Gast",
+        wlan: { ssid: "Cafe-Gast", security: "WPA", hidden: false, hasPassword: true },
+        ...base,
+      },
+    ]);
+    expect(row).toMatchObject({
+      key: "capture-1",
+      id: "capture-1",
+      label: "Cafe-Gast",
+      captureKind: "wlan",
+      collectionText: "WLAN: Cafe-Gast",
+      inAccount: false,
+      inCache: true,
+    });
+    expect(scanRowLabel(row!)).toBe("Cafe-Gast");
+    expect(scanRowOpenTarget(row!)).toEqual({ kind: "unavailable" });
+  });
+
+  it("öffnet Link-Captures extern und überspringt bereits gesammelte", () => {
+    const link = {
+      id: "capture-2",
+      kind: "link" as const,
+      label: "example.com",
+      url: "https://example.com/x",
+      host: "example.com",
+      value: "https://example.com/x",
+      ...base,
+    };
+    const [row] = mergeScanRows([], [], [link]);
+    expect(scanRowOpenTarget(row!)).toEqual({ kind: "scan", url: "https://example.com/x" });
+
+    const rows = mergeScanRows(
+      [{ id: "account-1", url: "https://example.com/x", addedAt: base.addedAt }],
+      [],
+      [link],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.inAccount).toBe(true);
+  });
+});

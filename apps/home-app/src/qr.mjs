@@ -15,7 +15,7 @@ export async function qrSvg(text) {
     type: "svg",
     errorCorrectionLevel: "M",
     margin: 1,
-    color: { dark: "#12372a", light: "#ffffff" },
+    color: { dark: "#0A2540", light: "#ffffff" },
   });
 
   /* Das SVG trägt keine `role`/`aria-label`: die Beschriftung liefert die Karte. */

@@ -79,14 +79,14 @@ Production-Branch.
 | **W5** | Login-Limit `HOME_APP_USER_COUNT=10` in der account-app | **fertig** (Tests `TC-QUOTA-01…07`) |
 | **W5b** | Login mit Authorization Code + PKCE, Konto-Anzeige auf der Startseite | **fertig** (ADR-004) |
 | **W5c** | Zahlungssimulation (`PAYMENT_MODE`) | **offen** – Konzept in Umsetzungsplan Kapitel 12 |
-| **W6** | Automatisierte Tests der Startseite | **fertig** (40 Tests) |
+| **W6** | Automatisierte Tests der Startseite | **fertig** (41 Tests) |
 | **W6** | Manuelle Abnahme (Lighthouse, Screenreader, echter Scan) | **offen** |
 | **W7** | README, STATUS, Umsetzungsplan-Update | **fertig** |
 
 ## Tests
 
 ```pwsh
-npm run test:home     # Build + 40 Tests (Struktur, Inhalte, Sicherheit, Konfiguration, PKCE)
+npm run test:home     # Build + 41 Tests (Struktur, Inhalte, Sicherheit, Konfiguration, PKCE)
 npm run test:account  # 112 Tests inkl. TC-QUOTA-01…07 und PKCE-Tausch
 ```
 
@@ -122,3 +122,4 @@ Beispiel-TAG mit/ohne `EXAMPLE_TAG_ID`.
 | Datum | Änderung |
 | --- | --- |
 | 2026-12-11 | Erste Fassung: W1–W4 umgesetzt, Login-Limit in der account-app, 34 Tests grün |
+| 2026-12-17 | Marken-Refresh nach Brand-Sheet: Tokens Deep Navy/Cyber Blue/Scan Cyan/Digital Purple, Wortmarke „my**QR24**" mit Verlauf, neues Icon inkl. PNGs, Blueprint-Raster in Hero und Abschluss-Sektion, Sektionsnummern `01 | …`; 41 Tests grün |

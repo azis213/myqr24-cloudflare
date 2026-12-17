@@ -6,6 +6,7 @@ import {
   loadScans,
   removeScan,
   resetScanStoreForTests,
+  scanSnapshot,
   sortScans,
   touchScan,
   upsertScan,
@@ -123,5 +124,32 @@ describe("Scanlist-Speicher", () => {
     expect(groups.map((group) => group.key)).toEqual(["vault", "lost-found", "other"]);
     expect(groups[0].entries.map((row) => row.tagId)).toEqual(["cccccc"]);
     expect(groups[2].label).toBe("Ohne Feature");
+  });
+});
+
+describe("Position und offener Modus", () => {
+  beforeEach(() => {
+    resetScanStoreForTests();
+  });
+
+  it("speichert eine Position und verwirft kaputte Werte", async () => {
+    const location = {
+      latitude: 48.1371,
+      longitude: 11.5754,
+      accuracyMeters: 12,
+      capturedAt: "2026-12-01T10:00:00.000Z",
+    };
+    await upsertScan({ ...entry(), location });
+    expect(scanSnapshot()[0]?.location).toEqual(location);
+
+    await upsertScan({ ...entry(), location: { latitude: 999, longitude: 0, capturedAt: "x" } as never });
+    expect(scanSnapshot()[0]?.location).toBeUndefined();
+  });
+
+  it("erlaubt Einträge ohne bekannten Modus (nur gescannt)", async () => {
+    const { mode: _mode, ...withoutMode } = entry();
+    await upsertScan(withoutMode);
+    expect(scanSnapshot()[0]?.mode).toBeUndefined();
+    expect(isOpenable(scanSnapshot()[0]!)).toBe(false);
   });
 });

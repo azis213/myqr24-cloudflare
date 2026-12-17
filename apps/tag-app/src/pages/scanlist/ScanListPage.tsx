@@ -7,6 +7,14 @@ import {
   scanSnapshot,
   touchScan,
 } from "../../features/tagAccess/scanStore";
+import { addCollectionEntry } from "../../features/scans/collectionStore";
+import {
+  captureCollectionText,
+  clearCaptures,
+  removeCapture,
+  type ScanCapture,
+} from "../../features/scanner/captureStore";
+import { useCaptures } from "../../features/scanner/useCaptures";
 import { loadSessionStatus, revokeTagAccess } from "../../services/tagAccessService";
 import { useSession } from "../../session/useSession";
 import { ScanListView, type ScanListState } from "./ScanListView";
@@ -24,7 +32,9 @@ export function ScanListPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [state, setState] = useState<ScanListState>({ kind: "loading" });
+  const [notice, setNotice] = useState<string>();
   const { status } = useSession();
+  const captures = useCaptures();
 
   const sort = params.get("sort") === "scanned" ? "scanned" : "date";
   const group = params.get("group") === "feature" ? "feature" : "none";
@@ -87,28 +97,60 @@ export function ScanListPage() {
       }
     }
     await clearScans();
+    await clearCaptures();
     setState({ kind: "ready", entries: [] });
   };
 
+  const saveCapture = async (capture: ScanCapture) => {
+    const text = captureCollectionText(capture);
+    if (!text) {
+      setNotice("Der Scan ist zu lang für die Sammlung (max. 255 Zeichen).");
+      return;
+    }
+    if (!authenticated) {
+      navigate(`/auth/start?returnTo=${encodeURIComponent("/scanlist")}`);
+      return;
+    }
+    try {
+      await addCollectionEntry({ url: text });
+      setNotice("In deiner Sammlung gespeichert.");
+    } catch {
+      setNotice("Der Scan konnte nicht in deiner Sammlung gespeichert werden.");
+    }
+  };
+
   return (
-    <ScanListView
-      group={group}
-      manageLabel={authenticated ? "Meine Sammlung" : "Login"}
-      onClearAll={() => void clearAll()}
-      onGroupChange={(value) => update((next) => (value === "feature" ? next.set("group", "feature") : next.delete("group")))}
-      onManage={() =>
-        navigate(
-          authenticated
-            ? "/accounts/collections/scans"
-            : `/auth/start?returnTo=${encodeURIComponent("/scanlist")}`,
-        )
-      }
-      onOpen={(tagId) => navigate(`/tag/${tagId}`)}
-      onRemove={(tagId) => void remove(tagId)}
-      onRetry={() => void refresh()}
-      onSortChange={(value) => update((next) => (value === "scanned" ? next.set("sort", "scanned") : next.delete("sort")))}
-      sort={sort}
-      state={state}
-    />
+    <>
+      {notice && (
+        <p className="scanlist-notice" role="status">
+          {notice}{" "}
+          <button className="scanlist-notice-close" onClick={() => setNotice(undefined)} type="button">
+            OK
+          </button>
+        </p>
+      )}
+      <ScanListView
+        captures={captures.captures}
+        group={group}
+        manageLabel={authenticated ? "Meine Sammlung" : "Login"}
+        onClearAll={() => void clearAll()}
+        onGroupChange={(value) => update((next) => (value === "feature" ? next.set("group", "feature") : next.delete("group")))}
+        onManage={() =>
+          navigate(
+            authenticated
+              ? "/accounts/collections/scans"
+              : `/auth/start?returnTo=${encodeURIComponent("/scanlist")}`,
+          )
+        }
+        onOpen={(tagId) => navigate(`/tag/${tagId}`)}
+        onRemove={(tagId) => void remove(tagId)}
+        onRemoveCapture={(id) => void removeCapture(id)}
+        onRetry={() => void refresh()}
+        onSaveCapture={(capture) => void saveCapture(capture)}
+        onSortChange={(value) => update((next) => (value === "scanned" ? next.set("sort", "scanned") : next.delete("sort")))}
+        sort={sort}
+        state={state}
+      />
+    </>
   );
 }

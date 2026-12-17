@@ -136,7 +136,22 @@ Die Verwaltung aus [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../../apps/t
 
 **Nicht Teil:** öffentliches Rendering der TAG-Inhalte (Gast-Ansicht) – siehe [`apps/tag-app/doc/Tag-Rendering-Spezifikation.md`](../../../apps/tag-app/doc/Tag-Rendering-Spezifikation.md). Die Detailseite zeigt dafür bereits das Gerüst.
 
-## Sammlung „Meine Scans" (Umsetzungsplan T14, Stand 2026-12-17)
+## Kamera-Scanner (Umsetzungsplan T15, Stand 2026-12-17)
+
+| Baustein | Stand | Nachweis |
+| --- | --- | --- |
+| `/scanner` als **Lazy-Chunk** (`ScannerPage` + `jsQR`), Startseiten-Button, NFC deaktiviert | implementiert | `npm run build`: getrennte Chunks; `HomePage.test.tsx` |
+| Cache v2 (`scans` + `captures`), gemeinsame Verbindung, 500er-Limit, „Gerät vergessen" leert beide | implementiert | `scanDb.ts`, `captureStore.test.ts`, `scanStore.test.ts` |
+| Klassifizierung + WLAN-Parser (Escapes, nopass), **kein** Passwort im Cache | implementiert | `scanPayload.test.ts`, `wifiPayload.test.ts` |
+| Kamera (Start auf Klick, Stream-Stopp, Foto-Fallback), nativer Decoder + `jsQR` | implementiert | `camera.ts`, `decoder.ts`, manuell auf iPhone/Android |
+| Opt-ins (Auto-Sammlung nur angemeldet, Position lokal) + Positionsanzeige | implementiert | `prefs.test.ts`, `ScannerView.test.tsx`, `location.test.ts` |
+| „TAG speichern" inkl. Login-Rückweg (`returnTo=/scanner`), fremde Links im neuen Tab | implementiert | `resultActions.test.ts`, `pkce.test.ts` |
+| Scanlist „Weitere Scans", Sammlung mit Captures, Badge „unbekannt" | implementiert | `ScanListView.test.tsx`, `ScansView.test.tsx`, `scanRows.test.ts` |
+| Smoke | erweitert | `scripts/smoke-admin.mjs`: `/scanner` liefert die Shell (Chunk lädt erst dort) |
+
+
+
+### Sammlung „Meine Scans" (T14, abgeschlossen)
 
 | Baustein | Stand | Nachweis |
 | --- | --- | --- |

@@ -168,8 +168,8 @@ function manifestFor(site) {
       description: "TAGs mit Inhalten, die sich ändern lassen.",
       start_url: "/de/",
       display: "browser",
-      background_color: "#f6f7f2",
-      theme_color: "#12372a",
+      background_color: "#F4F7FC",
+      theme_color: "#0A2540",
       lang: "de",
       icons: [
         { src: "/brand/qr-icon-192.png", sizes: "192x192", type: "image/png" },

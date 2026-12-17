@@ -62,8 +62,32 @@ describe("Build-Artefakte (AC-01, AC-03)", () => {
 
     const css = await read(assetPath(".css"));
 
-    expect(css).toContain("--mq-green-900");
+    expect(css).toContain("--mq-navy-900");
     expect(css).toContain("prefers-reduced-motion");
+  });
+
+  it("trägt die Markenfarben und die Verlaufs-Wortmarke des Brand-Sheets", async () => {
+    const css = await read(assetPath(".css"));
+
+    for (const token of [
+      "--mq-navy-900: #0A2540",
+      "--mq-blue-500: #0066FF",
+      "--mq-cyan-400: #00F2FE",
+      "--mq-purple-500: #7B2CBF",
+    ]) {
+      expect(css, token).toContain(token);
+    }
+
+    const html = await read("de/index.html");
+
+    expect(html).toContain('class="brand-accent"');
+    expect(html).toContain('class="eyebrow-index"');
+    /* Verläufe liegen im Stylesheet, nicht als Inline-Style (CSP style-src 'self'). */
+    expect(html).not.toContain('style="');
+
+    const icon = await read("brand/icon.svg");
+
+    expect(icon).toContain("linearGradient");
   });
 
   it("hält das JavaScript klein (Client-Budget)", async () => {

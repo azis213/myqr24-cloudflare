@@ -1,4 +1,5 @@
 import { displayScanUrl } from "../../config/scanOrigin";
+import { formatLocation, mapUrl } from "../../features/scanner/location";
 import {
   filterScanRows,
   isLinkUrl,
@@ -38,6 +39,8 @@ export interface ScansViewProps {
   onOpen: (row: ScanRow) => void;
   onToggle: (row: ScanRow) => void;
   onRemoveFromCache: (tagId: string) => void;
+  /** Entfernt einen Capture (Link/Text/WLAN) aus dem Geräte-Cache. */
+  onRemoveCapture?: (id: string) => void;
   onAdd: () => void;
   onRetry: () => void;
   onLogin?: () => void;
@@ -59,6 +62,7 @@ function ScanRowCard({
   onOpen,
   onToggle,
   onRemoveFromCache,
+  onRemoveCapture,
 }: {
   row: ScanRow;
   pending: boolean;
@@ -66,6 +70,7 @@ function ScanRowCard({
   onOpen: (row: ScanRow) => void;
   onToggle: (row: ScanRow) => void;
   onRemoveFromCache: (tagId: string) => void;
+  onRemoveCapture?: (id: string) => void;
 }) {
   const target = scanRowOpenTarget(row, now);
   const name = scanRowLabel(row);
@@ -78,6 +83,11 @@ function ScanRowCard({
         <h3>{name}</h3>
         <p className="scan-item-meta">
           {row.tagId && <code>{row.tagId}</code>}
+          {row.captureKind && (
+            <span className={`scan-badge scan-badge-${row.captureKind}`}>
+              {row.captureKind === "wlan" ? "WLAN" : row.captureKind === "link" ? "Link" : "Text"}
+            </span>
+          )}
           <span
             className={
               unreachable
@@ -101,6 +111,14 @@ function ScanRowCard({
             ) : (
               <>Text: <span className="scan-item-text">{row.url}</span></>
             )}
+          </p>
+        )}
+        {row.location && (
+          <p className="scan-item-position">
+            Position:{" "}
+            <a href={mapUrl(row.location)} rel="noreferrer" target="_blank">
+              {formatLocation(row.location)}
+            </a>
           </p>
         )}
         {unreachable && (
@@ -147,7 +165,7 @@ function ScanRowCard({
           <input
             aria-label={`${name} in der Sammlung`}
             checked={row.inAccount}
-            disabled={pending}
+            disabled={pending || row.collectionText === null}
             onChange={() => onToggle(row)}
             role="switch"
             type="checkbox"
@@ -156,10 +174,19 @@ function ScanRowCard({
             {pending ? "Speichern …" : row.inAccount ? "In Sammlung" : "In Sammlung speichern"}
           </span>
         </label>
+        {row.collectionText === null && (
+          <p className="scan-item-status">Zu lang für die Sammlung (max. 255 Zeichen).</p>
+        )}
         {row.inCache && (
-          <button className="button button-secondary" onClick={() => onRemoveFromCache(row.tagId ?? "")} type="button">
-            Aus Cache entfernen
-          </button>
+          row.captureKind ? (
+            <button className="button button-secondary" onClick={() => onRemoveCapture?.(row.id ?? "")} type="button">
+              Aus Cache entfernen
+            </button>
+          ) : (
+            <button className="button button-secondary" onClick={() => onRemoveFromCache(row.tagId ?? "")} type="button">
+              Aus Cache entfernen
+            </button>
+          )
         )}
       </div>
     </li>
@@ -178,6 +205,7 @@ export function ScansView({
   onOpen,
   onToggle,
   onRemoveFromCache,
+  onRemoveCapture,
   onAdd,
   onRetry,
   onLogin,
@@ -272,6 +300,7 @@ export function ScansView({
               key={row.key}
               now={now}
               onOpen={onOpen}
+              onRemoveCapture={onRemoveCapture}
               onRemoveFromCache={onRemoveFromCache}
               onToggle={onToggle}
               pending={pending.includes(row.key) || pending.includes(row.url)}

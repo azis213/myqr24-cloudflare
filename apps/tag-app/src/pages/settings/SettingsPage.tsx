@@ -43,6 +43,9 @@ export function SettingsPage() {
         <button className="button button-secondary" onClick={() => void signOut()} type="button">
           Abmelden
         </button>
+        <Link className="button button-secondary" to="/scanner">
+          Scanner-Optionen (dieses Gerät)
+        </Link>
         <Link className="button button-secondary" to="/benachrichtigungen">
           Benachrichtigungen
         </Link>

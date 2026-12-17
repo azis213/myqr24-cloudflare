@@ -28,14 +28,28 @@ export function HomePage({ install, showFixtures = usesFixtureData() }: HomePage
     <main className="home-page">
       <section className="intro-panel">
         <p className="eyebrow">Staging · TAG-App</p>
-        <h1>TAG-Ansicht auf Cloudflare testen</h1>
+        <h1>TAG scannen</h1>
         <p>
-          Der Edge Router leitet einen Scan mit signierter Bootstrap-URL auf <code>/tag/&lt;tagId&gt;</code> um.
-          Diese App prüft die Signatur serverseitig, lädt den Inhalt über die Application API und rendert das
-          TAG-Panel. Ein Login gibt es nicht: geschützte TAGs öffnen sich ausschließlich mit dem PIN des TAGs.
+          Lies einen QR-TAG direkt mit der Kamera dieses Geräts. Der Scan wird zuerst lokal gespeichert;
+          erst danach öffnest du ihn. Der Edge Router leitet den Scan mit signierter Bootstrap-URL auf{" "}
+          <code>/tag/&lt;tagId&gt;</code> um, diese App prüft die Signatur serverseitig und rendert das
+          TAG-Panel. Geschützte TAGs öffnen sich ausschließlich mit dem PIN des TAGs.
         </p>
+        <div className="scan-hero-actions">
+          <Link className="button button-primary button-hero" to="/scanner">
+            QR-TAG scannen
+          </Link>
+          <button
+            className="button button-secondary"
+            disabled
+            title="Web NFC folgt in einer späteren Version."
+            type="button"
+          >
+            NFC-TAG scannen <span className="scan-badge">bald</span>
+          </button>
+        </div>
         <p className="intro-actions">
-          <Link className="button button-primary" to="/tests">
+          <Link className="button button-secondary" to="/tests">
             Testfälle öffnen
           </Link>
         </p>

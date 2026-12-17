@@ -1,5 +1,6 @@
 import type { CollectionScan } from "../../api/collectionScans";
-import type { ScanEntry, ScanMode } from "../tagAccess/scanStore";
+import { captureCollectionText, type CaptureKind, type ScanCapture } from "../scanner/captureStore";
+import type { ScanEntry, ScanLocation, ScanMode } from "../tagAccess/scanStore";
 import { scanOpenTarget, type ScanOpenTarget } from "../tagAccess/scanOpen";
 
 /**
@@ -32,9 +33,21 @@ export interface ScanRow {
   inAccount: boolean;
   inCache: boolean;
   reachable?: boolean;
+  /** Anzeigename aus einem Cache-Eintrag (WLAN-SSID, Textvorschau). */
+  label?: string;
+  /** Gesetzt, wenn die Zeile aus `captures` stammt (Link/Text/WLAN). */
+  captureKind?: CaptureKind;
+  /** Sammlungstext eines Captures; `null` = zu lang (Schalter gesperrt). */
+  collectionText?: string | null;
+  /** Nur lokal gespeicherte Position (Opt-in, §3.9). */
+  location?: ScanLocation;
 }
 
-export function mergeScanRows(account: CollectionScan[], cache: ScanEntry[]): ScanRow[] {
+export function mergeScanRows(
+  account: CollectionScan[],
+  cache: ScanEntry[],
+  captures: ScanCapture[] = [],
+): ScanRow[] {
   const byTagId = new Map(cache.map((entry) => [entry.tagId, entry]));
   const consumed = new Set<string>();
   const rows: ScanRow[] = [];
@@ -71,6 +84,7 @@ export function mergeScanRows(account: CollectionScan[], cache: ScanEntry[]): Sc
       ...(entry.sessionExpiresAt ? { sessionExpiresAt: entry.sessionExpiresAt } : {}),
       scanStored: entry.scanStored,
       ...(item.reachable !== undefined ? { reachable: item.reachable } : {}),
+      ...(entry.location ? { location: entry.location } : {}),
       inAccount: true,
       inCache: true,
     });
@@ -95,6 +109,30 @@ export function mergeScanRows(account: CollectionScan[], cache: ScanEntry[]): Sc
     });
   }
 
+  // Weitere Scans (Link/Text/WLAN): nur im Cache, sofern nicht schon in der
+  // Sammlung – dort gewinnt der Account-Eintrag.
+  const accountUrls = new Set(account.map((item) => item.url));
+  for (const capture of captures) {
+    const text = captureCollectionText(capture);
+    if (text && accountUrls.has(text)) continue;
+    rows.push({
+      key: capture.id,
+      id: capture.id,
+      url: text ?? capture.label,
+      addedAt: capture.addedAt,
+      scannedAt: capture.scannedAt,
+      lastOpenedAt: capture.lastOpenedAt,
+      label: capture.label,
+      captureKind: capture.kind,
+      collectionText: text,
+      enabledFeatures: [],
+      scanStored: false,
+      inAccount: false,
+      inCache: true,
+      ...(capture.location ? { location: capture.location } : {}),
+    });
+  }
+
   return rows;
 }
 
@@ -108,9 +146,9 @@ export function isLinkUrl(value: string): boolean {
   }
 }
 
-/** Anzeigename: Cache-Name → `TAG <id>` → Hostname → Rohtext. */
+/** Anzeigename: Cache-Name → Capture-Label → `TAG <id>` → Hostname → Rohtext. */
 export function scanRowLabel(row: ScanRow): string {
-  const name = row.displayName?.trim();
+  const name = row.displayName?.trim() || row.label?.trim();
   if (name) return name;
   if (row.tagId) return `TAG ${row.tagId}`;
   try {
@@ -160,6 +198,9 @@ export function parseScanRowSort(value: string | null): ScanRowSort {
  * ohne Cache nur der Link – und nur, wenn er `http(s)` ist.
  */
 export function scanRowOpenTarget(row: ScanRow, now = Date.now()): ScanOpenTarget {
+  if (row.captureKind) {
+    return row.captureKind === "link" && isLinkUrl(row.url) ? { kind: "scan", url: row.url } : { kind: "unavailable" };
+  }
   if (!row.inCache) {
     return isLinkUrl(row.url) ? { kind: "scan", url: row.url } : { kind: "unavailable" };
   }

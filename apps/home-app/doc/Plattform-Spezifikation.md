@@ -668,24 +668,34 @@ Einbindung:
 <link rel="manifest" href="/manifest.webmanifest" />
 ```
 
-- Die Marke besteht aus **Icon + Wortmarke** `myQR24` (Inter 700, `letter-spacing -0.02em`, Farbe `#12372a`). Icon 28 px, Abstand 10 px, Gesamthöhe in der Kopfzeile 32 px.
-- Das Icon wird **nicht** verzerrt, beschnitten oder umgefärbt. Auf dunklem Grund wird die PNG-Fassung mit eigener grüner Fläche verwendet (das PNG bringt den Hintergrund mit).
+- Die Marke besteht aus **Icon + Wortmarke**: „my" in Deep Navy (`#0A2540`), „QR24" als Verlauf von Cyber Blue (`#0066FF`) nach Digital Purple (`#7B2CBF`), Unterzeile „QR Scanner & Generator" nur im Footer. Icon 28 px, Wortmarke 1,15 rem/700, `letter-spacing -0.03em`, Abstand 10 px.
+- **Fallback der Wortmarke:** ohne `background-clip: text` (alte Browser, Windows-Kontrastmodus) erscheint „QR24" einfarbig in Cyber Blue. Der Text ist nie unsichtbar; der Verlauf liegt ausschließlich im Stylesheet (keine Inline-Styles, CSP `style-src 'self'`).
+- Das Icon wird **nicht** verzerrt oder beschnitten. Es bringt seinen eigenen Verlaufs-Hintergrund mit (Radius 24 % = 46 px bei 192 px), funktioniert also auf hellem wie dunklem Grund.
 - `og:image` (1200 × 630) wird aus `icon.svg` + Wortmarke erzeugt (Build-Schritt), nicht aus dem 1,2-MB-Original.
+- Nach einer Änderung an `icon.svg`: `npm run brand:assets --workspace=@myqr24/home-app` erzeugt `qr-icon-192.png` und `qr-icon-512.png` neu (nutzt `sharp` aus dem Workspace). Die PNGs sind eingecheckt; der Build braucht `sharp` nicht.
 
 ### 8.2 Farbtokens (aus dem Logo abgeleitet)
 
 | Token | Wert | Herkunft / Verwendung |
 | --- | --- | --- |
-| `--mq-green-900` | `#12372a` | Logo-Hintergrund, Überschriften, Primärbutton |
-| `--mq-gold-500` | `#f5c85b` | Logo-Akzent, Statusmarker, aktive Linien |
-| `--mq-paper` | `#f6f7f2` | Seitenhintergrund (Logo-Innenfläche) |
-| `--mq-surface` | `#ffffff` | Karten, Formulare |
-| `--mq-text` | `#18221d` | Fließtext |
-| `--mq-text-2` | `#59675f` | Sekundärtext, Labels |
-| `--mq-border` | `#d7ddd4` | 1-px-Linien, Tabellen, Raster |
-| `--mq-focus` | `#0b6bcb` | Fokusring |
-| `--mq-danger` | `#a3271f` | Fehler, Sperren |
-| `--mq-ok` | `#1d6f4a` | aktiv, freigegeben |
+| `--mq-navy-900` | `#0A2540` | Deep Navy: Überschriften, dunkle Sektion, QR-Dunkelton, Primärtext auf hell |
+| `--mq-blue-500` | `#0066FF` | Cyber Blue: Links, Eyebrows, Fokusring, aktive Linien |
+| `--mq-blue-600` | `#0052CC` | Hover für Links und Primärbutton |
+| `--mq-blue-050` | `#EAF2FF` | Chips, Tabellenkopf, Hinweisflächen, Staging-Banner |
+| `--mq-cyan-400` | `#00F2FE` | Scan Cyan: **nur dekorativ** (Scan-Linie, Glow, Hairline) – nie Textfarbe auf Weiß |
+| `--mq-purple-500` | `#7B2CBF` | Digital Purple: Gradient-Ende der Wortmarke, Rahmen der empfohlenen Stufe |
+| `--mq-gradient` | `linear-gradient(90deg, blue-500, purple-500)` | Wortmarke, Empfehlungsrahmen |
+| `--mq-paper` | `#F4F7FC` | Seitenhintergrund |
+| `--mq-surface` | `#FFFFFF` | Karten, Formulare |
+| `--mq-text` | `#0F1B2D` | Fließtext |
+| `--mq-text-2` | `#5A6B84` | Sekundärtext, Labels |
+| `--mq-border` | `#DCE4F0` | 1-px-Linien, Tabellen, Raster |
+| `--mq-focus` | `#0066FF` | Fokusring |
+| `--mq-danger` | `#B3261E` | Fehler, Sperren |
+| `--mq-ok` | `#0E7A5F` | aktiv, freigegeben (Semantik bleibt grün) |
+
+Kontrast (WCAG 2.2 AA, ≥ 4.5:1 auf Weiß): Navy 15,6 · Blau 4,8 · Violett 7,1 · Sekundärtext 5,4 · OK 5,0.
+Cyan (`#00F2FE`) erreicht auf Weiß nur ~1,2:1 und ist deshalb **ausschließlich** Dekoration (Linien, Glow), nie Text oder Fläche mit Text.
 
 Regel: Farben nur als Token, nie im Template.
 
@@ -696,37 +706,39 @@ Regel: Farben nur als Token, nie im Template.
 | Überschriften | `Inter` 650–750 | 40–56 px / 28–34 px | **keine** Serifenschrift; technische Klarheit |
 | Fließtext | `Inter` | 16–18 px, `line-height 1.6` | max. 72 Zeichen |
 | Technische Kennungen (`tagId`, Codes, PIN-Masken) | `JetBrains Mono` (SIL OFL, self-hosted) | 13–15 px | `letter-spacing .02em` |
-| Labels/Eyebrow | `Inter` 600 | 12 px | `letter-spacing .12em`, uppercase |
+| Labels/Eyebrow | `Inter` 600 | 11 px | `letter-spacing .18em`, uppercase, Farbe `--mq-blue-500`; Kapitelnummer als `01 \| …` |
 
 ### 8.4 Formensprache
 
-- **Radien klein:** Buttons und Karten `8px`, Eingabefelder `6px`, keine Pillen.
-- **Kanten statt Schatten:** 1-px-Rahmen, `box-shadow` nur bei Fokus (Ring).
-- **Raster sichtbar:** 12-Spalten-Raster mit `max-width: 1120px`; Sektionen werden durch 1-px-Linien getrennt, nicht durch große Abstände allein.
+- **Radien:** Karten `14px`, Buttons und Eingabefelder `10px`, Chips als Pille (`999px`), App-Icon `24 %` (`46 px` bei 192 px). Keine Pillen-Buttons.
+- **Kanten statt Schatten:** 1-px-Rahmen, `box-shadow` nur bei Fokus (Ring) und als Scan-Linien-Glow am QR.
+- **Raster sichtbar:** 12-Spalten-Raster mit `max-width: 1120px`; Sektionen werden durch 1-px-Linien getrennt. Hero und Abschluss-Sektion tragen zusätzlich das **Blueprint-Raster** (24-px-Hairlines, per CSS-Verlauf, kein Bild).
+- **Verläufe nur als Marke:** ausschließlich Wortmarke „QR24", App-Icon, Scan-Linie und der Rahmen der empfohlenen Preisstufe. Keine Verlaufs-Buttons, keine Verlaufsflächen.
 - **Monospace für Daten:** `tagId`, Zeitstempel, Region-Codes, Fehlercodes.
 - **Statuschips:** `aktiv`, `PIN-geschützt`, `Freigabe bis 14:35`, `Region: Europa` – farbcodiert, aber immer mit Text (nicht nur Farbe).
-- **Kein Dekor:** keine Illustrationsblumen, keine gedrehten Fotos, keine Verläufe. Ein einziges optionales Muster: QR-Raster in `--mq-border` in Sektionsecken.
+- **Kein Dekor:** keine Illustrationen, keine gedrehten Fotos. Einziges Muster: das Blueprint-Raster aus dem Brand-Sheet.
 
 ### 8.5 Komponenten
 
 | Komponente | Regeln |
 | --- | --- |
-| `.btn-primary` | `#12372a`, weiße Schrift, 8 px Radius, Höhe 48 px |
-| `.btn-secondary` | transparent, 1 px `--mq-border`, Text `#12372a` |
-| `.btn-link` | Textlink, unterstrichen, `text-underline-offset 4px` |
-| `.card` | weiß, 1 px Rahmen, 8 px Radius, Innenabstand 24 px |
+| `.btn-primary` | `--mq-blue-500` (Cyber Blue), weiße Schrift, 10 px Radius, Höhe 48 px, Hover `--mq-blue-600` |
+| `.btn-secondary` | transparent, 1 px `--mq-border`, Text `--mq-navy-900`, Hover-Rahmen `--mq-blue-500` |
+| `.btn-link` | Textlink in Navy, 2-px-Unterstrich in Cyber Blue, Hover Digital Purple |
+| `.card` | weiß, 1 px Rahmen, 14 px Radius, Innenabstand 24 px |
 | `.spec-table` | Tabelle mit 1-px-Linien, Kopf in `--mq-text-2`, Monospace-Werte |
-| `.tag-chip` | Monospace-Wert in `--mq-paper` mit 1-px-Rahmen |
+| `.tag-chip` | Monospace-Wert in `--mq-blue-050` als Pille mit 1-px-Rahmen |
 | `.status-dot` | 8 px Punkt + Text (nie nur Farbe) |
 | `.flow` | horizontale Schrittkette mit Pfeilen, bricht mobil untereinander |
 | `.mock-tag` | Telefon-/Karten-Mockup mit QR, Pflichtangaben: `tagId`, Status, Region |
-| `.sticky-cta` | fixierte Leiste unten, 8 px Radius oben |
+| `.sticky-cta` | fixierte Leiste unten, 14 px Radius oben, 1-px-Rahmen |
 | `.lang-switch` | `<details>`-Menü mit Sprachliste |
 | `.accordion` | `<details>/<summary>` |
 
 ### 8.6 Barrierefreiheit
 
 - WCAG 2.2 AA, Kontrast ≥ 4.5:1, Touch-Ziele ≥ 44 px, Fokus immer sichtbar.
+- Cyan ist reine Dekoration (Scan-Linie, Glow) und trägt nie Text. Verläufe haben einen einfarbigen Fallback (`@supports`, `forced-colors`).
 - Statusinformationen nie ausschließlich über Farbe; Freigabe-Restzeit zusätzlich als Text.
 - Layout funktioniert vollständig ohne JavaScript; JS nur für Komfort (Sticky-CTA, Sprachvorbelegung, PIN-Feld-Autoformat).
 - `prefers-reduced-motion` deaktiviert Bewegungen.
@@ -786,7 +798,7 @@ S14 Abschluss-CTA + Sticky-CTA + Footer
 
 | Element | Text |
 | --- | --- |
-| `h1` | `Ein TAG.` / `Jeder Zweck.` / `Ein Scan.` (dritte Zeile in `--mq-gold-500` hervorgehoben) |
+| `h1` | `Ein TAG.` / `Jeder Zweck.` / `Ein Scan.` (durchgehend Deep Navy `--mq-navy-900`; Akzente tragen nur Wortmarke und Scan-Linie) |
 | Lead | `myQR24 verbindet QR- und NFC-TAGs mit Inhalten, die du jederzeit änderst – am Koffer, an der Heizung, an der Maschine oder am Veranstaltungsort. Besucher scannen ohne App. Du entscheidest, was sichtbar ist, wie lange und für wen.` |
 | Primär-CTA | `TAG anlegen` → `{ACCOUNT_BASE_URL}/register?…&lang=de` |
 | Sekundär-CTA | `Funktionen ansehen` → `#funktionen` |

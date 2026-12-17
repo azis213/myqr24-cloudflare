@@ -1,6 +1,8 @@
 import { groupScans, sortScans, type ScanEntry, type ScanGrouping, type ScanSort } from "../../features/tagAccess/scanStore";
 import { scanOpenTarget } from "../../features/tagAccess/scanOpen";
 import { displayScanUrl } from "../../config/scanOrigin";
+import type { ScanCapture } from "../../features/scanner/captureStore";
+import { formatLocation, mapUrl } from "../../features/scanner/location";
 
 /**
  * Scanlist (Spezifikation 1.4, §3.6): geräteseitige Übersicht der gespeicherten
@@ -18,9 +20,13 @@ export interface ScanListViewProps {
   state: ScanListState;
   sort: ScanSort;
   group: ScanGrouping;
+  /** Weitere Scans (Link/Text/WLAN) aus dem Geräte-Cache. */
+  captures: ScanCapture[];
   /** Zeile über der Liste: „Scans verwalten: <Label>". */
   manageLabel: string;
   onManage: () => void;
+  onSaveCapture: (capture: ScanCapture) => void;
+  onRemoveCapture: (id: string) => void;
   onSortChange: (sort: ScanSort) => void;
   onGroupChange: (group: ScanGrouping) => void;
   onOpen: (tagId: string) => void;
@@ -68,7 +74,7 @@ function ScanCard({
         <h3>{name}</h3>
         <p className="scan-item-meta">
           <code>{entry.tagId}</code>
-          <span className="scan-badge">{entry.mode === "pin" ? "PIN" : "öffentlich"}</span>
+          <span className="scan-badge">{entry.mode === "pin" ? "PIN" : entry.mode === "public" ? "öffentlich" : "unbekannt"}</span>
           {entry.enabledFeatures[0] && <span className="scan-badge">{entry.enabledFeatures[0]}</span>}
           {extraFeatures.map((feature) => (
             <span className="scan-badge" key={feature}>{feature}</span>
@@ -81,6 +87,14 @@ function ScanCard({
           </p>
         )}
         <p className="scan-item-status">{status}</p>
+        {entry.location && (
+          <p className="scan-item-position">
+            Position:{" "}
+            <a href={mapUrl(entry.location)} rel="noreferrer" target="_blank">
+              {formatLocation(entry.location)}
+            </a>
+          </p>
+        )}
         <dl className="scan-item-times">
           <div>
             <dt>Hinzugefügt</dt>
@@ -137,12 +151,93 @@ function ScanRows({
   );
 }
 
+const CAPTURE_LABEL: Record<ScanCapture["kind"], string> = {
+  link: "Link",
+  text: "Text",
+  wlan: "WLAN",
+};
+
+function CaptureCard({
+  capture,
+  onSave,
+  onRemove,
+}: {
+  capture: ScanCapture;
+  onSave: (capture: ScanCapture) => void;
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <li className="scan-item" data-capture-id={capture.id}>
+      <div className="scan-item-main">
+        <h3>{capture.label}</h3>
+        <p className="scan-item-meta">
+          <span className={`scan-badge scan-badge-${capture.kind}`}>{CAPTURE_LABEL[capture.kind]}</span>
+          {capture.host && <span className="scan-badge">{capture.host}</span>}
+        </p>
+        {capture.kind === "link" && capture.url && (
+          <p className="scan-item-url">
+            Link: <a href={capture.url} rel="noreferrer">{displayScanUrl(capture.url)}</a>
+          </p>
+        )}
+        {capture.kind === "wlan" && capture.wlan && (
+          <p className="scan-item-status">
+            Sicherheit: {capture.wlan.security === "nopass" ? "offen" : capture.wlan.security}
+            {capture.wlan.hasPassword ? " · Passwort im Code (nicht gespeichert)" : " · ohne Passwort"}
+            {capture.wlan.hidden ? " · versteckt" : ""}
+          </p>
+        )}
+        {capture.kind === "text" && capture.value && (
+          <p className="scan-item-text">{capture.value}</p>
+        )}
+        {capture.location && (
+          <p className="scan-item-position">
+            Position:{" "}
+            <a href={mapUrl(capture.location)} rel="noreferrer" target="_blank">
+              {formatLocation(capture.location)}
+            </a>
+          </p>
+        )}
+        <dl className="scan-item-times">
+          <div>
+            <dt>Hinzugefügt</dt>
+            <dd>{formatDate(capture.addedAt) ?? "–"}</dd>
+          </div>
+          <div>
+            <dt>Zuletzt gescannt</dt>
+            <dd>{formatDate(capture.scannedAt) ?? "–"}</dd>
+          </div>
+          <div>
+            <dt>Zuletzt geöffnet</dt>
+            <dd>{formatDate(capture.lastOpenedAt) ?? "–"}</dd>
+          </div>
+        </dl>
+      </div>
+      <div className="scan-item-actions">
+        {capture.kind === "link" && capture.url && (
+          <a className="button button-primary" href={capture.url} rel="noreferrer" target="_blank">
+            Öffnen
+          </a>
+        )}
+        <button className="button button-secondary" onClick={() => onSave(capture)} type="button">
+          TAG speichern
+        </button>
+        <button className="button button-secondary" onClick={() => onRemove(capture.id)} type="button">
+          Entfernen
+        </button>
+      </div>
+    </li>
+  );
+}
+
 export function ScanListView({
   state,
   sort,
   group,
+  captures,
   manageLabel,
   onManage,
+  onSaveCapture,
+  onRemoveCapture,
   onSortChange,
   onGroupChange,
   onOpen,
@@ -198,7 +293,7 @@ export function ScanListView({
         </section>
       )}
 
-      {state.kind === "ready" && entries.length === 0 && (
+      {state.kind === "ready" && entries.length === 0 && captures.length === 0 && (
         <section className="content-card">
           <h2>Noch kein TAG gescannt</h2>
           <p>Scanne einen TAG – danach erscheint er hier auf diesem Gerät.</p>
@@ -222,7 +317,28 @@ export function ScanListView({
         <ScanRows  entries={entries} now={now} onOpen={onOpen} onRemove={onRemove} />
       )}
 
-      {state.kind === "ready" && entries.length > 0 && (
+      {state.kind === "ready" && captures.length > 0 && (
+        <section className="scan-group" aria-labelledby="scan-captures-heading">
+          <h2 id="scan-captures-heading">
+            Weitere Scans <span className="scan-group-count">{captures.length}</span>
+          </h2>
+          <p className="scanlist-hint">
+            Fremde Links, WLAN-Codes und Texte – nur auf diesem Gerät. WLAN-Passwörter werden nicht gespeichert.
+          </p>
+          <ul className="scan-list">
+            {captures.map((capture) => (
+              <CaptureCard
+                capture={capture}
+                key={capture.id}
+                onRemove={onRemoveCapture}
+                onSave={onSaveCapture}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {state.kind === "ready" && (entries.length > 0 || captures.length > 0) && (
         <footer className="scanlist-foot">
           <button className="button button-secondary" onClick={onClearAll} type="button">
             Alle Scans von diesem Gerät entfernen
