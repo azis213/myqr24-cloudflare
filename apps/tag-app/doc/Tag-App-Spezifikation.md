@@ -31,28 +31,28 @@ unter `apps/tag-app/src/rendering/`.
 
 ### 1.2 Was hier spezifiziert wird
 
-| Bereich | Ergebnis |
-| --- | --- |
-| Zugang | Wer darf was ohne Anmeldung sehen; wie führt der Weg in die angemeldete App (PKCE-Handoff, Rückweg nach der Anmeldung) |
-| Scanlist | Geräteseitige Liste der gespeicherten Scans (`/scanlist`): Sortierung nach Datum, optionale Gruppierung nach Features, Öffnen nur mit gültigem Token, PIN-Reentry ohne neuen Scan |
-| Navigation | Feste Seitenleiste links auf dem Desktop, Drawer auf dem Gerät; Menüpunkte `Meine Tags`, `TAG erstellen`, `Tarife`, `Zahlungen`, `Einstellungen`, `Benachrichtigungen`, `Hilfe` |
-| Meine Tags | Gruppen nach Zustand, Suche, Sortierung, Filter, Kachel, Zustände, Mobilverhalten |
-| TAG erstellen | Vier-Schritt-Assistent: **Typ → Details → Tarif → Prüfen**, je TAG-Art unterschiedliche Detailfelder |
-| TAG-Detail | Gemeinsamer Kopf, Unter-Navigation, Kennzahlen je TAG-Art inklusive **TAG-Speicher** |
-| Tarife | Eine Datenquelle und eine Darstellung für Startseite **und** TAG-App, Kauf-Einstieg per Klick auf einen Tarif |
-| Checkout | Erstellen ohne Zahlung, Bezahlvorgang in Staging simuliert, Free sofort aktiv |
-| Laufzeit und Löschung | Free-Deaktivierung, Kulanz, bezahlte TAGs werden nie wegen Speicher gelöscht (Details in der Matrix) |
+| Bereich                | Ergebnis                                                                                                                                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Zugang                 | Wer darf was ohne Anmeldung sehen; wie führt der Weg in die angemeldete App (PKCE-Handoff, Rückweg nach der Anmeldung)                                                                        |
+| Scanlist               | Geräteseitige Liste der gespeicherten Scans (`/scanlist`): Sortierung nach Datum, optionale Gruppierung nach Features, Öffnen nur mit gültigem Token, PIN-Reentry ohne neuen Scan          |
+| Navigation             | Feste Seitenleiste links auf dem Desktop, Drawer auf dem Gerät; Menüpunkte `Meine Tags`, `TAG erstellen`, `Tarife`, `Zahlungen`, `Einstellungen`, `Benachrichtigungen`, `Hilfe` |
+| Meine Tags             | Gruppen nach Zustand, Suche, Sortierung, Filter, Kachel, Zustände, Mobilverhalten                                                                                                              |
+| TAG erstellen          | Vier-Schritt-Assistent: **Typ → Details → Tarif → Prüfen**, je TAG-Art unterschiedliche Detailfelder                                                                                  |
+| TAG-Detail             | Gemeinsamer Kopf, Unter-Navigation, Kennzahlen je TAG-Art inklusive **TAG-Speicher**                                                                                                      |
+| Tarife                 | Eine Datenquelle und eine Darstellung für Startseite **und** TAG-App, Kauf-Einstieg per Klick auf einen Tarif                                                                            |
+| Checkout               | Erstellen ohne Zahlung, Bezahlvorgang in Staging simuliert, Free sofort aktiv                                                                                                                   |
+| Laufzeit und Löschung | Free-Deaktivierung, Kulanz, bezahlte TAGs werden nie wegen Speicher gelöscht (Details in der Matrix)                                                                                           |
 
 ### 1.3 Abgrenzung zu den anderen Anwendungen
 
-| Anwendung | Verantwortung | Nicht hier |
-| --- | --- | --- |
-| `home-app` (`www.myqr24.com`) | Öffentliche Website, Preisleiter, Erklärungen, Einstieg „TAG anlegen" | Keine TAG-Verwaltung, keine Anmeldung, keine Sitzung |
-| `account-app` (`account.myqr24.com`) | Registrierung, Login, Session, Region des Kontos | Keine TAG-Fachlogik |
-| `tag-app` (**hier**) | Verwaltung **und** öffentliche TAG-Ansicht | Keine Konto-, Passwort- oder Regionenverwaltung |
-| `edge-router` | Scan-URL auflösen, `tagId` prüfen, sicher weiterleiten | Keine Inhalte, keine Stufen, keine Sitzungen |
-| TAG Application API (`apps/tag-app/workers/app-api.ts`) | Autorisierung, Inhalte, Quoten, Entitlements, Belege | Keine UI-Entscheidungen |
-| TCP/TCC | Registry, Vorfertigung, Vorratsblöcke | Keine Personendaten, keine Inhalte (siehe Plattform-Spez 19.8) |
+| Anwendung                                                 | Verantwortung                                                            | Nicht hier                                                     |
+| --------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| `home-app` (`www.myqr24.com`)                         | Öffentliche Website, Preisleiter, Erklärungen, Einstieg „TAG anlegen" | Keine TAG-Verwaltung, keine Anmeldung, keine Sitzung           |
+| `account-app` (`account.myqr24.com`)                  | Registrierung, Login, Session, Region des Kontos                         | Keine TAG-Fachlogik                                            |
+| `tag-app` (**hier**)                              | Verwaltung **und** öffentliche TAG-Ansicht                        | Keine Konto-, Passwort- oder Regionenverwaltung                |
+| `edge-router`                                           | Scan-URL auflösen, `tagId` prüfen, sicher weiterleiten               | Keine Inhalte, keine Stufen, keine Sitzungen                   |
+| TAG Application API (`apps/tag-app/workers/app-api.ts`) | Autorisierung, Inhalte, Quoten, Entitlements, Belege                     | Keine UI-Entscheidungen                                        |
+| TCP/TCC                                                   | Registry, Vorfertigung, Vorratsblöcke                                   | Keine Personendaten, keine Inhalte (siehe Plattform-Spez 19.8) |
 
 ### 1.4 Grundsätze
 
@@ -69,21 +69,20 @@ unter `apps/tag-app/src/rendering/`.
 
 ## 2. Begriffe (verbindlich)
 
-| Begriff | Bedeutung |
-| --- | --- |
-| **TAG** | Ein physischer oder gedruckter Code mit `tagId`; technisch ein Datensatz in D1 plus Inhalte in R2 |
-| **TAG-Art** (Preset) | Startkonfiguration: `dynamic-link`, `lost-found`, `content-vault`, `event` („Veranstaltung") |
-| **Feature** | Additive Fähigkeit am TAG (`tag-vault`, `tag-guestbook`, `release`, `tag-chat`, `redirect`) |
-| **Stufe** (Tier) | `free`, `starter`, `standard`, `comfort`, `premium`, `all` – Preis und Grenzen je TAG |
-| **Entitlement** | Der bezahlte oder befristete Anspruch eines TAGs: Stufe, `config_version`, `valid_until` |
-| **TAG-Speicher** | Belegter Speicher des TAGs (Medien in R2) gegen die Grenze der Stufe plus Erweiterungen |
-| **Test-Slot** | Genau ein Free-TAG pro Konto darf gleichzeitig `active` sein |
-| **Entwurf** (`draft`) | TAG-Datensatz ohne abgeschlossene Zahlung; nicht öffentlich, jederzeit löschbar |
-| **Scanlist** | Geräteseitige Liste der gespeicherten Scans (`/scanlist`, 3.6) – nur Metadaten, keine Inhalte, keine Tokens |
+| Begriff                                | Bedeutung                                                                                                                                 |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| **TAG**                          | Ein physischer oder gedruckter Code mit `tagId`; technisch ein Datensatz in D1 plus Inhalte in R2                                       |
+| **TAG-Art** (Preset)             | Startkonfiguration: `dynamic-link`, `lost-found`, `content-vault`, `event` („Veranstaltung")                                     |
+| **Feature**                      | Additive Fähigkeit am TAG (`tag-vault`, `tag-guestbook`, `release`, `tag-chat`, `redirect`)                                    |
+| **Stufe** (Tier)                 | `free`, `starter`, `standard`, `comfort`, `premium`, `all` – Preis und Grenzen je TAG                                        |
+| **Entitlement**                  | Der bezahlte oder befristete Anspruch eines TAGs: Stufe, `config_version`, `valid_until`                                              |
+| **TAG-Speicher**                 | Belegter Speicher des TAGs (Medien in R2) gegen die Grenze der Stufe plus Erweiterungen                                                   |
+| **Test-Slot**                    | Genau ein Free-TAG pro Konto darf gleichzeitig `active` sein                                                                            |
+| **Entwurf** (`draft`)          | TAG-Datensatz ohne abgeschlossene Zahlung; nicht öffentlich, jederzeit löschbar                                                         |
+| **Scanlist**                     | Geräteseitige Liste der gespeicherten Scans (`/scanlist`, 3.6) – nur Metadaten, keine Inhalte, keine Tokens                           |
 | **Cache-TAG / Scanlist-Eintrag** | Ein im Browser des Geräts gescannter TAG, der (noch) keinem Konto gehört; in v1 in der Scanlist sichtbar, Übernahme (G2) folgt Phase 2 |
-| **Übernahme** | Ein Scanlist-Eintrag wird in das Konto übertragen (Claim/Transfer), Phase 2 |
-| **Beleg** | `payment_intents` + `payment_events` eines Kaufs, in Staging mit Kennzeichen `SIMULATION` |
-
+| **Übernahme**                   | Ein Scanlist-Eintrag wird in das Konto übertragen (Claim/Transfer), Phase 2                                                              |
+| **Beleg**                        | `payment_intents` + `payment_events` eines Kaufs, in Staging mit Kennzeichen `SIMULATION`                                           |
 
 ---
 
@@ -95,34 +94,33 @@ Die Verwaltung ist **vollständig** angemeldet. Ein TAG entsteht nur im Konto, w
 (Vorratsblock, Zähler), Region, Quote und Entitlement Zustand sind – also D1-Zustand, der einen
 Besitzer braucht.
 
-| Element | Festlegung |
-| --- | --- |
-| Sitzung | Bearer-Token aus `POST /api/v1/token` (PKCE), Aufbewahrung in `sessionStorage` je Tab |
-| Prüfung | `GET /api/v1/session` vor jedem Verwaltungsaufruf; `401` → neue Anmeldung |
-| Region | Aus dem Konto, **nicht** frei wählbar; Abweichung → `region_mismatch` |
+| Element             | Festlegung                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sitzung             | Bearer-Token aus `POST /api/v1/token` (PKCE), Aufbewahrung in `sessionStorage` je Tab                                                                                                        |
+| Prüfung            | `GET /api/v1/session` vor jedem Verwaltungsaufruf; `401` → neue Anmeldung                                                                                                                   |
+| Region              | Aus dem Konto, **nicht** frei wählbar; Abweichung → `region_mismatch`                                                                                                                  |
 | Eigene TAGs ansehen | **Benutzer-Session genügt** – ohne Scan-Signatur und ohne Edge-Router über `/tags/{tagId}/preview` (Rendering-Spez §2.2). Fremde TAGs brauchen den Scan-Weg; ohne beides kein Inhalt |
-| Abmelden | Token löschen **und** IdP-Session löschen (`POST /api/v1/logout`), dann `/` |
-| Kontowechsel | neuer PKCE-Durchlauf, alter Tab verliert die Sitzung |
+| Abmelden            | Token löschen **und** IdP-Session löschen (`POST /api/v1/logout`), dann `/`                                                                                                          |
+| Kontowechsel        | neuer PKCE-Durchlauf, alter Tab verliert die Sitzung                                                                                                                                             |
 
 ### 3.2 Ohne Anmeldung (Gast) – Stufenplan
 
 Der Gast-Modus ist bewusst **gestuft**: v1 enthält G0 (keine Verwaltung ohne Anmeldung) und die
 Scanlist G1; Übernahme (G2) und lokale TAG-Erstellung (G3) folgen später.
 
-| Stufe | Umfang | Status |
-| --- | --- | --- |
-| **G0 (v1)** | Keine Verwaltung ohne Anmeldung. `/tags*` leitet auf die Anmeldung um und kehrt danach an die gewünschte Stelle zurück. Öffentliche TAG-Ansicht `/tag/{tagId}` funktioniert ohne Konto (bestehendes Rendering). **Eigene TAGs** sieht der Besitzer angemeldet ohne Scan über `/tags/{tagId}/preview` (Rendering-Spez §2.2). | **v1** |
-| **G1 (v1) – Scanlist** | Geräteseitige Liste **aller gespeicherten Scans** unter `/scanlist` (3.6): Metadaten je Scan, sortierbar nach Datum, optional gruppiert nach Features. Öffnen nur mit gültigem Access-Token; für PIN-TAGs nach PIN-Eingabe ohne neuen Scan. Kein Erstellen, kein Bearbeiten, kein Bezahlen. | **v1** |
-| **G2 (Phase 2)** | **Übernahme** einzelner Scanlist-Einträge in das angemeldete Konto (explizit per Knopfdruck, mit Bestätigung und Ergebnisliste) | geplant |
-| **G3 (Phase 3)** | „Meine TAGs" aus lokal gespeicherten, selbst erstellten TAGs ohne Konto | zurückgestellt |
+| Stufe                         | Umfang                                                                                                                                                                                                                                                                                                                                       | Status          |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| **G0 (v1)**             | Keine Verwaltung ohne Anmeldung. `/tags*` leitet auf die Anmeldung um und kehrt danach an die gewünschte Stelle zurück. Öffentliche TAG-Ansicht `/tag/{tagId}` funktioniert ohne Konto (bestehendes Rendering). **Eigene TAGs** sieht der Besitzer angemeldet ohne Scan über `/tags/{tagId}/preview` (Rendering-Spez §2.2). | **v1**    |
+| **G1 (v1) – Scanlist** | Geräteseitige Liste **aller gespeicherten Scans** unter `/scanlist` (3.6): Metadaten je Scan, sortierbar nach Datum, optional gruppiert nach Features. Öffnen nur mit gültigem Access-Token; für PIN-TAGs nach PIN-Eingabe ohne neuen Scan. Kein Erstellen, kein Bearbeiten, kein Bezahlen.                                      | **v1**    |
+| **G2 (Phase 2)**        | **Übernahme** einzelner Scanlist-Einträge in das angemeldete Konto (explizit per Knopfdruck, mit Bestätigung und Ergebnisliste)                                                                                                                                                                                                     | geplant         |
+| **G3 (Phase 3)**        | „Meine TAGs" aus lokal gespeicherten, selbst erstellten TAGs ohne Konto                                                                                                                                                                                                                                                                     | zurückgestellt |
 
 **Verbindliche Regeln für G1/G2 (schon jetzt festgelegt, damit nichts falsch wächst):**
 
 1. Ein Scanlist-Eintrag (Cache-TAG) liegt in **IndexedDB** (`myqr24.tags`), nie in einem Cookie und
    nie im Service-Worker-Cache; er verschwindet mit „Gerät vergessen" restlos.
 2. Ein Scanlist-Eintrag ist **kein** TAG im Sinne der Verwaltung: keine Stufe, keine Quote. Erlaubte
-   Aktionen im Gast-Modus sind ausschließlich `ansehen`, `PIN erneut eingeben`, `aus Liste
-   entfernen` und `in Konto übernehmen` (G2) – kein Erstellen, Bearbeiten, Bezahlen.
+   Aktionen im Gast-Modus sind ausschließlich `ansehen`, `PIN erneut eingeben`, `aus Liste entfernen` und `in Konto übernehmen` (G2) – kein Erstellen, Bearbeiten, Bezahlen.
 3. Ein Gerät kann nur TAGs anbieten, deren Sichtbarkeit es beim Scan erhalten hat. Verweigert der
    Server den Zugang (`404`, PIN gewechselt, TAG gesperrt oder deaktiviert), bleibt der Eintrag
    sichtbar, ist aber nicht öffenbar und wird als „Zugang beendet" gekennzeichnet.
@@ -135,21 +133,20 @@ Scanlist G1; Übernahme (G2) und lokale TAG-Erstellung (G3) folgen später.
 
 ### 3.3 Was ohne Anmeldung auf keinen Fall passiert
 
-| Aktion | Ohne Anmeldung |
-| --- | --- |
-| Eigene TAGs listen (`/tags`) | nein – Anmeldung |
-| TAG erstellen (`/tags/new`) | nein – Anmeldung, auch nicht als Entwurf |
-| Tarife ansehen | **ja** – öffentlich, cachebar (gleiche Daten wie `home-app`) |
-| Öffentliche TAG-Seite ansehen | ja – bestehendes Rendering |
-| Konto, Zahlungen, Belege | nein |
-| Scanlist anzeigen (`/scanlist`) | **ja** – nur geräteseitige Metadaten, ohne Anmeldung |
-| TAG aus der Scanlist öffnen | ja – **nur** mit gültigem Access-Token; PIN-TAGs nach PIN-Eingabe ohne neuen Scan (3.6) |
-| Scanlist-Eintrag übernehmen (G2) | ja, aber die Übernahme verlangt Anmeldung (G2) |
+| Aktion                            | Ohne Anmeldung                                                                                  |
+| --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Eigene TAGs listen (`/tags`)    | nein – Anmeldung                                                                               |
+| TAG erstellen (`/tags/new`)     | nein – Anmeldung, auch nicht als Entwurf                                                       |
+| Tarife ansehen                    | **ja** – öffentlich, cachebar (gleiche Daten wie `home-app`)                          |
+| Öffentliche TAG-Seite ansehen    | ja – bestehendes Rendering                                                                     |
+| Konto, Zahlungen, Belege          | nein                                                                                            |
+| Scanlist anzeigen (`/scanlist`) | **ja** – nur geräteseitige Metadaten, ohne Anmeldung                                    |
+| TAG aus der Scanlist öffnen      | ja – **nur** mit gültigem Access-Token; PIN-TAGs nach PIN-Eingabe ohne neuen Scan (3.6) |
+| Scanlist-Eintrag übernehmen (G2) | ja, aber die Übernahme verlangt Anmeldung (G2)                                                 |
 
 Begründung: Erstellen ist ein **Ausgabevorgang** (Vorratsblock, `tag_issuance_counter`,
 `tag_ownership`) und damit ein schreibender, quotengebundener Akt. Ein anonymer Ausgabepfad wäre
 Missbrauchsfläche ohne Besitzer – deshalb ausgeschlossen, nicht nur „ausgeblendet".
-
 
 ### 3.4 Anmelde-Handoff (PKCE) mit Rückweg
 
@@ -172,14 +169,14 @@ Der Weg ist derselbe wie in der Startseite (ADR-004), ergänzt um ein **Rückspr
      +-> 302 returnTo (nur relative Pfade der eigenen Origin)
 ```
 
-| Regel | Festlegung |
-| --- | --- |
-| `returnTo` | **nur** Pfade der eigenen Origin (`/…`), nie absolute URLs; Allowlist-Präfixe `/tags`, `/tarife`, `/zahlungen`, `/einstellungen`, `/benachrichtigungen` |
-| Gültigkeit | `state` einmalig, 10 Minuten; Mismatch → `invalid_state`, kein Login |
-| Verifier | 43–128 Zeichen `[A-Za-z0-9-._~]`, nur im `sessionStorage`, nach dem Tausch gelöscht |
-| Fehler | `invalid_grant`, `invalid_state`, `token_unavailable` → neutrale Meldung + `Erneut anmelden` |
-| Kein Redirect-Loop | schlägt der Tausch fehl, zeigt `/auth/callback` die Meldung statt erneut umzuleiten |
-| Deep-Link-Erhalt | `art` (TAG-Art) und `tier` (Stufe) werden über die Anmeldung hinweg mitgeführt |
+| Regel              | Festlegung                                                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `returnTo`       | **nur** Pfade der eigenen Origin (`/…`), nie absolute URLs; Allowlist-Präfixe `/tags`, `/tarife`, `/zahlungen`, `/einstellungen`, `/benachrichtigungen`, `/scanlist` |
+| Gültigkeit        | `state` einmalig, 10 Minuten; Mismatch → `invalid_state`, kein Login                                                                                                                  |
+| Verifier           | 43–128 Zeichen `[A-Za-z0-9-._~]`, nur im `sessionStorage`, nach dem Tausch gelöscht                                                                                                  |
+| Fehler             | `invalid_grant`, `invalid_state`, `token_unavailable` → neutrale Meldung + `Erneut anmelden`                                                                                      |
+| Kein Redirect-Loop | schlägt der Tausch fehl, zeigt `/auth/callback` die Meldung statt erneut umzuleiten                                                                                                     |
+| Deep-Link-Erhalt   | `art` (TAG-Art) und `tier` (Stufe) werden über die Anmeldung hinweg mitgeführt                                                                                                       |
 
 **Deep-Link vom Tarifklick der Startseite:** `GET /tags/new?art=event&tier=comfort&step=details`.
 Nach der Anmeldung steht der Assistent **direkt auf Schritt 2** mit vorbelegter Art und
@@ -187,13 +184,13 @@ vorbelegtem Tarif; Schritt 1 bleibt über den Schrittweg erreichbar.
 
 ### 3.5 Sitzung und Zustand im Client
 
-| Speicher | Inhalt | Lebensdauer |
-| --- | --- | --- |
-| `sessionStorage` `myqr24.session` | Bearer-Token, `expiresAt` | Tab-Sitzung |
-| `sessionStorage` `myqr24.pkce` | `verifier`, `state`, `returnTo` | bis zum Tausch |
-| `localStorage` `myqr24.draft.<art>` | Assistent-Entwurf (Schritt, Felder) | 7 Tage, „Entwurf verwerfen" löscht |
-| `localStorage` `myqr24.ui.tags` | Gruppen auf/zu, Sortierung, Ansicht | bis zum Zurücksetzen |
-| IndexedDB `myqr24.tags` | **Scanlist**-Einträge (Metadaten je Scan, 3.6) | bis Eintrag entfernt oder „Gerät vergessen" |
+| Speicher                                | Inhalt                                                | Lebensdauer                                   |
+| --------------------------------------- | ----------------------------------------------------- | --------------------------------------------- |
+| `sessionStorage` `myqr24.session`   | Bearer-Token, `expiresAt`                           | Tab-Sitzung                                   |
+| `sessionStorage` `myqr24.pkce`      | `verifier`, `state`, `returnTo`                 | bis zum Tausch                                |
+| `localStorage` `myqr24.draft.<art>` | Assistent-Entwurf (Schritt, Felder)                   | 7 Tage, „Entwurf verwerfen" löscht          |
+| `localStorage` `myqr24.ui.tags`     | Gruppen auf/zu, Sortierung, Ansicht                   | bis zum Zurücksetzen                         |
+| IndexedDB `myqr24.tags`               | **Scanlist**-Einträge (Metadaten je Scan, 3.6) | bis Eintrag entfernt oder „Gerät vergessen" |
 
 **Nichts davon** enthält Preise, Stufen, Quoten oder Berechtigungen als Entscheidungsgrundlage –
 nur Anzeigezustand. Die Scanlist enthält **keine** Inhalte, **keine** Tokens und **keine** PIN-Werte;
@@ -208,18 +205,18 @@ hat, und jede Ansicht prüft weiterhin serverseitig das Access-Token.
 **Speicher (verbindlich):** IndexedDB `myqr24.tags`, **ein Eintrag je `tagId`** (ein erneuter Scan
 aktualisiert den Eintrag, er dupliziert ihn nicht). Gespeichert werden ausschließlich Metadaten:
 
-| Feld | Bedeutung |
-| --- | --- |
-| `tagId` | gescannter TAG |
-| `scanUrl` | **kanonischer Scan-Link** (`https://s.myqr24.com/t/<tagId>`, in Produktion `https://p.myqr24.com/t/<tagId>`) – erneut aufrufbar, enthält kein Geheimnis |
-| `displayName`, `presentation` | Anzeige aus `view.tag` |
-| `enabledFeatures[]` | Feature-Gruppierung (`vault`, `lost-found`, `guestbook`, `check-in`) |
-| `art` | TAG-Art, nur wenn die API sie liefert |
-| `mode` | `pin` (nach PIN bestätigt) oder `public` |
-| `addedAt` | Zeitpunkt der **Aufnahme in die Scanlist**; wird nie überschrieben (Altbestand übernimmt den ersten Scan-Zeitpunkt) |
-| `scannedAt`, `lastOpenedAt` | ISO-Zeitpunkte für Sortierung und Anzeige |
-| `sessionExpiresAt` | Ende der Access-Session (Anzeige, keine Entscheidung) |
-| `scanStored` | `true`, wenn das Gerät eine Scan-Quittung für den PIN-Reentry besitzt |
+| Feld                              | Bedeutung                                                                                                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tagId`                         | gescannter TAG                                                                                                                                                      |
+| `scanUrl`                       | **kanonischer Scan-Link** (`https://s.myqr24.com/t/<tagId>`, in Produktion `https://p.myqr24.com/t/<tagId>`) – erneut aufrufbar, enthält kein Geheimnis |
+| `displayName`, `presentation` | Anzeige aus `view.tag`                                                                                                                                            |
+| `enabledFeatures[]`             | Feature-Gruppierung (`vault`, `lost-found`, `guestbook`, `check-in`)                                                                                        |
+| `art`                           | TAG-Art, nur wenn die API sie liefert                                                                                                                               |
+| `mode`                          | `pin` (nach PIN bestätigt) oder `public`                                                                                                                       |
+| `addedAt`                       | Zeitpunkt der **Aufnahme in die Scanlist**; wird nie überschrieben (Altbestand übernimmt den ersten Scan-Zeitpunkt)                                         |
+| `scannedAt`, `lastOpenedAt`   | ISO-Zeitpunkte für Sortierung und Anzeige                                                                                                                          |
+| `sessionExpiresAt`              | Ende der Access-Session (Anzeige, keine Entscheidung)                                                                                                               |
+| `scanStored`                    | `true`, wenn das Gerät eine Scan-Quittung für den PIN-Reentry besitzt                                                                                           |
 
 **Nicht gespeichert:** Blockinhalte, Items, Medien, Theme, RichText, PIN-Werte und **keine**
 Tokens. Tokens liegen ausschließlich in `HttpOnly`-Cookies (`myqr24_tag_access_<tagId>`,
@@ -228,12 +225,12 @@ Tokens. Tokens liegen ausschließlich in `HttpOnly`-Cookies (`myqr24_tag_access_
 **Sortierung und Gruppierung** (URL-Zustand `?sort=&group=`, teilbar und mit funktionierendem
 Zurück-Button):
 
-| Wert | Wirkung |
-| --- | --- |
-| `sort=date` (Default) | `lastOpenedAt` absteigend, Fallback `scannedAt` |
-| `sort=scanned` | `scannedAt` absteigend |
-| `group=feature` | Gruppen in fester Reihenfolge `vault` → `lost-found` → `guestbook` → `check-in`; ein TAG mit mehreren Features erscheint in der Gruppe seines **ersten** Features, die weiteren als Chips |
-| `group=none` (Default) | flache Liste |
+| Wert                     | Wirkung                                                                                                                                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sort=date` (Default)  | `lastOpenedAt` absteigend, Fallback `scannedAt`                                                                                                                                                        |
+| `sort=scanned`         | `scannedAt` absteigend                                                                                                                                                                                   |
+| `group=feature`        | Gruppen in fester Reihenfolge `vault` → `lost-found` → `guestbook` → `check-in`; ein TAG mit mehreren Features erscheint in der Gruppe seines **ersten** Features, die weiteren als Chips |
+| `group=none` (Default) | flache Liste                                                                                                                                                                                               |
 
 **Scan-Link:** Jeder Eintrag speichert den kanonischen Scan-Link des TAGs. Er wird als **aktiver
 Link** angezeigt (`s.myqr24.com/t/<tagId>`). Der Link enthält kein Geheimnis (die TAG-ID steht auf
@@ -255,7 +252,7 @@ scannen". Ein Eintrag ohne Zugang wird **nicht** automatisch gelöscht; er bleib
 bis der Nutzer ihn entfernt.
 
 **Aktionen je Eintrag:** `Öffnen` (Session ohne PIN oder Scan-Link) · `PIN eingeben` (nur bei
-vorhandener Scan-Quittung) · `Aus Liste entfernen`.
+vorhandener Scan-Quittung) · `Aus Liste entfernen` · **`Im Konto gespeichert`** (Schalter, 3.7).
 
 **Zeitangaben je Karte:** `Hinzugefügt` (addedAt, unveränderlich), `Zuletzt gescannt` (scannedAt)
 und `Zuletzt geöffnet` (lastOpenedAt) – jeweils in der Locale der App (`de-DE`), umbruchfähig.
@@ -265,19 +262,72 @@ serverseitig (`POST /api/v1/tags/{tagId}/access/revoke`). Am Seitenfuß steht
 
 **Zustände:**
 
-| Zustand | Anzeige |
-| --- | --- |
-| Laden | Skeletons in Listenform, kein Vollbild-Spinner |
-| Leer | „Noch kein TAG gescannt" + Hinweis, wie ein TAG gescannt wird |
-| Zugang beendet | Eintrag bleibt, Badge „Zugang beendet", `Öffnen` deaktiviert, `PIN erneut eingeben` nur bei `scanStored` |
-| TAG gesperrt (`suspended`) | Eintrag bleibt, Badge „gesperrt", kein Inhalt, kein Support-Detail |
-| Offline / API nicht erreichbar | Liste bleibt lesbar (Metadaten), alle `Öffnen`-Aktionen deaktiviert |
-| Gerät vergessen | Liste leer, IndexedDB `myqr24.tags` gelöscht |
+| Zustand                        | Anzeige                                                                                                          |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Laden                          | Skeletons in Listenform, kein Vollbild-Spinner                                                                   |
+| Leer                           | „Noch kein TAG gescannt" + Hinweis, wie ein TAG gescannt wird                                                   |
+| Zugang beendet                 | Eintrag bleibt, Badge „Zugang beendet", `Öffnen` deaktiviert, `PIN erneut eingeben` nur bei `scanStored` |
+| TAG gesperrt (`suspended`)   | Eintrag bleibt, Badge „gesperrt", kein Inhalt, kein Support-Detail                                              |
+| Offline / API nicht erreichbar | Liste bleibt lesbar (Metadaten), alle `Öffnen`-Aktionen deaktiviert                                           |
+| Gerät vergessen               | Liste leer, IndexedDB `myqr24.tags` gelöscht                                                                  |
 
-**Abgrenzung:** keine Empfehlung, kein Ranking, keine Zählung im Client, kein Export der Liste,
-keine Anmeldung nötig und keine Anmeldung möglich. Wer die Scanlist sieht, sieht **keine** Inhalte –
-nur Namen und Zeitpunkte. Das ist Absicht (Rendering-Spez §4.5).
+**Abgrenzung:** keine Empfehlung, kein Ranking, keine Zählung im Client, kein Export der Liste.
+Die Scanlist selbst braucht **keine** Anmeldung und bleibt ohne Sitzung lesbar. Wer die Scanlist
+sieht, sieht **keine** Inhalte – nur Namen und Zeitpunkte. Das ist Absicht (Rendering-Spez §4.5).
+Angemeldete Nutzer können einzelne Einträge zusätzlich **im Konto** merken (Schalter, 3.7); dabei
+werden ausschließlich Scan-Link und erstes Scan-Datum übertragen – kein Inhalt, kein Token, kein PIN.
 
+### 3.7 Meine Scans im Konto `/tags/scans` (G1)
+
+Die Merkliste ergänzt die Scanlist um eine **kontobezogene** Sicht. Sie liegt im
+**Verwaltungsrahmen** (Seitenleiste, Gruppe MEINE TAGS) und ersetzt den Geräte-Cache nicht: Der
+Cache kann TAGs enthalten, die nicht im Konto liegen – und umgekehrt. Der Alt-Pfad
+`/account/scans` leitet auf `/tags/scans` weiter.
+
+**Anmeldung:** Die Seite ist sessiongeschützt (`AdminPage` → `RequireSession`, `returnTo=/tags/scans`).
+Ohne Sitzung wird auf `/auth/start` umgeleitet; `/tags/scans` ist über das Präfix `/tags` in der
+Allowlist (3.4) enthalten.
+
+**Was im Konto liegt (verbindlich):** ausschließlich die **kanonische Scan-URL** und das **erste
+Scan-Datum** (`added_at`). Es gibt **keine TAG-ID-Spalte**, kein `last_scanned_at`, kein
+`last_opened_at` und keinen Inhalt. Die TAG-ID wird beim Lesen/Schreiben aus dem Pfad `/t/<tagId>`
+abgeleitet und dient nur als Join- und Dedupe-Schlüssel; eine andere Scan-Origin desselben TAGs
+erzeugt deshalb **keinen** zweiten Eintrag. Beim erneuten Speichern gewinnt das **frühere** Datum.
+
+| Quelle                          | Inhalt                                                   | Rolle in der Ansicht                                        |
+| ------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------- |
+| Account (`account_tag_scans`) | `scan_url`, `added_at`                               | führend für „Im Konto" und „Hinzugefügt"               |
+| Cache (`myqr24.tags`)         | `scannedAt`, `lastOpenedAt`, Name, Features, Session | ergänzend; fehlt der Eintrag, bleibt das Feld leer („–") |
+
+| Fall                        | Hinzugefügt | Zuletzt gescannt | Zuletzt geöffnet | Öffnen                          |
+| --------------------------- | ------------ | ---------------- | ----------------- | -------------------------------- |
+| Account **und** Cache | Account      | Cache            | Cache             | Session → Quittung → Scan-Link |
+| nur Account                 | Account      | –               | –                | Scan-Link (frische Signatur)     |
+| nur Cache                   | Cache        | Cache            | Cache             | wie 3.6                          |
+
+**Filter und Sortierung:** `?scope=all|account|cache` (Default `all`), `?sort=added|scanned|opened`
+(Default `added`, absteigend, fehlende Werte am Ende). Kopfzeile zählt „N im Konto · M nur im Cache".
+
+**Aktionen je Zeile:** `Öffnen` · `Über Scan-Link öffnen` · Schalter **`Im Konto gespeichert`**
+(aus = entfernen, ein = aus dem Cache übernehmen) · bei Cache-Einträgen `Aus Cache entfernen`.
+Die beiden Entfernungen sind unabhängig: „Aus Cache entfernen" lässt den Account-Eintrag stehen,
+„Im Konto entfernen" lässt den Cache unberührt.
+
+**Zustände:**
+
+| Zustand                  | Anzeige                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------- |
+| Laden                    | „Scans werden geladen …"                                                        |
+| Leer                     | „Noch keine Scans im Konto" + Verweis auf die Scanlist                           |
+| Filter leer              | „Kein Eintrag in diesem Filter"                                                  |
+| Account nicht erreichbar | Fehlerkarte + `Erneut versuchen`; der Cache-Teil bleibt lesbar (sobald geladen) |
+| Sitzung abgelaufen       | Gate leitet zur Anmeldung mit `returnTo=/tags/scans`                            |
+| Schreiben läuft         | Schalter gesperrt, Label „Speichern …"                                          |
+| Schreibfehler            | Rückrollung auf den vorherigen Stand + Hinweiszeile                              |
+
+**Abgrenzung:** Das ist **keine** Besitzübernahme (G2, `tag_ownership`) und **keine** Check-in-Collection
+(`docs/20-Special-Specifications/TAG_CHECKIN_COLLECTIONS_CAMPAIGNS.md`): keine Inhalte, keine
+Berechtigung, keine Zählung von Besuchen – nur ein persönlicher Zeiger auf einen Scan-Link.
 
 ---
 
@@ -286,7 +336,7 @@ nur Namen und Zeitpunkte. Das ist Absicht (Rendering-Spez §4.5).
 ### 4.1 Seitenleiste (Desktop fix, Gerät als Drawer)
 
 Die App bekommt eine **feste Seitenleiste links** (Vorlage:
-[`assets/Screenshot 2026-12-11 215459.png`](assets/Screenshot%202026-12-11%20215459.png)).
+[`assets/Screenshot 2026-12-11 215459.png`](<assets/Screenshot%202026-12-11%20215459.png>)).
 Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 
 ```text
@@ -295,26 +345,27 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 |                      |  Jeder TAG, seine Inhalte, sein Status.                       |
 | MEINE TAGS           |                                                               |
 |  * Meine Tags        |  [ Suche: Name oder TAG-ID ]  Sortierung [Zuletzt v]          |
-|  + TAG erstellen     |  Filter: [Art v] [Aktiv] [Free-Test] [Limit]                  |
-| ABRECHNUNG           |                                                               |
-|  Tarife              |  AKTIV - 2                                                    |
-|  Zahlungen           |  +-------------------------------------------------------+    |
-| KONTO                |  | [Bild][Bild][Bild]  Sylvester 2026          [QR][Rad] |    |
-|  Einstellungen       |  |                    Veranstaltung - t/4f7k2m           |    |
-|  Benachrichtigungen  |  |                    12.03.2026 - 25 Fotos - 9 MB       |    |
-|  Hilfe               |  |                    gueltig bis 11.03.2028 - 812 Tage  |    |
-|                      |  |                    [======------] TAG-Speicher        |    |
-| [Avatar] Name        |  |                    [ Oeffnen -> ]                     |    |
-|         Konto        |  +-------------------------------------------------------+    |
+|    Meine Scans       |  Filter: [Art v] [Aktiv] [Free-Test] [Limit]                  |
+|  + TAG erstellen     |                                                               |
+| ABRECHNUNG           |  AKTIV - 2                                                    |
+|  Tarife              |  +-------------------------------------------------------+    |
+|  Zahlungen           |  | [Bild][Bild][Bild]  Sylvester 2026          [QR][Rad] |    |
+| KONTO                |  |                    Veranstaltung - t/4f7k2m           |    |
+|  Einstellungen       |  |                    12.03.2026 - 25 Fotos - 9 MB       |    |
+|  Benachrichtigungen  |  |                    gueltig bis 11.03.2028 - 812 Tage  |    |
+|  Hilfe               |  |                    [======------] TAG-Speicher        |    |
+|                      |  |                    [ Oeffnen -> ]                     |    |
+| [Avatar] Name        |  +-------------------------------------------------------+    |
+|         Konto        |                                                               |
 +----------------------+----------------------------------------------------------------+
 ```
 
-| Gruppe | Einträge | Regel |
-| --- | --- | --- |
-| **MEINE TAGS** | `Meine Tags` (aktiv), `TAG erstellen` | Immer sichtbar; `TAG erstellen` ist auch im Gast-Modus sichtbar und führt zur Anmeldung |
-| **ABRECHNUNG** | `Tarife`, `Zahlungen` | `Tarife` auch ohne Anmeldung nutzbar (öffentlich); `Zahlungen` nur angemeldet |
-| **KONTO** | `Einstellungen`, `Benachrichtigungen`, `Hilfe` | `Hilfe` öffnet `https://www.myqr24.com/de/hilfe` in einem neuen Tab |
-| **Fuß** | Nutzerkarte: Avatar (Initialen), Anzeigename, `Persönliches Konto` → `Einstellungen` | Ohne Anmeldung stattdessen `Anmelden` / `Registrieren` |
+| Gruppe               | Einträge                                                                                  | Regel                                                                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **MEINE TAGS** | `Meine Tags` (aktiv), `Meine Scans`, `TAG erstellen`                                 | Immer sichtbar; `TAG erstellen` ist auch im Gast-Modus sichtbar und führt zur Anmeldung; `Meine Scans` öffnet die Account-Merkliste (3.7) |
+| **ABRECHNUNG** | `Tarife`, `Zahlungen`                                                                  | `Tarife` auch ohne Anmeldung nutzbar (öffentlich); `Zahlungen` nur angemeldet                                                              |
+| **KONTO**      | `Einstellungen`, `Benachrichtigungen`, `Hilfe`                                       | `Hilfe` öffnet `https://www.myqr24.com/de/hilfe` in einem neuen Tab                                                                        |
+| **Fuß**       | Nutzerkarte: Avatar (Initialen), Anzeigename, `Persönliches Konto` → `Einstellungen` | Ohne Anmeldung stattdessen `Anmelden` / `Registrieren`                                                                                      |
 
 - Der aktive Eintrag ist **immer** markiert (`aria-current="page"`), zusätzlich zur Farbe.
 - Die Seitenleiste enthält **keine** Rendering-Einträge (Galerie, Gästebuch, Live-Wand): das ist
@@ -323,34 +374,36 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 
 ### 4.2 Kopfzeile
 
-| Element | Inhalt |
-| --- | --- |
-| Links | Burger (nur Gerät) → öffnet den Drawer |
-| Mitte | Seitentitel der aktuellen Route (nicht in der Seitenleiste doppelt) |
-| Rechts | Umgebungs-Label (`Staging · TAG-App`), `Scanlist` (nur wenn mindestens ein Scan gespeichert ist), Konto-Menü (Anmelden bzw. Avatar) |
-| Nicht vorhanden | globale Suche, Benachrichtigungsglocke (beides später; kein Platzhalter) |
+| Element         | Inhalt                                                                                                |
+| --------------- | ----------------------------------------------------------------------------------------------------- |
+| Links           | Burger (nur Gerät) → öffnet den Drawer                                                             |
+| Mitte           | Seitentitel der aktuellen Route (nicht in der Seitenleiste doppelt)                                   |
+| Rechts          | Umgebungs-Label (`Staging · TAG-App`), `Scanlist`, Konto-Menü (Anmelden bzw. E-Mail + Abmelden) |
+| Nicht vorhanden | globale Suche, Benachrichtigungsglocke (beides später; kein Platzhalter)                             |
 
 ### 4.3 Routen
 
-| Route | Seite | Auth | Quelle |
-| --- | --- | --- | --- |
-| `/` | öffentliche Startseite der App (bestehend: PWA-Installation, Testfälle) | nein | bestehend |
-| `/scanlist` | **Scanlist** (3.6): gespeicherte Scans, sortier- und gruppierbar (`?sort=&group=`) | nein | neu |
-| `/tags` | **Meine Tags** (5) | ja | neu |
-| `/tags/new` | **TAG erstellen**, Assistent (6); `?art=&tier=&step=` | ja | neu |
-| `/tags/{tagId}` | TAG-Übersicht (7.3–7.7) | ja | neu |
-| `/tags/{tagId}/preview` | **Vorschau als Besitzer**: dieselbe Ansicht wie `/tag/{tagId}`, aber ohne Scan-Signatur (Rendering-Spez §2.2) | ja | neu |
-| `/tags/{tagId}/content` | Inhalte (7.8) | ja | neu (Rendering-Editor bestehend) |
-| `/tags/{tagId}/access` | Zugriff und Freigaben (7.8) | ja | neu |
-| `/tags/{tagId}/ownership` | Besitz und Übergabe (7.8) | ja | neu |
-| `/tags/{tagId}/settings` | Einstellungen des TAGs (7.8) | ja | neu |
-| `/tarife` | **Tarife** (8) – ohne Anmeldung sichtbar | nein | neu |
-| `/zahlungen` | Zahlungen und Belege (9.6) | ja | neu |
-| `/einstellungen` | Konto-Einstellungen (Region, Profil, Geräte) | ja | neu |
-| `/benachrichtigungen` | Kanäle und Verlauf (10.5) | ja | neu |
-| `/auth/start`, `/auth/callback` | Anmelde-Handoff (3.4) | nein | neu |
-| `/tag/{tagId}` | öffentliche TAG-Seite (Rendering) | nein | bestehend |
-| `/claim` | Claim-PIN eingeben | nein | neu |
+| Route                               | Seite                                                                                                                        | Auth | Quelle                           |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---- | -------------------------------- |
+| `/`                               | öffentliche Startseite der App (bestehend: PWA-Installation, Testfälle)                                                    | nein | bestehend                        |
+| `/scanlist`                       | **Scanlist** (3.6): gespeicherte Scans, sortier- und gruppierbar (`?sort=&group=`), Schalter „Im Konto gespeichert" | nein | neu                              |
+| `/account/scans`                  | Alt-Link: leitet auf `/tags/scans` weiter (Bookmark-Schutz)                                                                | ja   | neu                              |
+| `/tags/scans`                     | **Meine Scans** (3.7): Account-Merkliste + Cache, `?scope=&sort=` – Eintrag in der Seitenleiste (MEINE TAGS)        | ja   | neu                              |
+| `/tags`                           | **Meine Tags** (5)                                                                                                     | ja   | neu                              |
+| `/tags/new`                       | **TAG erstellen**, Assistent (6); `?art=&tier=&step=`                                                                | ja   | neu                              |
+| `/tags/{tagId}`                   | TAG-Übersicht (7.3–7.7)                                                                                                    | ja   | neu                              |
+| `/tags/{tagId}/preview`           | **Vorschau als Besitzer**: dieselbe Ansicht wie `/tag/{tagId}`, aber ohne Scan-Signatur (Rendering-Spez §2.2)       | ja   | neu                              |
+| `/tags/{tagId}/content`           | Inhalte (7.8)                                                                                                                | ja   | neu (Rendering-Editor bestehend) |
+| `/tags/{tagId}/access`            | Zugriff und Freigaben (7.8)                                                                                                  | ja   | neu                              |
+| `/tags/{tagId}/ownership`         | Besitz und Übergabe (7.8)                                                                                                   | ja   | neu                              |
+| `/tags/{tagId}/settings`          | Einstellungen des TAGs (7.8)                                                                                                 | ja   | neu                              |
+| `/tarife`                         | **Tarife** (8) – ohne Anmeldung sichtbar                                                                              | nein | neu                              |
+| `/zahlungen`                      | Zahlungen und Belege (9.6)                                                                                                   | ja   | neu                              |
+| `/einstellungen`                  | Konto-Einstellungen (Region, Profil, Geräte)                                                                                | ja   | neu                              |
+| `/benachrichtigungen`             | Kanäle und Verlauf (10.5)                                                                                                   | ja   | neu                              |
+| `/auth/start`, `/auth/callback` | Anmelde-Handoff (3.4)                                                                                                        | nein | neu                              |
+| `/tag/{tagId}`                    | öffentliche TAG-Seite (Rendering)                                                                                           | nein | bestehend                        |
+| `/claim`                          | Claim-PIN eingeben                                                                                                           | nein | neu                              |
 
 Regeln: Alle Verwaltungsrouten sind **SPA-Routen** mit Pages-Fallback (`_redirects`), teilen sich
 die Seitenleiste und tragen den URL-Zustand (`?q=&sort=&status=&art=&region=&free=`).
@@ -360,14 +413,14 @@ ausschließlich geräteseitige Metadaten (3.6) und keine Inhalte.
 
 ### 4.4 Zustände, die jede Seite kennt
 
-| Zustand | Anzeige |
-| --- | --- |
-| Laden | Skeletons in der Form des späteren Inhalts (kein Spinner über der ganzen Seite) |
-| Leer | Erklärung + eine Handlung (`Ersten TAG anlegen`) |
-| Fehler | `Das hat nicht geklappt.` + Grund in einem Satz + `Erneut versuchen` |
-| Keine Sitzung | `Deine Sitzung ist abgelaufen.` + `Erneut anmelden` (mit `returnTo`) |
-| Kein Zugriff | `Dieses TAG gehört zu einem anderen Konto.` (kein Hinweis auf den Besitzer) |
-| Gesperrt | Inhalt lesbar, alle Schreibaktionen deaktiviert, Grund + Support-Link |
+| Zustand       | Anzeige                                                                           |
+| ------------- | --------------------------------------------------------------------------------- |
+| Laden         | Skeletons in der Form des späteren Inhalts (kein Spinner über der ganzen Seite) |
+| Leer          | Erklärung + eine Handlung (`Ersten TAG anlegen`)                               |
+| Fehler        | `Das hat nicht geklappt.` + Grund in einem Satz + `Erneut versuchen`          |
+| Keine Sitzung | `Deine Sitzung ist abgelaufen.` + `Erneut anmelden` (mit `returnTo`)        |
+| Kein Zugriff  | `Dieses TAG gehört zu einem anderen Konto.` (kein Hinweis auf den Besitzer)    |
+| Gesperrt      | Inhalt lesbar, alle Schreibaktionen deaktiviert, Grund + Support-Link             |
 
 ### 4.5 Barrierefreiheit und Gerät
 
@@ -387,14 +440,14 @@ Zustand, und kommt von hier in jede Detailansicht.
 
 ### 5.1 Gruppen (in dieser Reihenfolge, leere Gruppen ausgeblendet)
 
-| Gruppe | Enthält | Kopfzeile | Besonderheit |
-| --- | --- | --- | --- |
-| Limit erreicht | `active`, Quote ≥ 80 % | `LIMIT ERREICHT · n` | roter Hinweis + `+10 GB` |
-| Free-Test | `active` + `tier=free` | `FREE-TEST · n` | Countdown + `Aktivieren ab 5 €` |
-| Aktiv | `active` (bezahlt) | `AKTIV · n` | Restlaufzeit + TAG-Speicher-Balken |
-| Entwurf | `draft`, `dormant` | `ENTWURF · n` | `Zahlung offen` bzw. `Test-Slot belegt` |
-| Abgelaufen | `limited`, `expired`, `deletion_pending` | `ABGELAUFEN · n` | Löschhinweis, `Aktivieren`/`Verlängern` |
-| Gesperrt | `suspended` | `GESPERRT · n` | nur lesen, Support-Link |
+| Gruppe         | Enthält                                       | Kopfzeile               | Besonderheit                                  |
+| -------------- | ---------------------------------------------- | ----------------------- | --------------------------------------------- |
+| Limit erreicht | `active`, Quote ≥ 80 %                      | `LIMIT ERREICHT · n` | roter Hinweis + `+10 GB`                    |
+| Free-Test      | `active` + `tier=free`                     | `FREE-TEST · n`      | Countdown + `Aktivieren ab 5 €`            |
+| Aktiv          | `active` (bezahlt)                           | `AKTIV · n`          | Restlaufzeit + TAG-Speicher-Balken            |
+| Entwurf        | `draft`, `dormant`                         | `ENTWURF · n`        | `Zahlung offen` bzw. `Test-Slot belegt`   |
+| Abgelaufen     | `limited`, `expired`, `deletion_pending` | `ABGELAUFEN · n`     | Löschhinweis, `Aktivieren`/`Verlängern` |
+| Gesperrt       | `suspended`                                  | `GESPERRT · n`       | nur lesen, Support-Link                       |
 
 - Gruppen sind auf-/zuklappbar (`<section aria-labelledby>`), Zustand in `localStorage`
   (`myqr24.ui.tags`).
@@ -405,26 +458,26 @@ Zustand, und kommt von hier in jede Detailansicht.
 
 ### 5.2 Suche, Sortierung, Filter
 
-| Funktion | Festlegung |
-| --- | --- |
-| Suche | Name und `tagId` (Teilstring, Groß/Klein egal), serverseitig, 300 ms entprellt |
-| Sortierung | `Zuletzt geändert` (Standard), `Erstellt`, `Ablauf`, `Name`, `Speicher` |
-| Filter | TAG-Art (Dynamic Link, Lost & Found, Content Vault, Veranstaltung), Status (Mehrfachauswahl), Region (`eu`/`world`), `nur Free` |
-| Anzeige | aktive Filter als entfernbare Chips + `Zurücksetzen` |
-| URL-Zustand | `?q=&sort=&status=&art=&region=&free=` (teilbar, Back-Button-fähig) |
-| Pagination | 20 Einträge, `Mehr laden` mit Cursor – kein Endlos-Scroll |
-| Kein Treffer | `Keine TAGs für diese Auswahl.` + `Filter zurücksetzen` |
+| Funktion     | Festlegung                                                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Suche        | Name und `tagId` (Teilstring, Groß/Klein egal), serverseitig, 300 ms entprellt                                                     |
+| Sortierung   | `Zuletzt geändert` (Standard), `Erstellt`, `Ablauf`, `Name`, `Speicher`                                                    |
+| Filter       | TAG-Art (Dynamic Link, Lost & Found, Content Vault, Veranstaltung), Status (Mehrfachauswahl), Region (`eu`/`world`), `nur Free` |
+| Anzeige      | aktive Filter als entfernbare Chips + `Zurücksetzen`                                                                               |
+| URL-Zustand  | `?q=&sort=&status=&art=&region=&free=` (teilbar, Back-Button-fähig)                                                                |
+| Pagination   | 20 Einträge, `Mehr laden` mit Cursor – kein Endlos-Scroll                                                                         |
+| Kein Treffer | `Keine TAGs für diese Auswahl.` + `Filter zurücksetzen`                                                                         |
 
 ### 5.3 Kachel (eine Zeile)
 
-| # | Element | Inhalt |
-| --- | --- | --- |
-| 1 | Bildstreifen | bis zu 3 signierte Thumbnails (Vault-Medien, Event-Collage); sonst Icon der TAG-Art |
-| 2 | Titel | `displayName` + Chip mit der TAG-Art |
-| 3 | Meta | `tagId` (Monospace) · erstellt am · Anzahl Inhalte · TAG-Speicher |
-| 4 | Status | Stufe + `gültig bis` + Restlaufzeit · Free-Countdown · `Test beendet am …` · `Zahlung offen` |
-| 5 | Speicherbalken | nur bei Content/Event; Farbe ab 80 % und bei 100 % |
-| 6 | Aktionen | `QR` (Download), `Einstellungen`, Hauptbutton `Öffnen →` bzw. `Zahlung abschließen` |
+| # | Element        | Inhalt                                                                                                  |
+| - | -------------- | ------------------------------------------------------------------------------------------------------- |
+| 1 | Bildstreifen   | bis zu 3 signierte Thumbnails (Vault-Medien, Event-Collage); sonst Icon der TAG-Art                     |
+| 2 | Titel          | `displayName` + Chip mit der TAG-Art                                                                  |
+| 3 | Meta           | `tagId` (Monospace) · erstellt am · Anzahl Inhalte · TAG-Speicher                                  |
+| 4 | Status         | Stufe + `gültig bis` + Restlaufzeit · Free-Countdown · `Test beendet am …` · `Zahlung offen` |
+| 5 | Speicherbalken | nur bei Content/Event; Farbe ab 80 % und bei 100 %                                                      |
+| 6 | Aktionen       | `QR` (Download), `Einstellungen`, Hauptbutton `Öffnen →` bzw. `Zahlung abschließen`          |
 
 - Die ganze Zeile ist ein Link (`<a href="/tags/{tagId}">`); die Aktionen liegen als eigene
   Buttons darin (Fokusreihenfolge: Link → QR → Einstellungen → Öffnen).
@@ -433,13 +486,13 @@ Zustand, und kommt von hier in jede Detailansicht.
 
 ### 5.4 Zustände der Liste
 
-| Zustand | Anzeige |
-| --- | --- |
-| Kein TAG im Konto | vier Karten der TAG-Arten + `Ersten TAG anlegen` |
-| Laden | 3 Skeleton-Zeilen |
-| Fehler | `Liste konnte nicht geladen werden.` + `Erneut versuchen` |
-| Gesperrt (`suspended`) | Zeile sichtbar, Hauptbutton wird `Details` |
-| Free-Slot belegt | bei `dormant`: `Test-Slot belegt – Aktivieren, sobald frei` |
+| Zustand                                        | Anzeige                                                                                                  |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Kein TAG im Konto                              | vier Karten der TAG-Arten + `Ersten TAG anlegen`                                                       |
+| Laden                                          | 3 Skeleton-Zeilen                                                                                        |
+| Fehler                                         | `Liste konnte nicht geladen werden.` + `Erneut versuchen`                                            |
+| Gesperrt (`suspended`)                       | Zeile sichtbar, Hauptbutton wird `Details`                                                             |
+| Free-Slot belegt                               | bei `dormant`: `Test-Slot belegt – Aktivieren, sobald frei`                                         |
 | Keine TAGs im Konto, aber Scans auf dem Gerät | Hinweisleiste `Auf diesem Gerät liegen Scans.` + Link zu `/scanlist` (3.6); Übernahme folgt mit G2 |
 
 ### 5.5 Mobil
@@ -449,7 +502,6 @@ Zustand, und kommt von hier in jede Detailansicht.
 - Gruppen als `<section aria-labelledby>` mit `aria-expanded`; Zähler im zugänglichen Namen
   (`Aktiv, 3 TAGs`).
 - Keine horizontal scrollenden Tabellen; Touch-Ziele ≥ 44 px.
-
 
 ---
 
@@ -471,13 +523,13 @@ klickbar, sobald ein Schritt gültig abgeschlossen ist.
                                     bezahlt --------> Entwurf + Checkout
 ```
 
-| Schritt | Inhalt | Pflicht | Vorlage |
-| --- | --- | --- | --- |
-| 1 `Typ` | Vier Karten der TAG-Arten mit Bild, Titel, Untertitel, Preis-Hinweis | ja | [`assets/Screenshot 2026-12-12 012259.png`](assets/Screenshot%202026-12-12%20012259.png) |
-| 2 `Details` | Name, Untertitel, Art-Felder, optional Owner-PIN | ja (Name) | – |
-| 3 `Tarif` | Free-Test oder Stufe, passend zur TAG-Art; Feature-Liste je Karte | ja | [`assets/Screenshot 2026-12-12 011027.png`](assets/Screenshot%202026-12-12%20011027.png) |
-| 4 `Prüfen` | Zusammenfassung aller Angaben, Hinweis zu Laufzeit und Löschung, `TAG erstellen` | – | [`assets/Screenshot 2026-12-12 011050.png`](assets/Screenshot%202026-12-12%20011050.png) |
-| Ergebnis | `tagId`, QR (SVG/PNG), Anleitung, `Bezahlen` oder `Öffnen` | – | [`assets/Screenshot 2026-12-12 011235.png`](assets/Screenshot%202026-12-12%20011235.png) |
+| Schritt       | Inhalt                                                                              | Pflicht   | Vorlage                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------- |
+| 1 `Typ`     | Vier Karten der TAG-Arten mit Bild, Titel, Untertitel, Preis-Hinweis                | ja        | [`assets/Screenshot 2026-12-12 012259.png`](<assets/Screenshot%202026-12-12%20012259.png>) |
+| 2 `Details` | Name, Untertitel, Art-Felder, optional Owner-PIN                                    | ja (Name) | –                                                                                          |
+| 3 `Tarif`   | Free-Test oder Stufe, passend zur TAG-Art; Feature-Liste je Karte                   | ja        | [`assets/Screenshot 2026-12-12 011027.png`](<assets/Screenshot%202026-12-12%20011027.png>) |
+| 4 `Prüfen` | Zusammenfassung aller Angaben, Hinweis zu Laufzeit und Löschung, `TAG erstellen` | –        | [`assets/Screenshot 2026-12-12 011050.png`](<assets/Screenshot%202026-12-12%20011050.png>) |
+| Ergebnis      | `tagId`, QR (SVG/PNG), Anleitung, `Bezahlen` oder `Öffnen`                   | –        | [`assets/Screenshot 2026-12-12 011235.png`](<assets/Screenshot%202026-12-12%20011235.png>) |
 
 **Regeln**
 
@@ -495,12 +547,12 @@ klickbar, sobald ein Schritt gültig abgeschlossen ist.
 Vier Karten im Raster (2 Spalten Desktop, 1 Spalte Gerät), jede mit Bild, Titel, einem Satz
 Untertitel und Statuszeile:
 
-| TAG-Art (Preset) | Titel | Untertitel | Preishinweis |
-| --- | --- | --- | --- |
-| `event` | **Veranstaltung** | Fotos, Videos und Grüße von deinen Gästen | Free-Test 30 Tage · ab 10 € |
+| TAG-Art (Preset)  | Titel                   | Untertitel                                               | Preishinweis                  |
+| ----------------- | ----------------------- | -------------------------------------------------------- | ----------------------------- |
+| `event`         | **Veranstaltung** | Fotos, Videos und Grüße von deinen Gästen             | Free-Test 30 Tage · ab 10 € |
 | `content-vault` | **Content Vault** | Alles, was bleiben soll: Anleitungen, Wartung, Dokumente | Free-Test 14 Tage · ab 10 € |
-| `lost-found` | **Lost & Found** | Finder meldet sich, ohne deine Nummer zu sehen | Free-Test 3 Tage · ab 5 € |
-| `dynamic-link` | **Dynamic Link** | Ein Link, der sich ändern darf | Free-Test 7 Tage · ab 5 € |
+| `lost-found`    | **Lost & Found**  | Finder meldet sich, ohne deine Nummer zu sehen           | Free-Test 3 Tage · ab 5 €   |
+| `dynamic-link`  | **Dynamic Link**  | Ein Link, der sich ändern darf                          | Free-Test 7 Tage · ab 5 €   |
 
 - Ausgewählte Karte: Rahmen + Häkchen **und** `aria-checked="true"` in einer Radiogruppe.
 - Der Preishinweis wird aus der Tarif-Konfiguration erzeugt (8), nicht getippt.
@@ -512,53 +564,52 @@ Untertitel und Statuszeile:
 Gemeinsame Felder: **Name** (Pflicht, 3–60 Zeichen), **Untertitel** (optional, 0–80), **Owner-PIN**
 (optional, 4–8 Ziffern, doppelt einzugeben). Danach je Art:
 
-| Feld | `event` | `content-vault` | `lost-found` | `dynamic-link` |
-| --- | --- | --- | --- | --- |
-| Datum | **Pflicht** (Beginn; Ende optional) | – | – | – |
-| Ort / Ortstext | optional | optional | – | – |
-| Galerie-Freigabe (sofort / nach dem Fest) | Pflicht | – | – | – |
-| Gästebuch aktivieren | optional (ab Premium) | – | – | – |
-| Ziel-URL (HTTPS) | – | – | – | **Pflicht** |
-| Rückgabehinweis an Finder | – | – | **Pflicht** | – |
-| Kontaktweg (nur intern, nie öffentlich) | – | – | **Pflicht** (E-Mail oder Telefon) | – |
-| Kategorie (Wartung, Garantie, Sammlung, Sonstiges) | – | optional | – | – |
-| Startblock „Kopfbereich" vorbereiten | automatisch | automatisch | automatisch | entfällt |
-| Weitere Sichtbarkeit | – | – | `öffentlich` / `PIN` | – |
+| Feld                                               | `event`                                 | `content-vault` | `lost-found`                          | `dynamic-link`  |
+| -------------------------------------------------- | ----------------------------------------- | ----------------- | --------------------------------------- | ----------------- |
+| Datum                                              | **Pflicht** (Beginn; Ende optional) | –                | –                                      | –                |
+| Ort / Ortstext                                     | optional                                  | optional          | –                                      | –                |
+| Galerie-Freigabe (sofort / nach dem Fest)          | Pflicht                                   | –                | –                                      | –                |
+| Gästebuch aktivieren                              | optional (ab Premium)                     | –                | –                                      | –                |
+| Ziel-URL (HTTPS)                                   | –                                        | –                | –                                      | **Pflicht** |
+| Rückgabehinweis an Finder                         | –                                        | –                | **Pflicht**                       | –                |
+| Kontaktweg (nur intern, nie öffentlich)           | –                                        | –                | **Pflicht** (E-Mail oder Telefon) | –                |
+| Kategorie (Wartung, Garantie, Sammlung, Sonstiges) | –                                        | optional          | –                                      | –                |
+| Startblock „Kopfbereich" vorbereiten              | automatisch                               | automatisch       | automatisch                             | entfällt         |
+| Weitere Sichtbarkeit                               | –                                        | –                | `öffentlich` / `PIN`               | –                |
 
 **Prüfungen, die schon hier greifen (Client, wiederholt auf dem Server):**
 
-| Regel | Fehlertext am Feld |
-| --- | --- |
-| Name leer | `Bitte gib dem TAG einen Namen.` |
-| Name zu lang | `Höchstens 60 Zeichen.` |
-| Ziel-URL kein HTTPS | `Nur HTTPS-Adressen sind erlaubt.` |
-| Ziel-URL intern/Loop | `Diese Adresse kann nicht verwendet werden.` |
-| Datum in der Vergangenheit (Event) | `Das Datum liegt in der Vergangenheit.` |
-| Kontaktweg fehlt (Lost & Found) | `Ohne Kontaktweg kann dich niemand erreichen.` |
-| PIN zu kurz/ungleich | `Die PIN braucht 4 bis 8 Ziffern und muss zweimal gleich sein.` |
+| Regel                              | Fehlertext am Feld                                                |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| Name leer                          | `Bitte gib dem TAG einen Namen.`                                |
+| Name zu lang                       | `Höchstens 60 Zeichen.`                                        |
+| Ziel-URL kein HTTPS                | `Nur HTTPS-Adressen sind erlaubt.`                              |
+| Ziel-URL intern/Loop               | `Diese Adresse kann nicht verwendet werden.`                    |
+| Datum in der Vergangenheit (Event) | `Das Datum liegt in der Vergangenheit.`                         |
+| Kontaktweg fehlt (Lost & Found)    | `Ohne Kontaktweg kann dich niemand erreichen.`                  |
+| PIN zu kurz/ungleich               | `Die PIN braucht 4 bis 8 Ziffern und muss zweimal gleich sein.` |
 
 Alle Felder sind auch nach dem Anlegen im TAG-Detail (`/tags/{tagId}`) und in den
 TAG-Einstellungen änderbar – der Assistent ist nur der Einstieg.
-
 
 ### 6.4 Schritt 3 – Tarif wählen
 
 Die Karten kommen aus derselben Komponente wie die öffentliche Preisleiter (Abschnitt 8), nur
 **gefiltert nach TAG-Art und Mindeststufe**.
 
-| Regel | Festlegung |
-| --- | --- |
-| Sichtbare Karten | Stufen mit `tier >= minTier` der TAG-Art **plus** immer `Free` |
-| Free-Karte | zeigt Testdauer der Art (`3/14/30/7` Tage), Grenzen des Free-Modus, `Kostenlos testen` |
-| Bezahlte Karte | Preis einmalig, Laufzeit 24 Monate, Verlängerung +36 Monate, Grenzen der Stufe |
-| Empfohlen | genau eine Karte (`recommended: true` aus der Konfiguration) mit Label `EMPFOHLEN` |
-| „All Inclusive" | Label `ALLES INKLUSIVE` |
-| Nicht wählbar | `Gestrichen`/`nicht verfügbar` erscheint **nicht** – fehlende Karten sind weggelassen, nicht deaktiviert |
-| Auswahl | Karte anklicken wählt sie; Button **in** der Karte heißt bei Auswahl `Ausgewählt`, sonst `Nimm <Stufe>` |
+| Regel                  | Festlegung                                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Sichtbare Karten       | Stufen mit `tier >= minTier` der TAG-Art **plus** immer `Free`                                                |
+| Free-Karte             | zeigt Testdauer der Art (`3/14/30/7` Tage), Grenzen des Free-Modus, `Kostenlos testen`                              |
+| Bezahlte Karte         | Preis einmalig, Laufzeit 24 Monate, Verlängerung +36 Monate, Grenzen der Stufe                                         |
+| Empfohlen              | genau eine Karte (`recommended: true` aus der Konfiguration) mit Label `EMPFOHLEN`                                  |
+| „All Inclusive"       | Label `ALLES INKLUSIVE`                                                                                               |
+| Nicht wählbar         | `Gestrichen`/`nicht verfügbar` erscheint **nicht** – fehlende Karten sind weggelassen, nicht deaktiviert    |
+| Auswahl                | Karte anklicken wählt sie; Button **in** der Karte heißt bei Auswahl `Ausgewählt`, sonst `Nimm <Stufe>`    |
 | Free bei belegtem Slot | Karte bleibt sichtbar, Hinweis `Test-Slot belegt – TAG wird als Entwurf angelegt` und Aktion `Als Entwurf anlegen` |
-| Preisfortschreibung | Fußnote `Zahlung einmalig · keine Abo · Steuern siehst du beim Bezahlen` |
-| Feature-Vergleich | aufklappbar `Alle Funktionen vergleichen` → Matrix (8.2), gleiche Daten |
-| Bestandsschutz | Hinweis `Für diesen TAG gilt die Konfiguration vom <Datum>` nur bei Abweichung |
+| Preisfortschreibung    | Fußnote `Zahlung einmalig · keine Abo · Steuern siehst du beim Bezahlen`                                           |
+| Feature-Vergleich      | aufklappbar `Alle Funktionen vergleichen` → Matrix (8.2), gleiche Daten                                              |
+| Bestandsschutz         | Hinweis `Für diesen TAG gilt die Konfiguration vom <Datum>` nur bei Abweichung                                       |
 
 Der Schritt zeigt zusätzlich den **TAG-Speicher** als Erwartungswert: `bis zu 5 GB` (bzw.
 `100 MB` im Free) – damit ist die Verbindung zwischen Tarif und Detailseite (7) sichtbar.
@@ -567,55 +618,54 @@ Der Schritt zeigt zusätzlich den **TAG-Speicher** als Erwartungswert: `bis zu 5
 
 Zusammenfassung als Definitionsliste (`<dl>`), nicht als Formular:
 
-| Zeile | Inhalt |
-| --- | --- |
-| TAG-ART | Titel der Art |
-| NAME | Name (+ Untertitel) |
-| Art-Felder | z. B. `VERANSTALTUNGSDATUM 17. Dezember 2026`, `ZIEL-URL https://…` |
-| TARIF | `Free · 0 €` oder `Comfort · 15 €` |
-| REGION | `Europa` (aus dem Konto) |
-| LAUFZEIT | `Test bis 11.01.2027` bzw. `24 Monate ab Bezahlung` |
-| DANACH | bei Free: `14 Tage kulant, dann Inhalte gelöscht` · bei bezahlt: `Daten bleiben 12 Monate nach Ablauf` |
-| LINK | `app.myqr24.com/t/{tagId}` als Vorschau (noch nicht aktiv) |
-| HINWEIS | was der TAG nach dem Erstellen kann und was nicht |
-| Owner-PIN | `gesetzt` / `nicht gesetzt` |
+| Zeile      | Inhalt                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------ |
+| TAG-ART    | Titel der Art                                                                                                |
+| NAME       | Name (+ Untertitel)                                                                                          |
+| Art-Felder | z. B. `VERANSTALTUNGSDATUM 17. Dezember 2026`, `ZIEL-URL https://…`                                     |
+| TARIF      | `Free · 0 €` oder `Comfort · 15 €`                                                                   |
+| REGION     | `Europa` (aus dem Konto)                                                                                   |
+| LAUFZEIT   | `Test bis 11.01.2027` bzw. `24 Monate ab Bezahlung`                                                      |
+| DANACH     | bei Free: `14 Tage kulant, dann Inhalte gelöscht` · bei bezahlt: `Daten bleiben 12 Monate nach Ablauf` |
+| LINK       | `app.myqr24.com/t/{tagId}` als Vorschau (noch nicht aktiv)                                                 |
+| HINWEIS    | was der TAG nach dem Erstellen kann und was nicht                                                            |
+| Owner-PIN  | `gesetzt` / `nicht gesetzt`                                                                              |
 
 Aktionen: `← Zurück`, `TAG erstellen` (primär). Nach Erfolg:
 
-| Ergebnis | Anzeige |
-| --- | --- |
-| Free aktiv | `Dein TAG ist aktiv.` + QR (SVG/PNG in drei Größen) + `Anleitung zum Anbringen` + `TAG öffnen` |
-| Free, Slot belegt | `Dein TAG ist angelegt und wartet auf den Test-Slot.` + `Als Entwurf gespeichert` |
-| Bezahlt | `Dein TAG ist fertig – bezahle, damit er live geht.` + `Bezahlen <Preis> & live gehen` + `Später bezahlen` |
-| Fehler | Grund aus 6.7, **nichts** angelegt (kein halber TAG) |
+| Ergebnis          | Anzeige                                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Free aktiv        | `Dein TAG ist aktiv.` + QR (SVG/PNG in drei Größen) + `Anleitung zum Anbringen` + `TAG öffnen`            |
+| Free, Slot belegt | `Dein TAG ist angelegt und wartet auf den Test-Slot.` + `Als Entwurf gespeichert`                              |
+| Bezahlt           | `Dein TAG ist fertig – bezahle, damit er live geht.` + `Bezahlen <Preis> & live gehen` + `Später bezahlen` |
+| Fehler            | Grund aus 6.7, **nichts** angelegt (kein halber TAG)                                                         |
 
 ### 6.6 Entwurf und Wiederaufnahme
 
-| Situation | Verhalten |
-| --- | --- |
-| Tab geschlossen | Entwurf liegt in `localStorage` (`myqr24.draft.<art>`), 7 Tage; `/tags/new` bietet `Entwurf fortsetzen` |
-| Entwurf gespeichert | Schritt, Art, Felder, gewählte Stufe; **keine** Preise (immer frisch aus 8) |
-| `Entwurf verwerfen` | löscht den Eintrag; fragt nach, wenn Felder befüllt sind |
+| Situation                   | Verhalten                                                                                                               |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Tab geschlossen             | Entwurf liegt in `localStorage` (`myqr24.draft.<art>`), 7 Tage; `/tags/new` bietet `Entwurf fortsetzen`         |
+| Entwurf gespeichert         | Schritt, Art, Felder, gewählte Stufe; **keine** Preise (immer frisch aus 8)                                      |
+| `Entwurf verwerfen`       | löscht den Eintrag; fragt nach, wenn Felder befüllt sind                                                              |
 | TAG angelegt, Zahlung offen | TAG existiert in D1 als `draft` – **das ist kein lokaler Entwurf**, sondern ein echter Datensatz mit `tagId` |
-| Zahlung abgebrochen | `draft` bleibt, Hinweis in Meine Tags (`ENTWURF · Zahlung offen`), jederzeit löschbar |
+| Zahlung abgebrochen         | `draft` bleibt, Hinweis in Meine Tags (`ENTWURF · Zahlung offen`), jederzeit löschbar                             |
 
 ### 6.7 Fehlerfälle beim Erstellen
 
-| Code | Auslöser | Anzeige | Handlung |
-| --- | --- | --- | --- |
-| `validation_failed` | Feld ungültig (Server) | Feldfehler wie 6.3 | Feld korrigieren |
-| `preset_not_allowed` | Art im Vorratsblock nicht erlaubt | `Diese TAG-Art ist gerade nicht verfügbar.` | andere Art |
-| `tier_too_low` | Stufe unter `minTier` | `Diese Stufe passt nicht zu dieser TAG-Art.` | Karte wechseln |
-| `region_mismatch` | Client schickt andere Region | `Die Region kommt aus deinem Konto.` | neu laden |
-| `issuance_unavailable` | Vorratsblock leer/gesperrt | `Zurzeit können keine neuen TAGs ausgegeben werden.` | später, Support-Link |
-| `test_slot_busy` | zweiter Free-Test | `Dein Test-Slot ist belegt.` + `Als Entwurf anlegen` | Entwurf oder kaufen |
-| `quota_exceeded` | TAG-Kontingent der Stufe erreicht | `Dein Kontingent ist ausgeschöpft.` | höhere Stufe (8.5) |
-| `unauthenticated` | Sitzung abgelaufen | `Deine Sitzung ist abgelaufen.` | `Erneut anmelden` mit `returnTo` |
-| `codec_unavailable` | `tagId` konnte nicht erzeugt werden | wie `issuance_unavailable`, reservierter Wert bleibt verbraucht | Support |
+| Code                     | Auslöser                             | Anzeige                                                           | Handlung                             |
+| ------------------------ | ------------------------------------- | ----------------------------------------------------------------- | ------------------------------------ |
+| `validation_failed`    | Feld ungültig (Server)               | Feldfehler wie 6.3                                                | Feld korrigieren                     |
+| `preset_not_allowed`   | Art im Vorratsblock nicht erlaubt     | `Diese TAG-Art ist gerade nicht verfügbar.`                    | andere Art                           |
+| `tier_too_low`         | Stufe unter `minTier`               | `Diese Stufe passt nicht zu dieser TAG-Art.`                    | Karte wechseln                       |
+| `region_mismatch`      | Client schickt andere Region          | `Die Region kommt aus deinem Konto.`                            | neu laden                            |
+| `issuance_unavailable` | Vorratsblock leer/gesperrt            | `Zurzeit können keine neuen TAGs ausgegeben werden.`           | später, Support-Link                |
+| `test_slot_busy`       | zweiter Free-Test                     | `Dein Test-Slot ist belegt.` + `Als Entwurf anlegen`          | Entwurf oder kaufen                  |
+| `quota_exceeded`       | TAG-Kontingent der Stufe erreicht     | `Dein Kontingent ist ausgeschöpft.`                            | höhere Stufe (8.5)                  |
+| `unauthenticated`      | Sitzung abgelaufen                    | `Deine Sitzung ist abgelaufen.`                                 | `Erneut anmelden` mit `returnTo` |
+| `codec_unavailable`    | `tagId` konnte nicht erzeugt werden | wie `issuance_unavailable`, reservierter Wert bleibt verbraucht | Support                              |
 
 Grundsatz: **jeder** Fehler lässt den Assistenten auf dem betroffenen Schritt stehen, mit
 unveränderten Eingaben.
-
 
 ---
 
@@ -623,94 +673,93 @@ unveränderten Eingaben.
 
 ### 7.1 Gemeinsamer Kopf
 
-| Kopf-Element | Inhalt |
-| --- | --- |
-| Brotkrumen | `← Meine Tags` |
-| Eyebrow | `Veranstaltung · erstellt am 12.03.2026` |
-| `h1` | `displayName` (+ Untertitel als `p`) |
-| Kennung | `tagId` in Monospace mit `Kopieren` |
-| Chips | Status (`active`, `draft`, `limited`, `dormant`, `expired`, `suspended`), Region (`Europa`/`Global`), Stufe (`Free` … `All Inclusive`), optional `Freigabe aktiv bis HH:MM` |
-| Laufzeit | `gültig bis 11.03.2028` · Restlaufzeit in Tagen · bei Free der Countdown |
-| Aktionen | `Vorschau` (öffnet `/tags/{tagId}/preview` – Besitzer-Weg ohne Scan-Signatur), `QR`, `Übergeben`, `Einstellungen` |
-| Hinweisbalken | bei `draft`: `Zahlung offen` + `Bezahlen` · bei Free/Limit: Freischalten · bei Ablauf: Löschfrist · bei Sperre: Support |
+| Kopf-Element  | Inhalt                                                                                                                                                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Brotkrumen    | `← Meine Tags`                                                                                                                                                                                  |
+| Eyebrow       | `Veranstaltung · erstellt am 12.03.2026`                                                                                                                                                        |
+| `h1`        | `displayName` (+ Untertitel als `p`)                                                                                                                                                           |
+| Kennung       | `tagId` in Monospace mit `Kopieren`                                                                                                                                                            |
+| Chips         | Status (`active`, `draft`, `limited`, `dormant`, `expired`, `suspended`), Region (`Europa`/`Global`), Stufe (`Free` … `All Inclusive`), optional `Freigabe aktiv bis HH:MM` |
+| Laufzeit      | `gültig bis 11.03.2028` · Restlaufzeit in Tagen · bei Free der Countdown                                                                                                                      |
+| Aktionen      | `Vorschau` (öffnet `/tags/{tagId}/preview` – Besitzer-Weg ohne Scan-Signatur), `QR`, `Übergeben`, `Einstellungen`                                                                     |
+| Hinweisbalken | bei `draft`: `Zahlung offen` + `Bezahlen` · bei Free/Limit: Freischalten · bei Ablauf: Löschfrist · bei Sperre: Support                                                                  |
 
 ### 7.2 Unter-Navigation (links; nicht zutreffende Punkte werden ausgeblendet)
 
-| Eintrag | Route | Sichtbar bei |
-| --- | --- | --- |
-| `Übersicht` | `/tags/{tagId}` | immer |
-| `Inhalte` | `/tags/{tagId}/content` | Arten mit Blöcken (Content Vault, Veranstaltung; bei Lost & Found die Hinweise) |
-| `Zugriff` | `/tags/{tagId}/access` | immer |
-| `Freigaben` | `/tags/{tagId}/access#freigabe` | ab Premium |
-| `Besitz` | `/tags/{tagId}/ownership` | immer |
-| `Einstellungen` | `/tags/{tagId}/settings` | immer |
+| Eintrag           | Route                             | Sichtbar bei                                                                     |
+| ----------------- | --------------------------------- | -------------------------------------------------------------------------------- |
+| `Übersicht`    | `/tags/{tagId}`                 | immer                                                                            |
+| `Inhalte`       | `/tags/{tagId}/content`         | Arten mit Blöcken (Content Vault, Veranstaltung; bei Lost & Found die Hinweise) |
+| `Zugriff`       | `/tags/{tagId}/access`          | immer                                                                            |
+| `Freigaben`     | `/tags/{tagId}/access#freigabe` | ab Premium                                                                       |
+| `Besitz`        | `/tags/{tagId}/ownership`       | immer                                                                            |
+| `Einstellungen` | `/tags/{tagId}/settings`        | immer                                                                            |
 
 Die `Übersicht` nutzt für **alle** Arten dasselbe Raster: **Kennzahlblock links**,
 **Medien-/Statusblock rechts**, darunter Karten für Aktionen, Checkliste, Aktivität und Speicher
-(Vorlage: [`assets/Screenshot 2026-12-11 215919.png`](assets/Screenshot%202026-12-11%20215919.png)).
+(Vorlage: [`assets/Screenshot 2026-12-11 215919.png`](<assets/Screenshot%202026-12-11%20215919.png>)).
 
 ### 7.3 Raster der Übersicht
 
-| Bereich | Inhalt |
-| --- | --- |
-| Kennzahl links | große Zahl + Label (je Art, 7.4–7.7), darunter die Metrikliste |
-| Medienblock rechts | Collage/Streifen (3–4 Thumbnails) mit `Automatisch: die neuesten Inhalte` / `Inhalte auswählen` |
-| Aktionskarte | `Für deine Gäste` / `QR & Link`: Link kopieren, QR herunterladen, Vorschau |
-| Checkliste | `Vor dem Einsatz`, 3–4 Punkte, jeder mit `Einrichten`-Aktion |
-| Aktivität | Zeitverlauf (Balken je Stunde/Tag, umschaltbar) – nur wenn Daten vorhanden |
-| Teilnahme | Punkteraster `n von m haben etwas geteilt` (Veranstaltung), bei Lost & Found Meldungen |
-| **TAG-Speicher** | `9 MB von 5 GB` mit Balken, `+10 GB` buchen, Warnung ab 80 % |
-
+| Bereich                | Inhalt                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- |
+| Kennzahl links         | große Zahl + Label (je Art, 7.4–7.7), darunter die Metrikliste                                      |
+| Medienblock rechts     | Collage/Streifen (3–4 Thumbnails) mit `Automatisch: die neuesten Inhalte` / `Inhalte auswählen` |
+| Aktionskarte           | `Für deine Gäste` / `QR & Link`: Link kopieren, QR herunterladen, Vorschau                      |
+| Checkliste             | `Vor dem Einsatz`, 3–4 Punkte, jeder mit `Einrichten`-Aktion                                     |
+| Aktivität             | Zeitverlauf (Balken je Stunde/Tag, umschaltbar) – nur wenn Daten vorhanden                           |
+| Teilnahme              | Punkteraster `n von m haben etwas geteilt` (Veranstaltung), bei Lost & Found Meldungen              |
+| **TAG-Speicher** | `9 MB von 5 GB` mit Balken, `+10 GB` buchen, Warnung ab 80 %                                      |
 
 ### 7.4 Übersicht `event` (Veranstaltung)
 
-| Bereich | Inhalt |
-| --- | --- |
-| Kennzahl | große Zahl = **Tage bis zur Veranstaltung** (negativ = `Tage seit dem Fest`), Badge `Fotos werden gesammelt` |
-| Metriken | Fotos, Videos, Sprachnachrichten, `Tage noch online`; Platzanzeige `25 von 60 Plätzen` |
-| Zeitfenster | `Ablauf vor dem Fest` / `Galerie nach dem Fest` mit Status |
-| Aktionen | `Galerie ansehen`, `Originale herunterladen` (nicht im Free), `Gästebuch moderieren`, `Event-Boost` |
-| Free | `20 Bilder / 100 MB`, Video ≤ 30 s, **kein Download**, kein Gästebuch; Kauf während des Fests schaltet sofort frei |
+| Bereich     | Inhalt                                                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Kennzahl    | große Zahl = **Tage bis zur Veranstaltung** (negativ = `Tage seit dem Fest`), Badge `Fotos werden gesammelt`       |
+| Metriken    | Fotos, Videos, Sprachnachrichten, `Tage noch online`; Platzanzeige `25 von 60 Plätzen`                                   |
+| Zeitfenster | `Ablauf vor dem Fest` / `Galerie nach dem Fest` mit Status                                                                |
+| Aktionen    | `Galerie ansehen`, `Originale herunterladen` (nicht im Free), `Gästebuch moderieren`, `Event-Boost`                  |
+| Free        | `20 Bilder / 100 MB`, Video ≤ 30 s, **kein Download**, kein Gästebuch; Kauf während des Fests schaltet sofort frei |
 
 ### 7.5 Übersicht `content-vault`
 
-| Bereich | Inhalt |
-| --- | --- |
+| Bereich  | Inhalt                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------ |
 | Kennzahl | große Zahl = **Inhalte** (Blöcke + Medien), darunter `8 Blöcke · 25 Bilder · 2 Dokumente` |
-| Speicher | Balken `1,2 GB von 5 GB`, Warnung ab 80 %, `+10 GB` buchen |
-| Verlauf | letzte 3 Einträge + `nächste Fälligkeit 11.09.2026` (nur wenn Verlauf genutzt) |
-| Aktionen | `Inhalte bearbeiten`, `Vorschau`, `Erweiterung buchen`, `Übergeben` |
-| Free | `30 Bilder / 100 MB`, **kein Download**, keine Dokumente, Löschhinweis nach Testende |
+| Speicher | Balken `1,2 GB von 5 GB`, Warnung ab 80 %, `+10 GB` buchen                                         |
+| Verlauf  | letzte 3 Einträge + `nächste Fälligkeit 11.09.2026` (nur wenn Verlauf genutzt)                    |
+| Aktionen | `Inhalte bearbeiten`, `Vorschau`, `Erweiterung buchen`, `Übergeben`                           |
+| Free     | `30 Bilder / 100 MB`, **kein Download**, keine Dokumente, Löschhinweis nach Testende          |
 
 ### 7.6 Übersicht `lost-found`
 
-| Bereich | Inhalt |
-| --- | --- |
+| Bereich  | Inhalt                                                                                                           |
+| -------- | ---------------------------------------------------------------------------------------------------------------- |
 | Kennzahl | große Zahl = **offene Fundmeldungen**, darunter `Meldungen insgesamt`, `letzte Meldung vor 2 Stunden` |
-| Liste | letzte 5 Meldungen: Zeitpunkt, Kurztext, Status (`neu`, `beantwortet`, `erledigt`) |
-| Rechts | Karte `Was Finder sehen`: Vorschau der öffentlichen Seite (ohne Telefonnummer) |
-| Aktionen | `Meldungen ansehen`, `Vorschau`, `Verlängern`, `Upgrade` |
-| Free | `Test endet in 2 Tagen`, danach `limited` + Löschhinweis; Chat erst ab Premium |
+| Liste    | letzte 5 Meldungen: Zeitpunkt, Kurztext, Status (`neu`, `beantwortet`, `erledigt`)                         |
+| Rechts   | Karte `Was Finder sehen`: Vorschau der öffentlichen Seite (ohne Telefonnummer)                                |
+| Aktionen | `Meldungen ansehen`, `Vorschau`, `Verlängern`, `Upgrade`                                                |
+| Free     | `Test endet in 2 Tagen`, danach `limited` + Löschhinweis; Chat erst ab Premium                              |
 
 ### 7.7 Übersicht `dynamic-link`
 
-| Bereich | Inhalt |
-| --- | --- |
+| Bereich  | Inhalt                                                                                             |
+| -------- | -------------------------------------------------------------------------------------------------- |
 | Kennzahl | große Zahl = **Tage bis Ablauf** (bzw. Countdown im Free), darunter Stufe + `gültig bis` |
-| Ziel-URL | Feld mit aktueller URL, `Ändern`, `zuletzt geändert am … · 2 von 30 Änderungen heute` |
-| Prüfung | Hinweis bei ungültigem Ziel (kein HTTPS, intern, eigener Host) mit Grund |
-| Rechts | Vorschau-Karte: Zielhost, Favicon-Platzhalter, `Vorschau öffnen` |
-| Aktionen | `Ziel ändern`, `Vorschau`, `Verlängern`, `Upgrade` |
-| Free | `Kein Download, Zielwechsel 3/Tag` + `Aktivieren ab 5 €` |
+| Ziel-URL | Feld mit aktueller URL, `Ändern`, `zuletzt geändert am … · 2 von 30 Änderungen heute`     |
+| Prüfung | Hinweis bei ungültigem Ziel (kein HTTPS, intern, eigener Host) mit Grund                          |
+| Rechts   | Vorschau-Karte: Zielhost, Favicon-Platzhalter, `Vorschau öffnen`                                |
+| Aktionen | `Ziel ändern`, `Vorschau`, `Verlängern`, `Upgrade`                                       |
+| Free     | `Kein Download, Zielwechsel 3/Tag` + `Aktivieren ab 5 €`                                      |
 
 ### 7.8 Weitere Detailseiten
 
-| Seite | Inhalt (aus Kapitel 12 übernommen, unverändert gültig) |
-| --- | --- |
-| `Inhalte` | Blöcke (`Kopfbereich`, `Text`, `Galerie`, `Dokumente`, `Link`, `Verlauf`, `Hinweis`, `Kontakt`), Sichtbarkeit, Reihenfolge, Verlauf unveränderlich, Veröffentlichen als neue Revision |
-| `Zugriff` | Owner-PIN setzen/ändern; **Gastzugang (PIN)** mit **Sessiondauer** (1 h / 6 h / 24 h / 7 d / 30 d / 90 d, Default 30 d), Aktionen `Speichern & Gäste abmelden`, `PIN entfernen`; Freigabe (`Nur geteilte`/`Auch private`, 15 Min.), Liste der letzten Freigaben |
-| `Besitz` | `Du besitzt diesen TAG.` + `TAG übergeben`, erzeugte Übergabe-PIN, angenommene Übergabe, Claim ausstehend |
-| `Einstellungen` | Name, Untertitel, Art-Felder, Benachrichtigungen je Ereignis, Gefahrenzone (`TAG löschen` bei `draft` sofort) |
+| Seite             | Inhalt (aus Kapitel 12 übernommen, unverändert gültig)                                                                                                                                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Inhalte`       | Blöcke (`Kopfbereich`, `Text`, `Galerie`, `Dokumente`, `Link`, `Verlauf`, `Hinweis`, `Kontakt`), Sichtbarkeit, Reihenfolge, Verlauf unveränderlich, Veröffentlichen als neue Revision                                                                              |
+| `Zugriff`       | Owner-PIN setzen/ändern; **Gastzugang (PIN)** mit **Sessiondauer** (1 h / 6 h / 24 h / 7 d / 30 d / 90 d, Default 30 d), Aktionen `Speichern & Gäste abmelden`, `PIN entfernen`; Freigabe (`Nur geteilte`/`Auch private`, 15 Min.), Liste der letzten Freigaben |
+| `Besitz`        | `Du besitzt diesen TAG.` + `TAG übergeben`, erzeugte Übergabe-PIN, angenommene Übergabe, Claim ausstehend                                                                                                                                                                      |
+| `Einstellungen` | Name, Untertitel, Art-Felder, Benachrichtigungen je Ereignis, Gefahrenzone (`TAG löschen` bei `draft` sofort)                                                                                                                                                                    |
 
 ### 7.9 Kennzahlen: Definition und Herkunft
 
@@ -718,18 +767,17 @@ Alle Kennzahlen kommen aus **einer** Antwort `GET /api/v1/tags/{tagId}/dashboard
 nicht sieben Anfragen stellt. Fehlt ein Wert (z. B. Verlauf nicht genutzt), wird die Karte
 **ausgeblendet**, nicht leer angezeigt.
 
-| Kennzahl | Bedeutung | Quelle |
-| --- | --- | --- |
-| `days_to_expiry` | Tage bis `valid_until` (negativ nach Ablauf) | `tag_entitlements` |
-| `days_to_event` | Tage bis zum Veranstaltungsdatum | `tag_stats` |
-| `open_reports` / `reports_total` | offene bzw. alle Fundmeldungen | `lost_found_reports` |
-| `media_count`, `photos`, `videos`, `audio` | Inhalte nach Typ | `tag_content_items` |
-| `storage_bytes` | **TAG-Speicher** belegt | `tag_quota_usage` |
-| `storage_limit_bytes` | Grenze der Stufe + aktive Erweiterungen | `feature-config` + `tag_addons` |
-| `views_7d` | Zugriffe der letzten 7 Tage, datensparsam | `tag_views_daily` |
-| `participants` | Geräte/Personen, die etwas beigetragen haben | `tag_stats` |
-| `quota` | je Feature `used`/`limit` (`120 von 200 Bildern`) | `tag_quota_usage` |
-
+| Kennzahl                                           | Bedeutung                                               | Quelle                              |
+| -------------------------------------------------- | ------------------------------------------------------- | ----------------------------------- |
+| `days_to_expiry`                                 | Tage bis `valid_until` (negativ nach Ablauf)          | `tag_entitlements`                |
+| `days_to_event`                                  | Tage bis zum Veranstaltungsdatum                        | `tag_stats`                       |
+| `open_reports` / `reports_total`               | offene bzw. alle Fundmeldungen                          | `lost_found_reports`              |
+| `media_count`, `photos`, `videos`, `audio` | Inhalte nach Typ                                        | `tag_content_items`               |
+| `storage_bytes`                                  | **TAG-Speicher** belegt                           | `tag_quota_usage`                 |
+| `storage_limit_bytes`                            | Grenze der Stufe + aktive Erweiterungen                 | `feature-config` + `tag_addons` |
+| `views_7d`                                       | Zugriffe der letzten 7 Tage, datensparsam               | `tag_views_daily`                 |
+| `participants`                                   | Geräte/Personen, die etwas beigetragen haben           | `tag_stats`                       |
+| `quota`                                          | je Feature `used`/`limit` (`120 von 200 Bildern`) | `tag_quota_usage`                 |
 
 ---
 
@@ -787,15 +835,14 @@ cache-control: public, max-age=300, stale-while-revalidate=3600
 
 ### 8.2 Drei Darstellungen, ein Modell
 
-| Darstellung | Ort | Form | Daten |
-| --- | --- | --- | --- |
-| **Leiste** | Startseite S12 | sechs Karten nebeneinander, kompakt, ohne Matrix | `tiers` |
-| **Karten mit Auswahl** | Assistent Schritt 3, `/tarife` | Karten mit Feature-Liste und Auswahlzustand | `tiers` (gefiltert) |
-| **Matrix** | `/de/preise`, `Alle Funktionen vergleichen` | Tabelle Feature × Stufe, horizontal scrollbar | `matrix` |
+| Darstellung                  | Ort                                             | Form                                             | Daten                 |
+| ---------------------------- | ----------------------------------------------- | ------------------------------------------------ | --------------------- |
+| **Leiste**             | Startseite S12                                  | sechs Karten nebeneinander, kompakt, ohne Matrix | `tiers`             |
+| **Karten mit Auswahl** | Assistent Schritt 3, `/tarife`                | Karten mit Feature-Liste und Auswahlzustand      | `tiers` (gefiltert) |
+| **Matrix**             | `/de/preise`, `Alle Funktionen vergleichen` | Tabelle Feature × Stufe, horizontal scrollbar   | `matrix`            |
 
 Alle drei zeigen **denselben** Inhalt: gleiche Stufen, gleiche Preise, gleiche Feature-Texte. Das
 ist keine Designfrage, sondern eine Konsistenzanforderung (AC-TAG-30).
-
 
 ### 8.3 Lösungsentscheidung für die Wiederverwendung
 
@@ -809,12 +856,12 @@ Randbedingungen, die die Lösung bestimmen:
 
 **Entscheidung: drei Schichten, zwei dünne Renderer.**
 
-| Schicht | Ort | Inhalt | Abhängigkeiten |
-| --- | --- | --- | --- |
-| Modell | `packages/tariff-model` (`@myqr24/tariff-model`) | Typen, `parseTariffs()`, `formatPrice()`, `applicableTiers(art)`, `diffPrice()`, `termLabel()`, `matrixRows()` – **pur, ohne DOM** | keine |
-| Optik | `packages/tariff-model/styles/tariff.css` | Klassen, Raster, Karten, Chips, Matrix; nutzt die Farbtokens der Plattform | keine |
-| Renderer A | `apps/home-app/src/tariff.mjs` | `renderTariffLeiter(model)`, `renderTariffMatrix(model)` → **HTML-String** zur Build-Zeit | Modell |
-| Renderer B | `apps/tag-app/src/components/TariffGrid.tsx` | React-Komponenten (`<TariffGrid model selected onSelect />`) | Modell + CSS |
+| Schicht    | Ort                                                  | Inhalt                                                                                                                                                | Abhängigkeiten |
+| ---------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| Modell     | `packages/tariff-model` (`@myqr24/tariff-model`) | Typen, `parseTariffs()`, `formatPrice()`, `applicableTiers(art)`, `diffPrice()`, `termLabel()`, `matrixRows()` – **pur, ohne DOM** | keine           |
+| Optik      | `packages/tariff-model/styles/tariff.css`          | Klassen, Raster, Karten, Chips, Matrix; nutzt die Farbtokens der Plattform                                                                            | keine           |
+| Renderer A | `apps/home-app/src/tariff.mjs`                     | `renderTariffLeiter(model)`, `renderTariffMatrix(model)` → **HTML-String** zur Build-Zeit                                                  | Modell          |
+| Renderer B | `apps/tag-app/src/components/TariffGrid.tsx`       | React-Komponenten (`<TariffGrid model selected onSelect />`)                                                                                        | Modell + CSS    |
 
 Damit gilt:
 
@@ -826,13 +873,13 @@ Damit gilt:
 
 **Verworfene Alternativen**
 
-| Alternative | Warum nicht |
-| --- | --- |
-| Eine React-Komponente in beiden Apps | Startseite müsste hydratisieren; Preisleiter wäre ohne JS leer |
-| Web Component in beiden Apps | setzt JS oder Declarative Shadow DOM voraus – mehr Komplexität als Nutzen |
-| `<iframe>` auf `/tarife` | SEO, Höhe, Fokusführung, zusätzlicher Netzaufruf |
-| Kopierte Tabellen je App | genau der Fehler, den wir vermeiden: Preise driften, Tests doppelt |
-| Screenshots der Preisleiter | nicht bedienbar, nicht übersetzbar, nicht testbar |
+| Alternative                          | Warum nicht                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| Eine React-Komponente in beiden Apps | Startseite müsste hydratisieren; Preisleiter wäre ohne JS leer            |
+| Web Component in beiden Apps         | setzt JS oder Declarative Shadow DOM voraus – mehr Komplexität als Nutzen |
+| `<iframe>` auf `/tarife`         | SEO, Höhe, Fokusführung, zusätzlicher Netzaufruf                         |
+| Kopierte Tabellen je App             | genau der Fehler, den wir vermeiden: Preise driften, Tests doppelt          |
+| Screenshots der Preisleiter          | nicht bedienbar, nicht übersetzbar, nicht testbar                          |
 
 ### 8.4 Paket- und Buildfluss
 
@@ -845,42 +892,41 @@ KV TAG_CONFIG ──(API)──> GET /api/v1/tariffs ──> apps/home-app/src/d
                                         └──> tag-app (Laufzeit) ──> React + tariff.css
 ```
 
-| Schritt | Regel |
-| --- | --- |
-| `npm run tariffs:pull` | holt `GET /api/v1/tariffs`, schreibt `tariffs.lock.json` (Staging/Production getrennt) |
-| Build der Startseite | nutzt **nur** die Lock-Datei (deterministisch, offline baubar) |
-| Deploy-Gate | vergleicht `configVersion` der Lock-Datei mit der Live-Antwort; Abweichung → Abbruch (`tariff_config_drift`), Override nur mit `-AllowTariffDrift` |
-| TAG-App | liest zur Laufzeit `GET /api/v1/tariffs`; weicht `configVersion` von der Build-Version ab, erscheint ein Hinweis |
-| Workspace | Root-`package.json` erhält `workspaces: ["apps/*", "packages/*"]` |
+| Schritt                  | Regel                                                                                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run tariffs:pull` | holt `GET /api/v1/tariffs`, schreibt `tariffs.lock.json` (Staging/Production getrennt)                                                                |
+| Build der Startseite     | nutzt **nur** die Lock-Datei (deterministisch, offline baubar)                                                                                      |
+| Deploy-Gate              | vergleicht `configVersion` der Lock-Datei mit der Live-Antwort; Abweichung → Abbruch (`tariff_config_drift`), Override nur mit `-AllowTariffDrift` |
+| TAG-App                  | liest zur Laufzeit `GET /api/v1/tariffs`; weicht `configVersion` von der Build-Version ab, erscheint ein Hinweis                                      |
+| Workspace                | Root-`package.json` erhält `workspaces: ["apps/*", "packages/*"]`                                                                                    |
 
 ### 8.5 Markup-Vertrag (damit beide Renderer gleich aussehen)
 
-| Element | Klassen / Attribute | Pflicht |
-| --- | --- | --- |
-| Raster | `tariff-grid`, `data-layout="bar\|cards\|matrix"` | ja |
-| Karte | `tariff-card`, `data-tier="comfort"`, `data-selected`, `data-recommended` | ja |
-| Preis | `tariff-price` mit `<data value="1500">15 €</data>` | ja |
-| Laufzeit | `tariff-term` | ja |
-| Feature-Liste | `tariff-features`, `tariff-feature`, `tariff-feature--off` für nicht enthaltene | ja |
-| Aktion | `tariff-action` (`<button>` in der TAG-App, `<a>` auf der Startseite) | ja |
-| Matrix | `tariff-matrix`, `tariff-matrix-group`, `tariff-matrix-row` | nur Matrix |
+| Element       | Klassen / Attribute                                                                    | Pflicht    |
+| ------------- | -------------------------------------------------------------------------------------- | ---------- |
+| Raster        | `tariff-grid`, `data-layout="bar\|cards\|matrix"`                                    | ja         |
+| Karte         | `tariff-card`, `data-tier="comfort"`, `data-selected`, `data-recommended`      | ja         |
+| Preis         | `tariff-price` mit `<data value="1500">15 €</data>`                               | ja         |
+| Laufzeit      | `tariff-term`                                                                        | ja         |
+| Feature-Liste | `tariff-features`, `tariff-feature`, `tariff-feature--off` für nicht enthaltene | ja         |
+| Aktion        | `tariff-action` (`<button>` in der TAG-App, `<a>` auf der Startseite)            | ja         |
+| Matrix        | `tariff-matrix`, `tariff-matrix-group`, `tariff-matrix-row`                      | nur Matrix |
 
 **Vertragstest:** beide Renderer werden mit demselben Fixture-Modell
 (`apps/tag-app/test/fixtures/tariffs.event.json`) gerendert. Der Test prüft Stufenreihenfolge,
 Preistexte, Laufzeitlabels, Feature-Texte, `data-tier`-Werte und jede Pflichtklasse. Weicht ein
 Renderer ab, schlägt der Test in **beiden** Apps fehl.
 
-
 ### 8.6 Kauf-Einstieg aus jedem Tarif
 
-| Ausgangspunkt | Klick auf einen Tarif | Ergebnis |
-| --- | --- | --- |
+| Ausgangspunkt                          | Klick auf einen Tarif        | Ergebnis                                                                                                  |
+| -------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
 | Startseite `/de/` (nicht angemeldet) | `TAG anlegen` in der Karte | `/auth/start?returnTo=/tags/new?art=<art>&tier=<tier>&step=details` → Anmeldung → Assistent Schritt 2 |
-| Unterseite `/de/preise` | `TAG anlegen` | derselbe Weg |
-| TAG-App `/tarife` (angemeldet) | `Nimm <Stufe>` | `/tags/new?tier=<tier>`, Schritt 1 mit vorbelegter Stufe |
-| Assistent Schritt 3 | Karte wählen | weiter zu Schritt 4 |
-| TAG-Detail (Upgrade) | `Upgrade` | `/tags/{tagId}/settings#tarif` mit Differenzpreis |
-| TAG-Detail (Verlängerung) | `Verlängern` | Dialog `+36 Monate` mit Kulanzhinweis |
+| Unterseite `/de/preise`              | `TAG anlegen`              | derselbe Weg                                                                                              |
+| TAG-App `/tarife` (angemeldet)       | `Nimm <Stufe>`             | `/tags/new?tier=<tier>`, Schritt 1 mit vorbelegter Stufe                                                |
+| Assistent Schritt 3                    | Karte wählen                | weiter zu Schritt 4                                                                                       |
+| TAG-Detail (Upgrade)                   | `Upgrade`                  | `/tags/{tagId}/settings#tarif` mit Differenzpreis                                                       |
+| TAG-Detail (Verlängerung)             | `Verlängern`              | Dialog `+36 Monate` mit Kulanzhinweis                                                                   |
 
 Die Kette ist damit geschlossen: **Tarif ansehen → anmelden → im Assistenten an der richtigen
 Stelle stehen → TAG erstellen → bezahlen.** Es gibt keinen Tarif-Klick, der „nur" eine Info-Seite
@@ -888,16 +934,15 @@ Stelle stehen → TAG erstellen → bezahlen.** Es gibt keinen Tarif-Klick, der 
 
 ### 8.7 Preise pflegen
 
-| Vorgang | Wer | Wirkung |
-| --- | --- | --- |
-| Preis ändern | Konfiguration (`price-tiers`, neues `configVersion`) | gilt für Neuabschlüsse und Verlängerungen außerhalb der Kulanz; Bestand behält `config_version` |
-| Feature-Text ändern | Matrix + `feature-config` | beide Apps zeigen den neuen Text nach dem Pull |
-| Neue Stufe | Konfiguration | erscheint in beiden Apps ohne Codeänderung (nur Lock-Datei/Build) |
-| Stufe entfernen | Konfiguration | verschwindet; bestehende Entitlements bleiben gültig |
+| Vorgang              | Wer                                                      | Wirkung                                                                                                |
+| -------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Preis ändern        | Konfiguration (`price-tiers`, neues `configVersion`) | gilt für Neuabschlüsse und Verlängerungen außerhalb der Kulanz; Bestand behält `config_version` |
+| Feature-Text ändern | Matrix + `feature-config`                              | beide Apps zeigen den neuen Text nach dem Pull                                                         |
+| Neue Stufe           | Konfiguration                                            | erscheint in beiden Apps ohne Codeänderung (nur Lock-Datei/Build)                                     |
+| Stufe entfernen      | Konfiguration                                            | verschwindet; bestehende Entitlements bleiben gültig                                                  |
 
 Die Startseite bleibt **statisch**: nur die Lock-Datei (und damit ein neuer Build) ändert den
 angezeigten Preis. Deshalb ist das Deploy-Gate aus 8.4 Pflicht, nicht Komfort.
-
 
 ---
 
@@ -924,13 +969,13 @@ beschreibt nur, was die TAG-App davon zeigt.
 
 ### 9.2 Sicht der TAG-App
 
-| Zustand | Anzeige |
-| --- | --- |
-| `draft` (Zahlung offen) | Meine Tags: Gruppe `ENTWURF`, Aktion `Zahlung abschließen`; Detail: Banner + `Bezahlen` |
-| `pending` | Banner `Zahlung wird geprüft.` + `Status aktualisieren`; Button deaktiviert (keine Doppelzahlung) |
-| `declined` / `canceled` | `Zahlung nicht abgeschlossen.` + `Erneut versuchen` (neuer Intent, gleicher TAG) |
-| `succeeded` | TAG `active`, Laufzeit sichtbar, Beleg in `/zahlungen` mit Kennzeichen `SIMULATION` |
-| `refunded` | TAG zurück auf `draft` (Staging-Sonderfall), Hinweis im Beleg |
+| Zustand                     | Anzeige                                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `draft` (Zahlung offen)   | Meine Tags: Gruppe `ENTWURF`, Aktion `Zahlung abschließen`; Detail: Banner + `Bezahlen`         |
+| `pending`                 | Banner `Zahlung wird geprüft.` + `Status aktualisieren`; Button deaktiviert (keine Doppelzahlung) |
+| `declined` / `canceled` | `Zahlung nicht abgeschlossen.` + `Erneut versuchen` (neuer Intent, gleicher TAG)                   |
+| `succeeded`               | TAG `active`, Laufzeit sichtbar, Beleg in `/zahlungen` mit Kennzeichen `SIMULATION`              |
+| `refunded`                | TAG zurück auf `draft` (Staging-Sonderfall), Hinweis im Beleg                                       |
 
 - Der Client sendet **nur** `{product, tier}` – nie einen Preis (Umsetzungsplan 12.4).
 - Bei `PAYMENT_MODE=manual` heißt der Button `Freischaltung anfragen`; es gibt keinen
@@ -947,7 +992,6 @@ beschreibt nur, was die TAG-App davon zeigt.
 4. Abbrechen ist immer erlaubt; der Entwurf bleibt erhalten und ist in Meine Tags sichtbar.
 5. Belege sind unveränderlich; `amount_cents` und `config_version` werden im Intent eingefroren.
 
-
 ---
 
 ## 10. Laufzeit, Free-Modus und Löschung
@@ -959,24 +1003,24 @@ aktuelle Arbeitsstand der Matrix und ausdrücklich **Konfiguration**.
 
 ### 10.1 Übersicht je TAG-Art (Arbeitsstand)
 
-| TAG-Art | Free-Test | Bezahlt ab | Free-Grenzen | Nach dem Test |
-| --- | --- | --- | --- | --- |
-| `dynamic-link` | 14 Tage (Vorschlag 7 Tage) | Starter 5 € | 1 Ziel, 3 Wechsel/Tag, kein Download | `limited` → Deaktivierung → Löschung |
-| `lost-found` | 3 Tage | Starter 5 € | 5 Meldungen/Tag, kein Chat | `limited` → Deaktivierung → Löschung |
-| `content-vault` | 14 Tage | Standard 10 € | 3 Blöcke, 30 Bilder / 100 MB, keine Dokumente | `limited` → Löschung nach Frist |
-| `event` | 30 Tage | Standard 10 € | 20 Bilder / 100 MB, Video ≤ 30 s, kein Gästebuch | `limited` → Löschung nach Frist |
+| TAG-Art           | Free-Test                  | Bezahlt ab     | Free-Grenzen                                       | Nach dem Test                             |
+| ----------------- | -------------------------- | -------------- | -------------------------------------------------- | ----------------------------------------- |
+| `dynamic-link`  | 14 Tage (Vorschlag 7 Tage) | Starter 5 €   | 1 Ziel, 3 Wechsel/Tag, kein Download               | `limited` → Deaktivierung → Löschung |
+| `lost-found`    | 3 Tage                     | Starter 5 €   | 5 Meldungen/Tag, kein Chat                         | `limited` → Deaktivierung → Löschung |
+| `content-vault` | 14 Tage                    | Standard 10 € | 3 Blöcke, 30 Bilder / 100 MB, keine Dokumente     | `limited` → Löschung nach Frist       |
+| `event`         | 30 Tage                    | Standard 10 € | 20 Bilder / 100 MB, Video ≤ 30 s, kein Gästebuch | `limited` → Löschung nach Frist       |
 
 ### 10.2 Zustände und was die App zeigt
 
-| Zustand | Bedeutung | Anzeige | Öffentlich |
-| --- | --- | --- | --- |
-| `draft` | erstellt, Zahlung offen oder abgebrochen | `Zahlung offen` + `Bezahlen` | nein |
-| `active` | Free-Test läuft oder bezahlt | Stufe, `gültig bis`, Restlaufzeit | ja (Free eingeschränkt) |
-| `dormant` | Free angelegt, Test-Slot belegt | `Test-Slot belegt – Aktivieren, sobald frei` | nein |
-| `limited` | Test/Ablauf vorbei, Kulanz läuft | `Test beendet am …` + `Inhalte werden in X Tagen gelöscht` | nein |
-| `deletion_pending` | Frist abgelaufen, Löschung läuft | `Löschung läuft` | nein |
-| `expired` | bezahlte Laufzeit vorbei | `Abgelaufen am …` + `Verlängern`/`Upgrade`, Daten lesbar | nein |
-| `suspended` | gesperrt (Missbrauch, Support) | nur lesen + Support-Link | nein |
+| Zustand              | Bedeutung                                | Anzeige                                                          | Öffentlich              |
+| -------------------- | ---------------------------------------- | ---------------------------------------------------------------- | ------------------------ |
+| `draft`            | erstellt, Zahlung offen oder abgebrochen | `Zahlung offen` + `Bezahlen`                                 | nein                     |
+| `active`           | Free-Test läuft oder bezahlt            | Stufe, `gültig bis`, Restlaufzeit                             | ja (Free eingeschränkt) |
+| `dormant`          | Free angelegt, Test-Slot belegt          | `Test-Slot belegt – Aktivieren, sobald frei`                  | nein                     |
+| `limited`          | Test/Ablauf vorbei, Kulanz läuft        | `Test beendet am …` + `Inhalte werden in X Tagen gelöscht` | nein                     |
+| `deletion_pending` | Frist abgelaufen, Löschung läuft       | `Löschung läuft`                                             | nein                     |
+| `expired`          | bezahlte Laufzeit vorbei                 | `Abgelaufen am …` + `Verlängern`/`Upgrade`, Daten lesbar | nein                     |
+| `suspended`        | gesperrt (Missbrauch, Support)           | nur lesen + Support-Link                                         | nein                     |
 
 ### 10.3 Löschregeln (verbindlich, aus der Matrix abgeleitet)
 
@@ -996,19 +1040,18 @@ aktuelle Arbeitsstand der Matrix und ausdrücklich **Konfiguration**.
 
 ### 10.4 Benachrichtigungen im Verwaltungsbereich
 
-| Anlass | Kanal | Einstellung |
-| --- | --- | --- |
-| Fundmeldung eingegangen | E-Mail + Push | je TAG, je Ereignis |
-| Test endet in 3 Tagen | E-Mail + Push | Konto |
-| Löschhinweis (14 Tage) | E-Mail + Push | Konto |
-| Quote 80 % / 100 % | E-Mail + Push | je TAG |
-| Zahlung erfolgreich/abgelehnt | E-Mail | Konto, nicht abschaltbar |
-| Verlängerung fällig | E-Mail | Konto |
+| Anlass                        | Kanal         | Einstellung              |
+| ----------------------------- | ------------- | ------------------------ |
+| Fundmeldung eingegangen       | E-Mail + Push | je TAG, je Ereignis      |
+| Test endet in 3 Tagen         | E-Mail + Push | Konto                    |
+| Löschhinweis (14 Tage)       | E-Mail + Push | Konto                    |
+| Quote 80 % / 100 %            | E-Mail + Push | je TAG                   |
+| Zahlung erfolgreich/abgelehnt | E-Mail        | Konto, nicht abschaltbar |
+| Verlängerung fällig         | E-Mail        | Konto                    |
 
 Die Seite `/benachrichtigungen` zeigt Kanäle je Ereignistyp, registrierte Geräte mit `entfernen`,
 `Push aktivieren`, `Testbenachrichtigung senden` und den Verlauf der letzten 20 Benachrichtigungen
 (aus Kapitel 12.13 übernommen).
-
 
 ---
 
@@ -1019,26 +1062,29 @@ Bestehend und unverändert: `POST /api/v1/tags/{tagId}/access/public`, `POST /ap
 `POST /api/v1/tags/{tagId}/elements/{elementId}/items`, `DELETE /api/v1/tags/{tagId}/items/{contentId}`.
 Neu für die Verwaltung:
 
-| Methode + Pfad | Zweck | Auth |
-| --- | --- | --- |
-| `GET /api/v1/tags` | eigene TAGs: `?q=&sort=&status=&art=&region=&free=&cursor=&limit=`; Antwort `{ items[], counts{}, nextCursor }` | Bearer |
-| `POST /api/v1/tags` | TAG anlegen: `{ art, name, subtitle?, details{}, ownerPin? }` | Bearer |
-| `GET /api/v1/tags/issuance` | Verfügbarkeit prüfen (Art, Block, Test-Slot, Kontingent) – ohne Nebenwirkung | Bearer |
-| `GET /api/v1/tags/{tagId}` | Kopf und Eckdaten eines TAGs | Bearer |
-| `PATCH /api/v1/tags/{tagId}` | Name, Untertitel, Art-Felder ändern | Bearer |
-| `GET /api/v1/tags/{tagId}/dashboard` | Kennzahlen der Übersicht (7.9) | Bearer |
-| `DELETE /api/v1/tags/{tagId}` | nur `draft` sofort; sonst `409 tag_not_deletable` | Bearer |
-| `GET /api/v1/tariffs` | Tarifprojektion aus KV (`?art=&schema=`) | öffentlich, cachebar |
-| `POST /api/v1/tags/{tagId}/purchase` | Intent anlegen (`tier`, `upgrade`, `renewal`, `addon`) | Bearer |
-| `GET /api/v1/payments` | Belege (`SIMULATION`-Kennzeichen) | Bearer |
-| `POST /api/v1/claim` | Claim-PIN einlösen (Besitz übernehmen) | Bearer |
-| `POST /api/v1/logout` | IdP-Session und Token beenden | Bearer |
-| `GET /api/v1/tags/{tagId}/access` | Gastzugang lesen: `{ protectionMode, pinConfigured, sessionTtlSeconds }` – **nie** Hash, **nie** PIN | Bearer |
-| `PUT /api/v1/tags/{tagId}/access/pin` | Gast-PIN setzen/ändern **und Sessiondauer** festlegen (`{ pin?, sessionTtlSeconds? }`); PIN-Wechsel widerruft alle PIN-Sessions | Bearer |
-| `DELETE /api/v1/tags/{tagId}/access/pin` | PIN entfernen; widerruft PIN-Sessions **und** Scan-Quittungen | Bearer |
-| `POST /api/v1/tags/{tagId}/access/reauth` | PIN-Reentry aus der Scanlist (`{ pin }`, Scan-Quittung als Cookie) → **neues** Session-Token, kein neuer Scan | Scan-Quittung |
-| `POST /api/v1/tags/{tagId}/access/revoke` | Session und Scan-Quittung dieses Geräts widerrufen (`204`) | Access-Cookie |
-| `GET /api/v1/tags/{tagId}/access/session` | Status der Geräte-Session: `{ authenticated, scope, expiresAt, scanStored }` – Grundlage für „Öffnen ohne PIN" | Access-Cookie / Scan-Quittung |
+| Methode + Pfad                              | Zweck                                                                                                                                              | Auth                          |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `GET /api/v1/tags`                        | eigene TAGs: `?q=&sort=&status=&art=&region=&free=&cursor=&limit=`; Antwort `{ items[], counts{}, nextCursor }`                                | Bearer                        |
+| `POST /api/v1/tags`                       | TAG anlegen: `{ art, name, subtitle?, details{}, ownerPin? }`                                                                                    | Bearer                        |
+| `GET /api/v1/tags/issuance`               | Verfügbarkeit prüfen (Art, Block, Test-Slot, Kontingent) – ohne Nebenwirkung                                                                    | Bearer                        |
+| `GET /api/v1/tags/{tagId}`                | Kopf und Eckdaten eines TAGs                                                                                                                       | Bearer                        |
+| `PATCH /api/v1/tags/{tagId}`              | Name, Untertitel, Art-Felder ändern                                                                                                               | Bearer                        |
+| `GET /api/v1/tags/{tagId}/dashboard`      | Kennzahlen der Übersicht (7.9)                                                                                                                    | Bearer                        |
+| `DELETE /api/v1/tags/{tagId}`             | nur `draft` sofort; sonst `409 tag_not_deletable`                                                                                              | Bearer                        |
+| `GET /api/v1/tariffs`                     | Tarifprojektion aus KV (`?art=&schema=`)                                                                                                         | öffentlich, cachebar         |
+| `POST /api/v1/tags/{tagId}/purchase`      | Intent anlegen (`tier`, `upgrade`, `renewal`, `addon`)                                                                                     | Bearer                        |
+| `GET /api/v1/payments`                    | Belege (`SIMULATION`-Kennzeichen)                                                                                                                | Bearer                        |
+| `POST /api/v1/claim`                      | Claim-PIN einlösen (Besitz übernehmen)                                                                                                           | Bearer                        |
+| `POST /api/v1/logout`                     | IdP-Session und Token beenden                                                                                                                      | Bearer                        |
+| `GET /api/v1/tags/{tagId}/access`         | Gastzugang lesen: `{ protectionMode, pinConfigured, sessionTtlSeconds }` – **nie** Hash, **nie** PIN                                | Bearer                        |
+| `PUT /api/v1/tags/{tagId}/access/pin`     | Gast-PIN setzen/ändern **und Sessiondauer** festlegen (`{ pin?, sessionTtlSeconds? }`); PIN-Wechsel widerruft alle PIN-Sessions           | Bearer                        |
+| `DELETE /api/v1/tags/{tagId}/access/pin`  | PIN entfernen; widerruft PIN-Sessions **und** Scan-Quittungen                                                                                | Bearer                        |
+| `POST /api/v1/tags/{tagId}/access/reauth` | PIN-Reentry aus der Scanlist (`{ pin }`, Scan-Quittung als Cookie) → **neues** Session-Token, kein neuer Scan                             | Scan-Quittung                 |
+| `POST /api/v1/tags/{tagId}/access/revoke` | Session und Scan-Quittung dieses Geräts widerrufen (`204`)                                                                                      | Access-Cookie                 |
+| `GET /api/v1/tags/{tagId}/access/session` | Status der Geräte-Session: `{ authenticated, scope, expiresAt, scanStored }` – Grundlage für „Öffnen ohne PIN"                              | Access-Cookie / Scan-Quittung |
+| `GET /api/v1/me/tag-scans`                | Merkliste des Kontos: `{ items: [{ tagId, scanUrl, addedAt }] }`, `addedAt DESC` (3.7)                                                         | Bearer                        |
+| `PUT /api/v1/me/tag-scans/{tagId}`        | Scan merken: `{ scanUrl, addedAt? }`; idempotent, frühestes Datum gewinnt, `404` bei unbekanntem TAG, `409 limit_reached` ab 500 Einträgen | Bearer                        |
+| `DELETE /api/v1/me/tag-scans/{tagId}`     | Scan aus der Merkliste entfernen (`{ removed }`, idempotent)                                                                                     | Bearer                        |
 
 **Sitzungen des Gastzugangs (verbindlich):**
 
@@ -1074,7 +1120,12 @@ Neu für die Verwaltung:
 `cache-control: no-store` (außer `/api/v1/tariffs`). Codes: `validation_failed`,
 `preset_not_allowed`, `tier_too_low`, `region_mismatch`, `issuance_unavailable`,
 `test_slot_busy`, `quota_exceeded`, `unauthenticated`, `forbidden`, `tag_not_found`,
-`tag_not_deletable`, `payment_unavailable`, `already_owned`, `codec_unavailable`.
+`tag_not_deletable`, `payment_unavailable`, `already_owned`, `codec_unavailable`,
+`invalid_scan_url`, `limit_reached`.
+
+**Merkliste (3.7):** `scanUrl` wird serverseitig geprüft und kanonisiert (nur `https` auf
+`p.`/`s.myqr24.com`; Loopback ausschließlich außerhalb Production) und muss zum Pfad-TAG passen;
+Query und Fragment werden verworfen. Gespeichert wird ausschließlich `(account_sub, scan_url, added_at)`. Verwaiste Einträge (TAG in `tag_routing` gelöscht) entfernt der Lesepfad.
 
 ---
 
@@ -1083,68 +1134,70 @@ Neu für die Verwaltung:
 Grundsatz bleibt: **KV = Konfiguration, D1 = Zustand.** Die Verwaltung führt **kein** neues
 System of Record ein – sie nutzt die Tabellen aus dem Anhang der Plattform-Spezifikation.
 
-| Tabelle | Verwendung hier |
-| --- | --- |
-| `tag_routing` | `tagId`, Art/Preset, Region, Status – Grundlage jeder Liste |
-| `tag_issuance`, `tag_issuance_counter` | Ausgabequelle, Blockzähler |
-| `tag_ownership`, `ownership_events` | Besitzer, Übergabe, Claim |
-| `tag_entitlements` | Stufe, `valid_from`, `valid_until`, `config_version`, `renewal_count` |
-| `tag_addons` | Erweiterungen (`+10 GB`, `+36 Monate`, `Event-Boost`) |
-| `tag_quota_usage` | Zähler und Bytes je Feature (**TAG-Speicher**) |
-| `tag_test_slots` | der eine aktive Free-Slot je Konto |
-| `tag_stats`, `tag_views_daily` | Kennzahlen der Übersicht |
-| `payment_intents`, `payment_events` | Belege, Simulation, Idempotenz |
-| `tag_content`, `tag_content_items` | Inhalte (bestehend) |
-| `tag_content_element_items` | Zuordnung Item ↔ Element **mit Beitragenden** (`contributor_kind`, `contributor_session_id`, `contributor_label`) und `moderation_state` (bestehend, erweitert) |
-| `tag_pin_credentials` | Gast-PIN (`pin_hash`, `pin_version`) **und** `session_ttl_seconds` (vom Owner bestimmt) |
-| `tag_access_sessions` | Access-Sessions je TAG (`scope`, `access_version`, `pin_version`, `expires_at`, `revoked_at`) |
-| `tag_scan_receipts` | Scan-Quittungen für den PIN-Reentry (`token_hash`, `access_version`, `expires_at`, `revoked_at`, `last_used_at`) |
-| `lost_found_reports` | Meldungen (bestehend) |
-| `notification_outbox`, `push_subscriptions` | Benachrichtigungen (bestehend) |
+| Tabelle                                         | Verwendung hier                                                                                                                                                                              |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tag_routing`                                 | `tagId`, Art/Preset, Region, Status – Grundlage jeder Liste                                                                                                                               |
+| `tag_issuance`, `tag_issuance_counter`      | Ausgabequelle, Blockzähler                                                                                                                                                                  |
+| `tag_ownership`, `ownership_events`         | Besitzer, Übergabe, Claim                                                                                                                                                                   |
+| `tag_entitlements`                            | Stufe, `valid_from`, `valid_until`, `config_version`, `renewal_count`                                                                                                                |
+| `tag_addons`                                  | Erweiterungen (`+10 GB`, `+36 Monate`, `Event-Boost`)                                                                                                                                  |
+| `tag_quota_usage`                             | Zähler und Bytes je Feature (**TAG-Speicher**)                                                                                                                                        |
+| `tag_test_slots`                              | der eine aktive Free-Slot je Konto                                                                                                                                                           |
+| `tag_stats`, `tag_views_daily`              | Kennzahlen der Übersicht                                                                                                                                                                    |
+| `payment_intents`, `payment_events`         | Belege, Simulation, Idempotenz                                                                                                                                                               |
+| `tag_content`, `tag_content_items`          | Inhalte (bestehend)                                                                                                                                                                          |
+| `tag_content_element_items`                   | Zuordnung Item ↔ Element **mit Beitragenden** (`contributor_kind`, `contributor_session_id`, `contributor_label`) und `moderation_state` (bestehend, erweitert)               |
+| `tag_pin_credentials`                         | Gast-PIN (`pin_hash`, `pin_version`) **und** `session_ttl_seconds` (vom Owner bestimmt)                                                                                          |
+| `tag_access_sessions`                         | Access-Sessions je TAG (`scope`, `access_version`, `pin_version`, `expires_at`, `revoked_at`)                                                                                      |
+| `tag_scan_receipts`                           | Scan-Quittungen für den PIN-Reentry (`token_hash`, `access_version`, `expires_at`, `revoked_at`, `last_used_at`)                                                                  |
+| `account_tag_scans`                           | Merkliste im Konto: `(account_sub, scan_url)` + `added_at` (erstes Scan-Datum). **Keine** TAG-ID-Spalte (wird aus dem Pfad abgeleitet), keine Scan-/Öffnungszeiten, keine Inhalte |
+| `lost_found_reports`                          | Meldungen (bestehend)                                                                                                                                                                        |
+| `notification_outbox`, `push_subscriptions` | Benachrichtigungen (bestehend)                                                                                                                                                               |
 
 Neue KV-Dokumente (Konfiguration, keine Zustände): `price-tiers`, `feature-config`, `addons`,
 `issuance-blocks` – alle bereits in der Matrix definiert. **Kein** KV-Eintrag pro TAG.
 
 Clientseitig (nur Anzeigezustand): `myqr24.session`, `myqr24.pkce`, `myqr24.draft.<art>`,
 `myqr24.ui.tags`, IndexedDB `myqr24.tags` (Scanlist, 3.6 – **nur Metadaten**, keine Inhalte,
-keine Tokens).
+keine Tokens). Die Account-Merkliste (3.7) wird **serverseitig** gehalten und im Client nur im
+Speicher (`accountScans`), nie in `localStorage`/IndexedDB kopiert.
 
 ---
 
 ## 13. Sicherheit
 
-| Thema | Festlegung |
-| --- | --- |
-| Authentisierung | Bearer-Token aus PKCE; kein API-Key im Browser (ADR-004) |
-| Autorisierung | Jeder Aufruf prüft Eigentum über `account_sub` **und** `tagId`; fremde TAGs antworten `404` (kein Existenzhinweis) |
-| Preise | Immer serverseitig aus KV; der Client sendet nur Produkt und Stufe |
-| Quoten | Serverseitig bei jeder schreibenden Aktion („wirksame Grenze = Stufe + Add-ons") |
-| Region | Aus dem Konto; `region_mismatch` bei Abweichung, keine freie Wahl |
-| CSRF | Bearer-Token statt Cookie für die API; Formulare in der App laufen über `fetch` mit `Authorization` |
-| Offene Weiterleitung | `returnTo` nur relative Pfade der eigenen Origin (Allowlist) |
-| XSS | Inhalte werden im Rendering-Teil escaped (bestehende Renderer); die Verwaltung gibt keine Nutzereingabe als HTML aus |
-| Caching | `no-store` für alle Verwaltungsantworten; Tarife öffentlich mit kurzer TTL |
-| Audit | `ownership_events`, `payment_events`, `management_outbox` – keine Inhalte, keine Preise im Audit |
-| Datensparsamkeit | `tag_views_daily` zählt Zugriffe, keine Personen; Push-Subscriptions bleiben in der Edge |
-| Scanlist | Nur Metadaten in IndexedDB `myqr24.tags`; **keine** Inhalte, Tokens oder PINs; keine Berechtigung, kein Export; `Gerät vergessen` löscht restlos |
-| PIN-Sessions | Cookie **je TAG** (`HttpOnly`), `pin_version` und `access_version` im Datensatz; PIN-Wechsel entwertet alle PIN-Sessions sofort; Sperre 5 Versuche / 15 Minuten gilt auch beim Reentry |
-| Scan-Quittung | Zufallstoken nur im `HttpOnly`-Cookie, in D1 nur `token_hash`; Widerruf bei PIN-Entfernung, Wechsel des Schutzmodus, `access_version`-Reset und TAG-Löschung |
-| Reentry-Neutralität | Falscher PIN, Sperre, fehlende Quittung und unbekannte `tagId` sind ununterscheidbar `404` |
+| Thema                | Festlegung                                                                                                                                                                                                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Authentisierung      | Bearer-Token aus PKCE; kein API-Key im Browser (ADR-004)                                                                                                                                                                                                                             |
+| Autorisierung        | Jeder Aufruf prüft Eigentum über `account_sub` **und** `tagId`; fremde TAGs antworten `404` (kein Existenzhinweis)                                                                                                                                                     |
+| Preise               | Immer serverseitig aus KV; der Client sendet nur Produkt und Stufe                                                                                                                                                                                                                   |
+| Quoten               | Serverseitig bei jeder schreibenden Aktion („wirksame Grenze = Stufe + Add-ons")                                                                                                                                                                                                    |
+| Region               | Aus dem Konto; `region_mismatch` bei Abweichung, keine freie Wahl                                                                                                                                                                                                                  |
+| CSRF                 | Bearer-Token statt Cookie für die API; Formulare in der App laufen über `fetch` mit `Authorization`                                                                                                                                                                            |
+| Offene Weiterleitung | `returnTo` nur relative Pfade der eigenen Origin (Allowlist)                                                                                                                                                                                                                       |
+| XSS                  | Inhalte werden im Rendering-Teil escaped (bestehende Renderer); die Verwaltung gibt keine Nutzereingabe als HTML aus                                                                                                                                                                 |
+| Caching              | `no-store` für alle Verwaltungsantworten; Tarife öffentlich mit kurzer TTL                                                                                                                                                                                                       |
+| Audit                | `ownership_events`, `payment_events`, `management_outbox` – keine Inhalte, keine Preise im Audit                                                                                                                                                                              |
+| Datensparsamkeit     | `tag_views_daily` zählt Zugriffe, keine Personen; Push-Subscriptions bleiben in der Edge                                                                                                                                                                                          |
+| Scanlist             | Nur Metadaten in IndexedDB `myqr24.tags`; **keine** Inhalte, Tokens oder PINs; keine Berechtigung, kein Export; `Gerät vergessen` löscht restlos                                                                                                                         |
+| Merkliste            | `account_tag_scans` gehört dem Konto (`account_sub` aus der verifizierten Session); gespeichert werden nur Scan-URL und erstes Datum, **keine** TAG-ID-Spalte, keine Inhalte; URL-Allowlist serverseitig; fremde Konten sind unerreichbar (`401`, kein Existenzhinweis) |
+| PIN-Sessions         | Cookie **je TAG** (`HttpOnly`), `pin_version` und `access_version` im Datensatz; PIN-Wechsel entwertet alle PIN-Sessions sofort; Sperre 5 Versuche / 15 Minuten gilt auch beim Reentry                                                                                   |
+| Scan-Quittung        | Zufallstoken nur im `HttpOnly`-Cookie, in D1 nur `token_hash`; Widerruf bei PIN-Entfernung, Wechsel des Schutzmodus, `access_version`-Reset und TAG-Löschung                                                                                                                  |
+| Reentry-Neutralität | Falscher PIN, Sperre, fehlende Quittung und unbekannte `tagId` sind ununterscheidbar `404`                                                                                                                                                                                       |
 
 ---
 
 ## 14. Nicht-funktionale Anforderungen
 
-| Bereich | Anforderung |
-| --- | --- |
-| Ladezeit | `/tags` interactive < 1,5 s (4G, kalt), Liste p95 < 300 ms bei 1.000 TAGs |
-| Bundlegröße | Verwaltungsteil ≤ 120 KB gzip zusätzlich zum bestehenden Rendering |
-| Offline | Verwaltung ist **online-pflichtig**; offline zeigt die Shell einen Hinweis. Der Rendering-Teil behält seinen Service-Worker-Cache |
-| PWA | Installationsangebot bleibt (bestehend); nach Installation startet `/` weiterhin auf die öffentliche Ansicht, `/tags` ist ein Deep-Link |
-| i18n | Deutsch; Texte zentral, Preise/Feature-Texte ausschließlich aus `/api/v1/tariffs` |
-| Browser | letzte zwei Versionen Chromium/Firefox/Safari; iOS Safari nur installiert für Push |
-| Fehlerkultur | jede Fehlermeldung nennt eine Handlung; keine rohen API-Codes in der Oberfläche |
-
+| Bereich       | Anforderung                                                                                                                                  |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ladezeit      | `/tags` interactive < 1,5 s (4G, kalt), Liste p95 < 300 ms bei 1.000 TAGs                                                                  |
+| Bundlegröße | Verwaltungsteil ≤ 120 KB gzip zusätzlich zum bestehenden Rendering                                                                         |
+| Offline       | Verwaltung ist **online-pflichtig**; offline zeigt die Shell einen Hinweis. Der Rendering-Teil behält seinen Service-Worker-Cache     |
+| PWA           | Installationsangebot bleibt (bestehend); nach Installation startet `/` weiterhin auf die öffentliche Ansicht, `/tags` ist ein Deep-Link |
+| i18n          | Deutsch; Texte zentral, Preise/Feature-Texte ausschließlich aus `/api/v1/tariffs`                                                         |
+| Browser       | letzte zwei Versionen Chromium/Firefox/Safari; iOS Safari nur installiert für Push                                                          |
+| Fehlerkultur  | jede Fehlermeldung nennt eine Handlung; keine rohen API-Codes in der Oberfläche                                                             |
 
 ---
 
@@ -1156,16 +1209,16 @@ weder eine Seitenleiste noch `/tags`, `/tarife` oder eine Sitzung im Client – 
 Rahmen an. Die Seite `/tests` (interne Testfälle) bleibt erreichbar, steht aber **nicht** in der
 Seitenleiste; sie wandert in die Fußzeile.
 
-| Etappe | Inhalt | Ergebnis | Abhängigkeit |
-| --- | --- | --- | --- |
-| **T1 – Rahmen** | Seitenleiste (Desktop + Drawer), Routen, Auth-Gate, PKCE-Handoff mit `returnTo`, Sitzungsspeicher | Navigation und Anmeldung stehen; alle Menüpunkte erreichbar | account-app (vorhanden) |
-| **T2 – Tarife** | `GET /api/v1/tariffs`, `@myqr24/tariff-model`, `tariff.css`, Renderer A (Startseite) und B (TAG-App), Vertragstest, Deploy-Gate | eine Preisquelle, zwei Apps, gleiche Optik | T1 |
-| **T3 – Meine Tags** | `GET /api/v1/tags`, Gruppen, Suche/Sortierung/Filter, Kachel, Zustände | `/tags` vollständig | T1 |
-| **T4 – Assistent** | `/tags/new` mit vier Schritten je TAG-Art, `POST /api/v1/tags`, Entwurf | TAG anlegen inklusive Fehlerfällen | T2, T3 |
-| **T5 – Detail** | Kopf, Unter-Navigation, Übersichten je Art, `GET /api/v1/tags/{id}/dashboard` | TAG-Detail vollständig | T3, T4 |
-| **T6 – Checkout** | `purchase`, `/staging/checkout`, Zustände `draft`/`pending`, `/zahlungen` | kostenpflichtiger TAG live | T4, Zahlungsmodell (vorhanden) |
-| **T7 – Feinschliff** | Benachrichtigungen, `/einstellungen`, Barrierefreiheit, Lasttest, Doku | abnahmefähig | T1–T6 |
-| **T8 – Gast** | Scanlist (G1, **v1**) und Übernahme (G2, Phase 2) | ohne Konto sehen, mit Konto übernehmen | T3, T6 |
+| Etappe                      | Inhalt                                                                                                                                | Ergebnis                                                     | Abhängigkeit                  |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------ |
+| **T1 – Rahmen**      | Seitenleiste (Desktop + Drawer), Routen, Auth-Gate, PKCE-Handoff mit `returnTo`, Sitzungsspeicher                                   | Navigation und Anmeldung stehen; alle Menüpunkte erreichbar | account-app (vorhanden)        |
+| **T2 – Tarife**      | `GET /api/v1/tariffs`, `@myqr24/tariff-model`, `tariff.css`, Renderer A (Startseite) und B (TAG-App), Vertragstest, Deploy-Gate | eine Preisquelle, zwei Apps, gleiche Optik                   | T1                             |
+| **T3 – Meine Tags**  | `GET /api/v1/tags`, Gruppen, Suche/Sortierung/Filter, Kachel, Zustände                                                             | `/tags` vollständig                                       | T1                             |
+| **T4 – Assistent**   | `/tags/new` mit vier Schritten je TAG-Art, `POST /api/v1/tags`, Entwurf                                                           | TAG anlegen inklusive Fehlerfällen                          | T2, T3                         |
+| **T5 – Detail**      | Kopf, Unter-Navigation, Übersichten je Art, `GET /api/v1/tags/{id}/dashboard`                                                      | TAG-Detail vollständig                                      | T3, T4                         |
+| **T6 – Checkout**    | `purchase`, `/staging/checkout`, Zustände `draft`/`pending`, `/zahlungen`                                                  | kostenpflichtiger TAG live                                   | T4, Zahlungsmodell (vorhanden) |
+| **T7 – Feinschliff** | Benachrichtigungen, `/einstellungen`, Barrierefreiheit, Lasttest, Doku                                                              | abnahmefähig                                                | T1–T6                         |
+| **T8 – Gast**        | Scanlist (G1, **v1**) und Übernahme (G2, Phase 2)                                                                              | ohne Konto sehen, mit Konto übernehmen                      | T3, T6                         |
 
 Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T7.
 
@@ -1173,118 +1226,125 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 
 ## 16. Akzeptanzkriterien
 
-| ID | Kriterium | Prüfung |
-| --- | --- | --- |
-| AC-TAG-01 | Desktop zeigt eine feste Seitenleiste mit den Gruppen `MEINE TAGS`, `ABRECHNUNG`, `KONTO` und aktiver Markierung | UI-Test |
-| AC-TAG-02 | Auf dem Gerät wird die Seitenleiste zum Drawer (`<dialog>`, `Esc`, Fokusfalle) | manuell + a11y |
-| AC-TAG-03 | `/tags` ohne Sitzung leitet auf die Anmeldung um und kehrt danach **an dieselbe Stelle** zurück | E2E |
-| AC-TAG-04 | `returnTo` mit absoluter URL oder fremdem Host wird abgewiesen (`invalid_return_to`) | Unit + E2E |
-| AC-TAG-05 | `TAG erstellen` führt ohne Anmeldung **nie** zur Ausgabe; jeder Weg endet in der Anmeldung | E2E |
-| AC-TAG-06 | Nach der Anmeldung aus `?art=event&tier=comfort` steht der Assistent auf Schritt 2 mit vorbelegter Art und Stufe | E2E |
-| AC-TAG-07 | Gruppen sind nach Zustand geordnet; Zähler stimmen mit den Zeilen überein; leere Gruppen fehlen | E2E |
-| AC-TAG-08 | Suche nach Name und `tagId` filtert serverseitig, 300 ms entprellt, im URL-Zustand sichtbar | E2E |
-| AC-TAG-09 | Sortierung wirkt innerhalb der Gruppen, nie über sie hinweg | E2E |
-| AC-TAG-10 | Kachel zeigt 3 Thumbnails oder das Art-Icon; Status ist Text, nicht nur Farbe | UI-Test |
-| AC-TAG-11 | Ein TAG mit `draft` erscheint unter `ENTWURF` und zeigt `Zahlung abschließen` statt `Öffnen` | UI-Test |
-| AC-TAG-12 | Der Assistent hat immer vier Schritte in der Reihenfolge Typ → Details → Tarif → Prüfen | UI-Test |
-| AC-TAG-13 | Schritt 1 zeigt genau die vier TAG-Arten mit Bild, Titel, Untertitel und Preishinweis aus der Konfiguration | UI-Test |
-| AC-TAG-14 | Schritt 2 verlangt je Art die Pflichtfelder aus 6.3 und blockiert `Weiter` mit Feldfehler | Unit + UI |
-| AC-TAG-15 | Schritt 3 zeigt nur Stufen `>= minTier` der Art plus Free; die empfohlene Karte ist markiert | UI-Test |
-| AC-TAG-16 | Schritt 4 zeigt Zusammenfassung inklusive Region, Laufzeit, Danach-Regel und `tagId`-Vorschau | UI-Test |
-| AC-TAG-17 | `TAG erstellen` ohne Zahlung erzeugt `draft` (nicht öffentlich), Free erzeugt `active` oder `dormant` | E2E |
-| AC-TAG-18 | Jeder Fehler aus 6.7 lässt den Assistenten auf dem betroffenen Schritt mit unveränderten Eingaben | E2E |
-| AC-TAG-19 | Entwurf überlebt ein Neuladen (`localStorage`) und ist verwerfbar | UI-Test |
-| AC-TAG-20 | TAG-Detail zeigt Kennzahl, Metriken, Medienblock, Checkliste und **TAG-Speicher** je Art | UI-Test |
-| AC-TAG-21 | Unter-Navigation blendet nicht zutreffende Punkte aus (`Freigaben` unter Premium) | UI-Test |
-| AC-TAG-22 | Alle Kennzahlen kommen aus **einer** Dashboard-Antwort | Netzwerk-Test |
-| AC-TAG-23 | Speicherbalken färbt ab 80 % und markiert 100 %, Zahl immer als Text | UI-Test |
-| AC-TAG-24 | Klick auf einen Tarif in `/tarife` führt angemeldet zu `/tags/new` mit vorbelegter Stufe | E2E |
-| AC-TAG-25 | Klick auf einen Tarif auf der Startseite (nicht angemeldet) führt nach der Anmeldung auf Schritt 2 des Assistenten | E2E |
-| AC-TAG-26 | Startseite und TAG-App zeigen für dasselbe `configVersion` identische Stufen, Preise, Laufzeiten und Feature-Texte | Vertragstest |
-| AC-TAG-27 | Die Preisleiter der Startseite ist **ohne JavaScript** vollständig lesbar | noscript-Test |
-| AC-TAG-28 | Fehlt die Tarif-Konfiguration, bricht der Build ab bzw. antwortet die API `503 config_invalid` – keine Default-Preise | Build-Test |
-| AC-TAG-29 | Deploy-Gate erkennt `configVersion`-Drift zwischen Lock-Datei und Live-Konfiguration | Skript-Test |
-| AC-TAG-30 | Der Client sendet beim Kauf nie einen Preis (nur `product` und `tier`/`addon_id`) | Unit + Netzwerk |
-| AC-TAG-31 | `pending` deaktiviert den Bezahl-Button; `declined` erlaubt einen neuen Versuch mit gleicher `tagId` | E2E |
-| AC-TAG-32 | Free-TAGs zeigen keinen Checkout; nach Ablauf erscheint `Verlängern`/`Upgrade` mit Kulanzhinweis | E2E |
-| AC-TAG-33 | Löschhinweise erscheinen 14 Tage vorher und sind nicht clientseitig abgeleitet (Serverzustand) | API-Test |
-| AC-TAG-34 | Fremdes TAG liefert `404` ohne Existenzhinweis; `GET /api/v1/tags` filtert strikt auf `account_sub` | API-Test |
-| AC-TAG-35 | Verwaltungsantworten tragen `cache-control: no-store`, `/api/v1/tariffs` ist cachebar | API-Test |
-| AC-TAG-36 | Sitzung abgelaufen mitten im Assistenten: Hinweis, `Erneut anmelden`, Rückkehr mit erhaltenen Eingaben | E2E |
-| AC-TAG-37 | 1.000 TAGs im Konto: Liste p95 < 300 ms, Pagination 20 | Lasttest |
-| AC-TAG-38 | Tastaturbedienung: Seitenleiste, Assistent, Filter und Gruppen ohne Maus | manuell + a11y |
-| AC-TAG-39 | Mobile Ansicht ohne horizontales Scrollen, Touch-Ziele ≥ 44 px | manuell |
-| AC-TAG-40 | Gespeicherte Scans erscheinen unter `/scanlist` als „nur auf diesem Gerät", ohne Inhalte und ohne Tokens, und sind nicht bearbeitbar | E2E |
-| AC-TAG-41 | `/scanlist` sortiert nach Datum (`lastOpenedAt` absteigend, Fallback `scannedAt`) und gruppiert nach Features in fester Reihenfolge (`vault` → `lost-found` → `guestbook` → `check-in`; erstes Feature gewinnt) | UI-Test |
-| AC-TAG-42 | Ein Scan ohne gültiges Token ist nicht öffenbar und zeigt „Zugang abgelaufen"; der Eintrag bleibt sichtbar | UI-Test |
-| AC-TAG-43 | Nach PIN-Wechsel führt `PIN erneut eingeben` aus `/scanlist` **ohne neuen Scan** zu einem neuen Token und zur Ansicht | E2E |
-| AC-TAG-44 | 5 falsche PIN-Eingaben sperren den Zugang 15 Minuten – auch beim Reentry – mit neutraler Meldung | API + E2E |
-| AC-TAG-45 | `Aus Liste entfernen` löscht den Eintrag lokal und widerruft Session **und** Scan-Quittung serverseitig | E2E |
-| AC-TAG-46 | Die Scanlist enthält ausschließlich Metadaten (keine Blockinhalte, Medien, PINs oder Tokens); `Gerät vergessen` leert IndexedDB `myqr24.tags` restlos | Unit + manuell |
-| AC-TAG-47 | Jeder Eintrag speichert den Scan-Link und zeigt ihn als aktiven Link; `Öffnen` ruft ihn auf und der Edge-Router stellt eine frische Signatur aus (PIN-TAGs verlangen danach weiterhin den Code) | E2E |
-| AC-TAG-48 | Bei gültiger Session öffnet die Scanlist den TAG **ohne erneuten PIN** (interner Weg, vorhandenes Cookie); der Status zeigt „Öffnen ohne PIN" | E2E |
-| AC-TAG-49 | Jede Karte zeigt `Hinzugefügt`, `Zuletzt gescannt` und `Zuletzt geöffnet`; `addedAt` bleibt bei erneutem Öffnen unverändert | UI-Test |
+| ID        | Kriterium                                                                                                                                                                                                                                                                                   | Prüfung        |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| AC-TAG-01 | Desktop zeigt eine feste Seitenleiste mit den Gruppen `MEINE TAGS`, `ABRECHNUNG`, `KONTO` und aktiver Markierung                                                                                                                                                                      | UI-Test         |
+| AC-TAG-02 | Auf dem Gerät wird die Seitenleiste zum Drawer (`<dialog>`, `Esc`, Fokusfalle)                                                                                                                                                                                                         | manuell + a11y  |
+| AC-TAG-03 | `/tags` ohne Sitzung leitet auf die Anmeldung um und kehrt danach **an dieselbe Stelle** zurück                                                                                                                                                                                    | E2E             |
+| AC-TAG-04 | `returnTo` mit absoluter URL oder fremdem Host wird abgewiesen (`invalid_return_to`)                                                                                                                                                                                                    | Unit + E2E      |
+| AC-TAG-05 | `TAG erstellen` führt ohne Anmeldung **nie** zur Ausgabe; jeder Weg endet in der Anmeldung                                                                                                                                                                                         | E2E             |
+| AC-TAG-06 | Nach der Anmeldung aus `?art=event&tier=comfort` steht der Assistent auf Schritt 2 mit vorbelegter Art und Stufe                                                                                                                                                                          | E2E             |
+| AC-TAG-07 | Gruppen sind nach Zustand geordnet; Zähler stimmen mit den Zeilen überein; leere Gruppen fehlen                                                                                                                                                                                           | E2E             |
+| AC-TAG-08 | Suche nach Name und `tagId` filtert serverseitig, 300 ms entprellt, im URL-Zustand sichtbar                                                                                                                                                                                               | E2E             |
+| AC-TAG-09 | Sortierung wirkt innerhalb der Gruppen, nie über sie hinweg                                                                                                                                                                                                                                | E2E             |
+| AC-TAG-10 | Kachel zeigt 3 Thumbnails oder das Art-Icon; Status ist Text, nicht nur Farbe                                                                                                                                                                                                               | UI-Test         |
+| AC-TAG-11 | Ein TAG mit `draft` erscheint unter `ENTWURF` und zeigt `Zahlung abschließen` statt `Öffnen`                                                                                                                                                                                      | UI-Test         |
+| AC-TAG-12 | Der Assistent hat immer vier Schritte in der Reihenfolge Typ → Details → Tarif → Prüfen                                                                                                                                                                                                 | UI-Test         |
+| AC-TAG-13 | Schritt 1 zeigt genau die vier TAG-Arten mit Bild, Titel, Untertitel und Preishinweis aus der Konfiguration                                                                                                                                                                                 | UI-Test         |
+| AC-TAG-14 | Schritt 2 verlangt je Art die Pflichtfelder aus 6.3 und blockiert `Weiter` mit Feldfehler                                                                                                                                                                                                 | Unit + UI       |
+| AC-TAG-15 | Schritt 3 zeigt nur Stufen `>= minTier` der Art plus Free; die empfohlene Karte ist markiert                                                                                                                                                                                              | UI-Test         |
+| AC-TAG-16 | Schritt 4 zeigt Zusammenfassung inklusive Region, Laufzeit, Danach-Regel und `tagId`-Vorschau                                                                                                                                                                                             | UI-Test         |
+| AC-TAG-17 | `TAG erstellen` ohne Zahlung erzeugt `draft` (nicht öffentlich), Free erzeugt `active` oder `dormant`                                                                                                                                                                              | E2E             |
+| AC-TAG-18 | Jeder Fehler aus 6.7 lässt den Assistenten auf dem betroffenen Schritt mit unveränderten Eingaben                                                                                                                                                                                         | E2E             |
+| AC-TAG-19 | Entwurf überlebt ein Neuladen (`localStorage`) und ist verwerfbar                                                                                                                                                                                                                        | UI-Test         |
+| AC-TAG-20 | TAG-Detail zeigt Kennzahl, Metriken, Medienblock, Checkliste und **TAG-Speicher** je Art                                                                                                                                                                                              | UI-Test         |
+| AC-TAG-21 | Unter-Navigation blendet nicht zutreffende Punkte aus (`Freigaben` unter Premium)                                                                                                                                                                                                         | UI-Test         |
+| AC-TAG-22 | Alle Kennzahlen kommen aus **einer** Dashboard-Antwort                                                                                                                                                                                                                                | Netzwerk-Test   |
+| AC-TAG-23 | Speicherbalken färbt ab 80 % und markiert 100 %, Zahl immer als Text                                                                                                                                                                                                                       | UI-Test         |
+| AC-TAG-24 | Klick auf einen Tarif in `/tarife` führt angemeldet zu `/tags/new` mit vorbelegter Stufe                                                                                                                                                                                               | E2E             |
+| AC-TAG-25 | Klick auf einen Tarif auf der Startseite (nicht angemeldet) führt nach der Anmeldung auf Schritt 2 des Assistenten                                                                                                                                                                         | E2E             |
+| AC-TAG-26 | Startseite und TAG-App zeigen für dasselbe `configVersion` identische Stufen, Preise, Laufzeiten und Feature-Texte                                                                                                                                                                       | Vertragstest    |
+| AC-TAG-27 | Die Preisleiter der Startseite ist **ohne JavaScript** vollständig lesbar                                                                                                                                                                                                            | noscript-Test   |
+| AC-TAG-28 | Fehlt die Tarif-Konfiguration, bricht der Build ab bzw. antwortet die API `503 config_invalid` – keine Default-Preise                                                                                                                                                                    | Build-Test      |
+| AC-TAG-29 | Deploy-Gate erkennt `configVersion`-Drift zwischen Lock-Datei und Live-Konfiguration                                                                                                                                                                                                      | Skript-Test     |
+| AC-TAG-30 | Der Client sendet beim Kauf nie einen Preis (nur `product` und `tier`/`addon_id`)                                                                                                                                                                                                     | Unit + Netzwerk |
+| AC-TAG-31 | `pending` deaktiviert den Bezahl-Button; `declined` erlaubt einen neuen Versuch mit gleicher `tagId`                                                                                                                                                                                  | E2E             |
+| AC-TAG-32 | Free-TAGs zeigen keinen Checkout; nach Ablauf erscheint `Verlängern`/`Upgrade` mit Kulanzhinweis                                                                                                                                                                                       | E2E             |
+| AC-TAG-33 | Löschhinweise erscheinen 14 Tage vorher und sind nicht clientseitig abgeleitet (Serverzustand)                                                                                                                                                                                             | API-Test        |
+| AC-TAG-34 | Fremdes TAG liefert `404` ohne Existenzhinweis; `GET /api/v1/tags` filtert strikt auf `account_sub`                                                                                                                                                                                   | API-Test        |
+| AC-TAG-35 | Verwaltungsantworten tragen `cache-control: no-store`, `/api/v1/tariffs` ist cachebar                                                                                                                                                                                                   | API-Test        |
+| AC-TAG-36 | Sitzung abgelaufen mitten im Assistenten: Hinweis, `Erneut anmelden`, Rückkehr mit erhaltenen Eingaben                                                                                                                                                                                   | E2E             |
+| AC-TAG-37 | 1.000 TAGs im Konto: Liste p95 < 300 ms, Pagination 20                                                                                                                                                                                                                                      | Lasttest        |
+| AC-TAG-38 | Tastaturbedienung: Seitenleiste, Assistent, Filter und Gruppen ohne Maus                                                                                                                                                                                                                    | manuell + a11y  |
+| AC-TAG-39 | Mobile Ansicht ohne horizontales Scrollen, Touch-Ziele ≥ 44 px                                                                                                                                                                                                                             | manuell         |
+| AC-TAG-40 | Gespeicherte Scans erscheinen unter `/scanlist` als „nur auf diesem Gerät", ohne Inhalte und ohne Tokens, und sind nicht bearbeitbar                                                                                                                                                    | E2E             |
+| AC-TAG-41 | `/scanlist` sortiert nach Datum (`lastOpenedAt` absteigend, Fallback `scannedAt`) und gruppiert nach Features in fester Reihenfolge (`vault` → `lost-found` → `guestbook` → `check-in`; erstes Feature gewinnt)                                                            | UI-Test         |
+| AC-TAG-42 | Ein Scan ohne gültiges Token ist nicht öffenbar und zeigt „Zugang abgelaufen"; der Eintrag bleibt sichtbar                                                                                                                                                                               | UI-Test         |
+| AC-TAG-43 | Nach PIN-Wechsel führt `PIN erneut eingeben` aus `/scanlist` **ohne neuen Scan** zu einem neuen Token und zur Ansicht                                                                                                                                                            | E2E             |
+| AC-TAG-44 | 5 falsche PIN-Eingaben sperren den Zugang 15 Minuten – auch beim Reentry – mit neutraler Meldung                                                                                                                                                                                          | API + E2E       |
+| AC-TAG-45 | `Aus Liste entfernen` löscht den Eintrag lokal und widerruft Session **und** Scan-Quittung serverseitig                                                                                                                                                                            | E2E             |
+| AC-TAG-46 | Die Scanlist enthält ausschließlich Metadaten (keine Blockinhalte, Medien, PINs oder Tokens); `Gerät vergessen` leert IndexedDB `myqr24.tags` restlos                                                                                                                                | Unit + manuell  |
+| AC-TAG-47 | Jeder Eintrag speichert den Scan-Link und zeigt ihn als aktiven Link; `Öffnen` ruft ihn auf und der Edge-Router stellt eine frische Signatur aus (PIN-TAGs verlangen danach weiterhin den Code)                                                                                          | E2E             |
+| AC-TAG-48 | Bei gültiger Session öffnet die Scanlist den TAG **ohne erneuten PIN** (interner Weg, vorhandenes Cookie); der Status zeigt „Öffnen ohne PIN"                                                                                                                                     | E2E             |
+| AC-TAG-49 | Jede Karte zeigt `Hinzugefügt`, `Zuletzt gescannt` und `Zuletzt geöffnet`; `addedAt` bleibt bei erneutem Öffnen unverändert                                                                                                                                                     | UI-Test         |
+| AC-TAG-50 | Angemeldete Nutzer können einen Scan in der Scanlist per Schalter im Konto merken und wieder entfernen; anonym führt derselbe Schalter zur Anmeldung mit `returnTo=/scanlist`                                                                                                           | UI-Test         |
+| AC-TAG-51 | `/tags/scans` ist sessiongeschützt, liegt im Verwaltungsrahmen (Seitenleiste MEINE TAGS), liest **zuerst** den Account und ergänzt den Cache; Account-Einträge ohne Cache zeigen „–" bei Scan-/Öffnungszeit und öffnen über den Scan-Link; `/account/scans` leitet weiter | UI-Test         |
+| AC-TAG-52 | Filter `all/account/cache` und Sortierung `added/scanned/opened` wirken ohne Reload über URL-Parameter; die Zähler „N im Konto · M nur im Cache" stimmen                                                                                                                            | UI-Test         |
+| AC-TAG-53 | Der Account speichert nur `scan_url` + `added_at`; ein erneutes Speichern ändert das frühere Datum nicht und erzeugt für eine andere Scan-Origin keinen zweiten Eintrag                                                                                                              | API-Test        |
+| AC-TAG-54 | Fremde Scan-Origins, falsche Pfade, TAG-Mismatch und `http` außerhalb Loopback werden mit `400 invalid_scan_url` abgewiesen; ohne Sitzung antworten alle drei Endpunkte `401`                                                                                                        | API-Test        |
 
 ---
 
 ## 17. Offene Entscheidungen
 
-| ID | Entscheidung | Optionen | Vorschlag | Blockiert |
-| --- | --- | --- | --- | --- |
-| **D-50** | Ort der Verwaltungs-Spezifikation | in der Startseiten-Spezifikation / eigene TAG-App-Spezifikation | **eigene Spezifikation** (`apps/tag-app/doc/`), Startseite verweist | dieses Dokument |
-| **D-51** | Gemeinsame Tarifdarstellung | React in beiden / Web Component / **Modell + CSS + zwei Renderer** / Kopie | **Modell + CSS + zwei Renderer** (8.3) | T2 |
-| **D-52** | Preisquelle der Startseite | Live-API zur Laufzeit / **Lock-Datei im Build** | **Lock-Datei + Deploy-Gate** (8.4) | T2 |
-| **D-53** | Assistent-Zustand | nur Client / Server-Draft | **Client** (7 Tage), Server erst ab `POST /tags` | T4 |
-| **D-54** | Free-Test Dynamic Link | 14 Tage / **7 Tage** | **7 Tage** (Vorschlag, Konfiguration) | Matrix |
-| **D-55** | Free-Aufbewahrung bei geringem Speicher | 14 / 30 / **60 Tage** | **60 Tage** als Obergrenze, 14 Tage Standard | Matrix |
-| **D-56** | TAG löschen | sofort / nur `draft` sofort, sonst Frist | **nur `draft` sofort**, sonst 14 Tage Frist mit Bestätigung | T5 |
-| **D-57** | Seitenleiste im Gast-Modus | ausblenden / sichtbar mit Anmelde-Redirect | **sichtbar** (Orientierung), Aktionen führen zur Anmeldung | T1 |
-| **D-58** | Scanlist (G1) | v1 / Phase 2 | **v1**: `/scanlist` mit Metadaten, Sortierung nach Datum, optionaler Feature-Gruppierung; Öffnen nur mit gültigem Token | 3.6 |
-| **D-68** | Gruppierung der Scanlist | Datum / Feature / TAG-Art | **Datum als Default, Feature-Gruppen optional** (`?group=feature`), TAG-Art nur als Chip | 3.6 |
-
+| ID             | Entscheidung                            | Optionen                                                                         | Vorschlag                                                                                                                                                                                                     | Blockiert       |
+| -------------- | --------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| **D-50** | Ort der Verwaltungs-Spezifikation       | in der Startseiten-Spezifikation / eigene TAG-App-Spezifikation                  | **eigene Spezifikation** (`apps/tag-app/doc/`), Startseite verweist                                                                                                                                   | dieses Dokument |
+| **D-51** | Gemeinsame Tarifdarstellung             | React in beiden / Web Component / **Modell + CSS + zwei Renderer** / Kopie | **Modell + CSS + zwei Renderer** (8.3)                                                                                                                                                                  | T2              |
+| **D-52** | Preisquelle der Startseite              | Live-API zur Laufzeit / **Lock-Datei im Build**                            | **Lock-Datei + Deploy-Gate** (8.4)                                                                                                                                                                      | T2              |
+| **D-53** | Assistent-Zustand                       | nur Client / Server-Draft                                                        | **Client** (7 Tage), Server erst ab `POST /tags`                                                                                                                                                      | T4              |
+| **D-54** | Free-Test Dynamic Link                  | 14 Tage / **7 Tage**                                                       | **7 Tage** (Vorschlag, Konfiguration)                                                                                                                                                                   | Matrix          |
+| **D-55** | Free-Aufbewahrung bei geringem Speicher | 14 / 30 / **60 Tage**                                                      | **60 Tage** als Obergrenze, 14 Tage Standard                                                                                                                                                            | Matrix          |
+| **D-56** | TAG löschen                            | sofort / nur `draft` sofort, sonst Frist                                       | **nur `draft` sofort**, sonst 14 Tage Frist mit Bestätigung                                                                                                                                          | T5              |
+| **D-57** | Seitenleiste im Gast-Modus              | ausblenden / sichtbar mit Anmelde-Redirect                                       | **sichtbar** (Orientierung), Aktionen führen zur Anmeldung                                                                                                                                             | T1              |
+| **D-58** | Scanlist (G1)                           | v1 / Phase 2                                                                     | **v1**: `/scanlist` mit Metadaten, Sortierung nach Datum, optionaler Feature-Gruppierung; Öffnen nur mit gültigem Token                                                                             | 3.6             |
+| **D-68** | Gruppierung der Scanlist                | Datum / Feature / TAG-Art                                                        | **Datum als Default, Feature-Gruppen optional** (`?group=feature`), TAG-Art nur als Chip                                                                                                              | 3.6             |
+| **D-73** | Merkliste im Konto                      | TAG-ID / Scan-URL + erstes Datum / Besitz-Claim                                  | **Scan-URL + erstes Scan-Datum** in `account_tag_scans`, TAG-ID nur abgeleitet; Account führt, Cache ergänzt (`lastOpenedAt`/`scannedAt`); keine Inhalte, kein Claim, keine Check-in-Collection | 3.6, 3.7        |
 
 ---
 
 ## 18. Änderungshistorie
 
-| Version | Datum | Änderung |
-| --- | --- | --- |
-| 1.0 | 2026-12-12 | Erste Fassung: Kapitel 12 der Startseiten-Spezifikation übernommen und auf die TAG-App übertragen; Seitenleiste, Gast-Stufenplan (G0–G3), Vier-Schritt-Assistent je TAG-Art, TAG-Detail mit **TAG-Speicher**, gemeinsame Tarifdarstellung (Modell + CSS + zwei Renderer), Checkout-Sicht, Laufzeit-/Löschregeln, API- und Datenmodell, Akzeptanzkriterien AC-TAG-01…40, Entscheidungen D-50…D-58 |
-| 1.1 | 2026-12-12 | **Besitzer-Vorschau ohne Scan:** eigene TAGs dürfen mit der Benutzer-Session über `/tags/{tagId}/preview` angezeigt werden (Route 4.3, Aktion 7.1, Zugang 3.1); fremde TAGs und nicht angemeldete Besucher brauchen weiterhin den Scan-Weg über den Edge-Router (Rendering-Spez §2) |
-| 1.2 | 2026-12-17 | **Scanlist statt Cache-TAGs (Phase 2):** `/scanlist` als v1-Übersicht aller gespeicherten Scans (nur Metadaten in IndexedDB `myqr24.tags`), Sortierung nach Datum, optionale Gruppierung nach Features; Öffnen nur mit gültigem Access-Token, PIN-Reentry **ohne neuen Scan** (3.6, 3.2, 3.3, 3.5, 4.2, 4.3, 7.8, 11, 12); Gastzugang mit owner-definierter Sessiondauer und sofortigem Session-Widerruf bei PIN-Wechsel; AC-TAG-40 neu gefasst, AC-TAG-41…46 ergänzt; D-58 revidiert, D-68 ergänzt |
-| 1.3 | 2026-12-17 | **Scan-Link in der Scanlist:** Jeder Eintrag speichert den kanonischen Scan-Link (`https://…/t/<tagId>`); `Öffnen` ruft ihn auf und der Edge-Router stellt eine frische Signatur aus (kein Ersatz für die PIN; nur konfigurierte Scan-Origins werden gespeichert). 3.6, AC-TAG-47 |
-| 1.4 | 2026-12-17 | **Scan-Link aktiv und Öffnen ohne PIN:** Der Link wird als aktiver Link angezeigt; `Öffnen` nutzt bei gültiger Session den internen Weg (kein erneuter PIN), sonst Scan-Quittung oder Scan-Link. Neuer Status-Endpunkt `GET …/access/session` (3.6, 11, AC-TAG-47/48) |
-| 1.5 | 2026-12-17 | **Aufnahmezeitpunkt in der Scanlist:** Neues Feld `addedAt` (unveränderlich; Altbestand aus `scannedAt`); jede Karte zeigt Hinzugefügt-, Scan- und Öffnungszeitpunkt (3.6, AC-TAG-49) |
+| Version | Datum      | Änderung                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.0     | 2026-12-12 | Erste Fassung: Kapitel 12 der Startseiten-Spezifikation übernommen und auf die TAG-App übertragen; Seitenleiste, Gast-Stufenplan (G0–G3), Vier-Schritt-Assistent je TAG-Art, TAG-Detail mit **TAG-Speicher**, gemeinsame Tarifdarstellung (Modell + CSS + zwei Renderer), Checkout-Sicht, Laufzeit-/Löschregeln, API- und Datenmodell, Akzeptanzkriterien AC-TAG-01…40, Entscheidungen D-50…D-58                                                                                                              |
+| 1.1     | 2026-12-12 | **Besitzer-Vorschau ohne Scan:** eigene TAGs dürfen mit der Benutzer-Session über `/tags/{tagId}/preview` angezeigt werden (Route 4.3, Aktion 7.1, Zugang 3.1); fremde TAGs und nicht angemeldete Besucher brauchen weiterhin den Scan-Weg über den Edge-Router (Rendering-Spez §2)                                                                                                                                                                                                                           |
+| 1.2     | 2026-12-17 | **Scanlist statt Cache-TAGs (Phase 2):** `/scanlist` als v1-Übersicht aller gespeicherten Scans (nur Metadaten in IndexedDB `myqr24.tags`), Sortierung nach Datum, optionale Gruppierung nach Features; Öffnen nur mit gültigem Access-Token, PIN-Reentry **ohne neuen Scan** (3.6, 3.2, 3.3, 3.5, 4.2, 4.3, 7.8, 11, 12); Gastzugang mit owner-definierter Sessiondauer und sofortigem Session-Widerruf bei PIN-Wechsel; AC-TAG-40 neu gefasst, AC-TAG-41…46 ergänzt; D-58 revidiert, D-68 ergänzt |
+| 1.3     | 2026-12-17 | **Scan-Link in der Scanlist:** Jeder Eintrag speichert den kanonischen Scan-Link (`https://…/t/<tagId>`); `Öffnen` ruft ihn auf und der Edge-Router stellt eine frische Signatur aus (kein Ersatz für die PIN; nur konfigurierte Scan-Origins werden gespeichert). 3.6, AC-TAG-47                                                                                                                                                                                                                            |
+| 1.4     | 2026-12-17 | **Scan-Link aktiv und Öffnen ohne PIN:** Der Link wird als aktiver Link angezeigt; `Öffnen` nutzt bei gültiger Session den internen Weg (kein erneuter PIN), sonst Scan-Quittung oder Scan-Link. Neuer Status-Endpunkt `GET …/access/session` (3.6, 11, AC-TAG-47/48)                                                                                                                                                                                                                                       |
+| 1.5     | 2026-12-17 | **Aufnahmezeitpunkt in der Scanlist:** Neues Feld `addedAt` (unveränderlich; Altbestand aus `scannedAt`); jede Karte zeigt Hinzugefügt-, Scan- und Öffnungszeitpunkt (3.6, AC-TAG-49)                                                                                                                                                                                                                                                                                                                        |
+| 1.6     | 2026-12-17 | **Merkliste „Meine Scans" im Konto:** Anmeldung in der TAG-App (Header, `returnTo`-Allowlist `/scanlist`, `/account/scans`); Schalter in der Scanlist; neue Seite `/account/scans` mit Account als führender Quelle (`scan_url` + `added_at`, keine TAG-ID-Spalte) und Cache als Ergänzung für Scan-/Öffnungszeit; Filter/Sortierung; API `GET/PUT/DELETE /api/v1/me/tag-scans`; Migration 0005 (3.4, 3.6, 3.7, 11, 13, AC-TAG-50…54, D-73)                                                     |
+| 1.7     | 2026-12-17 | **„Meine Scans" gehört zur Verwaltung:** Eintrag in der Seitenleiste unter MEINE TAGS, Route `/tags/scans` (vor `/tags/{tagId}`), kein eigener Menüpunkt mehr im öffentlichen Header; `/account/scans` leitet weiter, Allowlist bereinigt; Ansicht ohne eigenes `<h1>` (Titel in der Topbar) (3.7, 4.1, 4.2, 4.3, AC-TAG-51)                                                                                                                                                                            |
 
 ---
 
 ## Anhang A – Vorlagen (Screenshots)
 
-| Datei | Inhalt | Verwendung |
-| --- | --- | --- |
-| [`assets/Screenshot 2026-12-11 215459.png`](assets/Screenshot%202026-12-11%20215459.png) | Übersicht mit Seitenleiste („Deine Events") | 4.1, 5 |
-| [`assets/Screenshot 2026-12-11 215919.png`](assets/Screenshot%202026-12-11%20215919.png) | Detailseite mit Kennzahl, Metriken, Collage, Checkliste, „Album-Speicher" | 7.3–7.7 (hier: **TAG-Speicher**) |
-| [`assets/Screenshot 2026-12-12 012259.png`](assets/Screenshot%202026-12-12%20012259.png) | Schritt 1: Art wählen (Kartenraster) | 6.2 |
-| [`assets/Screenshot 2026-12-12 011027.png`](assets/Screenshot%202026-12-12%20011027.png) | Schritt 3: Tarif wählen (Karten mit Auswahl) | 6.4 |
-| [`assets/Screenshot 2026-12-12 011040.png`](assets/Screenshot%202026-12-12%20011040.png) | Schritt 3: Free ausgewählt (Zustandswechsel der Karte) | 6.4 |
-| [`assets/Screenshot 2026-12-12 011050.png`](assets/Screenshot%202026-12-12%20011050.png) | Schritt 4: Prüfen und erstellen | 6.5 |
-| [`assets/Screenshot 2026-12-12 011235.png`](assets/Screenshot%202026-12-12%20011235.png) | Ergebnis: QR, Tarif, `Bezahlen … & live gehen` | 6.5, 9.2 |
-| [`assets/Screenshot 2026-12-12 010817.png`](assets/Screenshot%202026-12-12%20010817.png) | Tarifseite mit Preisleiter und Feature-Matrix | 8.2 |
+| Datei                                                                                       | Inhalt                                                                     | Verwendung                              |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------- |
+| [`assets/Screenshot 2026-12-11 215459.png`](<assets/Screenshot%202026-12-11%20215459.png>) | Übersicht mit Seitenleiste („Deine Events")                              | 4.1, 5                                  |
+| [`assets/Screenshot 2026-12-11 215919.png`](<assets/Screenshot%202026-12-11%20215919.png>) | Detailseite mit Kennzahl, Metriken, Collage, Checkliste, „Album-Speicher" | 7.3–7.7 (hier: **TAG-Speicher**) |
+| [`assets/Screenshot 2026-12-12 012259.png`](<assets/Screenshot%202026-12-12%20012259.png>) | Schritt 1: Art wählen (Kartenraster)                                      | 6.2                                     |
+| [`assets/Screenshot 2026-12-12 011027.png`](<assets/Screenshot%202026-12-12%20011027.png>) | Schritt 3: Tarif wählen (Karten mit Auswahl)                              | 6.4                                     |
+| [`assets/Screenshot 2026-12-12 011040.png`](<assets/Screenshot%202026-12-12%20011040.png>) | Schritt 3: Free ausgewählt (Zustandswechsel der Karte)                    | 6.4                                     |
+| [`assets/Screenshot 2026-12-12 011050.png`](<assets/Screenshot%202026-12-12%20011050.png>) | Schritt 4: Prüfen und erstellen                                           | 6.5                                     |
+| [`assets/Screenshot 2026-12-12 011235.png`](<assets/Screenshot%202026-12-12%20011235.png>) | Ergebnis: QR, Tarif, `Bezahlen … & live gehen`                          | 6.5, 9.2                                |
+| [`assets/Screenshot 2026-12-12 010817.png`](<assets/Screenshot%202026-12-12%20010817.png>) | Tarifseite mit Preisleiter und Feature-Matrix                              | 8.2                                     |
 
 ## Anhang B – Übernahme aus Kapitel 12 (Zuordnung)
 
-| Kapitel 12 (Startseite) | Hier |
-| --- | --- |
-| 12.1 Meine Tags | 5 (ergänzt: `draft`, Cache-Hinweis) |
-| 12.2 Neuer TAG | 6 (vier Schritte, Art-Felder, Tarif, Prüfen, Entwurf) |
-| 12.3 TAG-Detail | 7.1, 7.2 |
-| 12.4–12.7 Übersichten je Preset | 7.4–7.7 |
-| 12.8 Editor | 7.8 |
-| 12.9 Schutz und Freigabe | 7.8 |
-| 12.10 Besitz und Übergabe | 7.8 |
-| 12.11 Ansichten für Besucher | **nicht hier** – Rendering (siehe 1.1) |
-| 12.12 Tarif, Erweiterungen, Verlängerung | 8, 9, 10 |
-| 12.13 Benachrichtigungen | 10.4 |
+| Kapitel 12 (Startseite)                   | Hier                                                   |
+| ----------------------------------------- | ------------------------------------------------------ |
+| 12.1 Meine Tags                           | 5 (ergänzt: `draft`, Cache-Hinweis)                 |
+| 12.2 Neuer TAG                            | 6 (vier Schritte, Art-Felder, Tarif, Prüfen, Entwurf) |
+| 12.3 TAG-Detail                           | 7.1, 7.2                                               |
+| 12.4–12.7 Übersichten je Preset         | 7.4–7.7                                               |
+| 12.8 Editor                               | 7.8                                                    |
+| 12.9 Schutz und Freigabe                  | 7.8                                                    |
+| 12.10 Besitz und Übergabe                | 7.8                                                    |
+| 12.11 Ansichten für Besucher             | **nicht hier** – Rendering (siehe 1.1)          |
+| 12.12 Tarif, Erweiterungen, Verlängerung | 8, 9, 10                                               |
+| 12.13 Benachrichtigungen                  | 10.4                                                   |
 
 ## Anhang C – Nicht Teil dieser Spezifikation
 
@@ -1293,4 +1353,3 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 - Konto, Passwort, Regionenverwaltung (account-app).
 - Preisleiter-Optik der Startseite als Design (hier nur Daten- und Markup-Vertrag).
 - Zahlungsanbieter, Steuern, Rechnungsstellung (Umsetzungsplan Kapitel 12, späterer Anbieter).
-

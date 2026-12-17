@@ -71,6 +71,7 @@ und §8.4, jeweils Version 1.2) **und umgesetzt**:
 | **T10** | Migration **0004** (`session_ttl_seconds`, `pin_version`, `tag_scan_receipts`), Cookie je TAG, `pin_version`-Prüfung, Scan-Quittung, `access/reauth`, `access/revoke`, Owner-Endpunkte `access/pin` | **erledigt** (Tests grün) |
 | **T11** | Scanlist `/scanlist` (IndexedDB `myqr24.tags`, Sortierung/Gruppierung), PIN-Reentry in der TAG-Ansicht, Owner-Karte „Gastzugang (PIN)“ (`/tags/{tagId}/access`) | **erledigt** (Tests grün) |
 | **T12** | Migration **0003** (`contributor_*`, `moderation_state`), servergelieferte `actions`, Varianten `small`/`medium` inkl. `?variant=`, Gäste-Upload mit `afterUpload`, Moderation, Galerie-Upload im Client (Canvas-Varianten) | **erledigt** (Tests grün) |
+| **T13** | Migration **0005** (`account_tag_scans`: `account_sub`, `scan_url`, `added_at`), API `GET/PUT/DELETE /api/v1/me/tag-scans`, Anmeldung im Header (`returnTo`-Allowlist), Schalter in der Scanlist, Seite `/tags/scans` im Verwaltungsmenü (Account führt, Cache ergänzt, Filter/Sortierung), `/account/scans` als Alt-Redirect | **erledigt** (Tests grün) |
 
 **Noch offen:** Deployment (Migrationen 0003/0004 und Worker/Pages) und der Abnahme-Durchlauf auf
 Staging. Der Produktions-Build (`npm run build`) und alle Unit-/API-Tests laufen lokal grün.

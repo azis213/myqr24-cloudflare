@@ -50,6 +50,12 @@ describe("pkce", () => {
     expect(sanitizeReturnTo("/tags/new?art=event")).toBe("/tags/new?art=event");
     expect(sanitizeReturnTo("/tarife")).toBe("/tarife");
     expect(sanitizeReturnTo("/zahlungen")).toBe("/zahlungen");
+    expect(sanitizeReturnTo("/scanlist")).toBe("/scanlist");
+    expect(sanitizeReturnTo("/scanlist?sort=scanned")).toBe("/scanlist?sort=scanned");
+    expect(sanitizeReturnTo("/tags/scans")).toBe("/tags/scans");
+    expect(sanitizeReturnTo("/tags/scans?scope=cache&sort=opened")).toBe("/tags/scans?scope=cache&sort=opened");
+    // Alt-Pfad: die Merkliste liegt jetzt in der Verwaltung.
+    expect(sanitizeReturnTo("/account/scans")).toBe(DEFAULT_RETURN_TO);
 
     // Offene Weiterleitung und fremde Pfade fallen auf den Standard zurück.
     expect(sanitizeReturnTo("https://evil.example/tags")).toBe(DEFAULT_RETURN_TO);

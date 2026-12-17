@@ -119,7 +119,7 @@ Nach dem Entfernen des Launcher-Icons bot Chrome weder „App installieren" noch
 
 | ID | Betroffener Bereich | Beschreibung | Auflösungskriterium |
 | --- | --- | --- | --- |
-| APP-BLK-002 | APP-I03 bis APP-I07 | Die Hono Application API und die operative D1-Contentprojektion existieren lokal. Die neue Migration `0005`, Worker-Bereitstellung und `TAG_CONTENT_API_KEY_S01` sind noch nicht in Staging nachgewiesen; TCP-Publisher und Owner-/Gast-Sessions bleiben separat offen. | Migration/Secret nach Freigabe auf Staging anwenden und Smoke-Test ausführen; TCP-Publish sowie PIN-/Owner-/Gast-Upload später separat umsetzen. |
+| APP-BLK-002 | APP-I03 bis APP-I07 | Die Hono Application API und die operative D1-Contentprojektion existieren lokal. Die Migrationen `0003`/`0004`, Worker-Bereitstellung und `TAG_CONTENT_API_KEY_S01` sind noch nicht in Staging nachgewiesen; TCP-Publisher und Owner-/Gast-Sessions bleiben separat offen. | Migration/Secret nach Freigabe auf Staging anwenden und Smoke-Test ausführen; TCP-Publish sowie PIN-/Owner-/Gast-Upload später separat umsetzen. |
 | APP-BLK-003 | APP-US-061 | Kamera- und QR-Scan-API-Verfügbarkeit ist Browser- und Geräteabhängig; eine PWA kann externe NFC-/QR-Links nicht plattformübergreifend garantiert direkt übernehmen. | Scanner mit manueller Eingabe als Fallback implementieren; App Links/Universal Links nur bei späterer nativer Hülle bewerten. |
 
 ## TAG-Verwaltung (Umsetzungsplan T0–T9, Stand 2026-12-12)
@@ -135,6 +135,16 @@ Die Verwaltung aus [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../../apps/t
 | Staging-Deploy (Worker + Pages), Smoke | erfolgreich | 6/6 Smoke-Prüfungen; E2E: Token 200 → Anlegen `active` → Kauf 1000 ct aus KV → Simulation `succeeded` |
 
 **Nicht Teil:** öffentliches Rendering der TAG-Inhalte (Gast-Ansicht) – siehe [`apps/tag-app/doc/Tag-Rendering-Spezifikation.md`](../../../apps/tag-app/doc/Tag-Rendering-Spezifikation.md). Die Detailseite zeigt dafür bereits das Gerüst.
+
+## Merkliste „Meine Scans“ (Umsetzungsplan T13, Stand 2026-12-17)
+
+| Baustein | Stand | Nachweis |
+| --- | --- | --- |
+| Migration **0005** `account_tag_scans` (`account_sub`, `scan_url`, `added_at`; **keine** TAG-ID-Spalte, keine Scan-/Öffnungszeiten) | lokal grün, Staging-Anwendung offen | `test/database-schema.test.mjs` (Migrationsvergleich 0001–0005) |
+| `GET/PUT/DELETE /api/v1/me/tag-scans` (Session, URL-Allowlist, idempotent, frühestes Datum, Limit 500) | implementiert | `test/app-api-tag-scans.test.ts` (12 Fälle) |
+| Anmeldung in der TAG-App (Header), `returnTo`-Allowlist `/scanlist` und `/tags/scans` | implementiert | `src/session/pkce.test.ts`, `src/App.tsx` |
+| Seite `/tags/scans` im Verwaltungsmenü (MEINE TAGS), Schalter „Im Konto gespeichert“ in der Scanlist, Account führt + Cache ergänzt, Filter/Sortierung | implementiert | `src/features/scans/**`, `src/pages/scans/**`, `src/pages/scanlist/**`, `src/app/Sidebar.test.tsx` |
+| Smoke | erweitert | `scripts/smoke-admin.mjs`: Merkliste ohne Token `401`, `/tags/scans` liefert die Shell |
 
 **Bekannte Einschränkungen:** „Mehr laden" nutzt den Cursor noch nicht im UI; Tag-IDs entstehen vorläufig lokal (Codec-Worker folgt); Tarif-Modell liegt in `src/tariff/` und wird in T4b nach `packages/tariff-model` gezogen.
 

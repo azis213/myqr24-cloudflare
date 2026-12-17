@@ -22,6 +22,7 @@ import { createTag, getIssuance } from "./admin/create";
 import { deleteTag, getTagDashboard, getTagDetail, patchTag } from "./admin/detail";
 import { createPurchase, listPayments, simulatePayment } from "./admin/payments";
 import { listTags } from "./admin/tags";
+import { listAccountScans, removeAccountScan, saveAccountScan } from "./scan-account";
 import { getTariffs } from "./admin/tariffs";
 import { handleTagTestAdminRequest } from "./tag-test-admin";
 
@@ -906,6 +907,25 @@ app.get("/api/v1/tags/issuance", async (c) => {
 /** TAG anlegen (T5). */
 app.post("/api/v1/tags", async (c) => {
   return createTag(c.req.raw, c.env);
+});
+
+/*
+ * Merkliste „Meine Scans" (Spezifikation 1.6, §3.7).
+ *
+ * Eigenes Namespace `/api/v1/me/…`: `GET /api/v1/tags/:tagId` würde ein
+ * `/api/v1/tags/tag-scans` sonst als TAG-ID lesen. Die Einträge gehören dem
+ * angemeldeten Konto (Session), nicht dem TAG-Besitz.
+ */
+app.get("/api/v1/me/tag-scans", async (c) => {
+  return listAccountScans(c.req.raw, c.env);
+});
+
+app.put("/api/v1/me/tag-scans/:tagId", async (c) => {
+  return saveAccountScan(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+app.delete("/api/v1/me/tag-scans/:tagId", async (c) => {
+  return removeAccountScan(c.req.raw, c.env, c.req.param("tagId"));
 });
 
 /* TAG-Detail (T6). Die Reihenfolge ist wichtig: `/issuance` steht oben, damit

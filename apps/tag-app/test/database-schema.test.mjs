@@ -8,8 +8,10 @@ const initialMigration = readFileSync(fileURLToPath(new URL("../database/migrati
 const adminMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0002_admin_verwaltung.sql", import.meta.url)), "utf8");
 const contributionMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0003_guest_contributions.sql", import.meta.url)), "utf8");
 const pinSessionMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0004_pin_session_policy.sql", import.meta.url)), "utf8");
+const accountScansMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0005_account_tag_scans.sql", import.meta.url)), "utf8");
 
 const EXPECTED_TABLES = [
+  "account_tag_scans",
   "global_content", "payment_events", "payment_intents", "tag_access_sessions", "tag_addons",
   "tag_content", "tag_content_element_items", "tag_content_elements", "tag_content_items",
   "tag_content_media_variants", "tag_entitlements", "tag_issuance", "tag_issuance_counter",
@@ -50,22 +52,25 @@ function tableNames(db) {
 }
 
 describe("TAG Application D1 schema", () => {
-  it("keeps 0001 unverändert und main.sql als Summe 0001 + 0002 + 0003 + 0004", () => {
-    // 0001 ist unveränderlich; main.sql beschreibt den Zielzustand nach 0004.
+  it("keeps 0001 unverändert und main.sql als Summe 0001 + 0002 + 0003 + 0004 + 0005", () => {
+    // 0001 ist unveränderlich; main.sql beschreibt den Zielzustand nach 0005.
     expect(initialMigration).toContain("CREATE TABLE IF NOT EXISTS tag_routing");
     expect(initialMigration).not.toContain("tag_ownership");
     expect(schema).toContain("CREATE TABLE IF NOT EXISTS tag_ownership");
+    expect(schema).toContain("CREATE TABLE IF NOT EXISTS account_tag_scans");
     expect(adminMigration).toContain("CREATE TABLE IF NOT EXISTS tag_ownership");
     expect(contributionMigration).toContain("ALTER TABLE tag_content_element_items");
     expect(pinSessionMigration).toContain("CREATE TABLE IF NOT EXISTS tag_scan_receipts");
+    expect(accountScansMigration).toContain("CREATE TABLE IF NOT EXISTS account_tag_scans");
   });
 
-  it("applies 0001 bis 0004 to the same schema as main.sql", () => {
+  it("applies 0001 bis 0005 to the same schema as main.sql", () => {
     const migrated = openDatabase();
     try {
       migrated.exec(adminMigration);
       migrated.exec(contributionMigration);
       migrated.exec(pinSessionMigration);
+      migrated.exec(accountScansMigration);
       const fresh = openDatabase(schema);
       try {
         expect(describeSchema(migrated)).toEqual(describeSchema(fresh));

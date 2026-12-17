@@ -31,6 +31,7 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
     label: "Meine Tags",
     items: [
       { label: "Meine Tags", to: "/tags", end: true },
+      { label: "Meine Scans", to: "/tags/scans", end: true },
       { label: "+ TAG erstellen", to: "/tags/new" },
     ],
   },

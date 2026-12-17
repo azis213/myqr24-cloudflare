@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Link, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { AdminPage } from "./app/AdminPage";
 import { AppShell } from "./app/AppShell";
 import { AuthCallbackPage } from "./app/AuthCallbackPage";
 import { AuthStartPage } from "./app/AuthStartPage";
+import { startPathFor } from "./app/RequireSession";
 import { InstallStatus } from "./components/InstallStatus";
 import { TagStatusPanel, type StatusRequest } from "./components/TagStatusPanel";
 import { scanRequiredHint } from "./data/testTags";
@@ -34,6 +35,8 @@ import {
   type TagSessionInfo,
 } from "./services/tagAccessService";
 import { ScanListPage } from "./pages/scanlist/ScanListPage";
+import { ScansPage } from "./pages/scans/ScansPage";
+import { useSession } from "./session/useSession";
 import { getScan } from "./features/tagAccess/scanStore";
 import { rememberScan } from "./features/tagAccess/rememberScan";
 import { documentFromPublicTagView, loadTagRenderDocument, usesFixtureData } from "./services/tagContentView";
@@ -43,6 +46,10 @@ type AccessMode = "offen" | "public" | "pin";
 const UNAVAILABLE = "Diese TAG-Ansicht ist derzeit nicht verfügbar.";
 
 function AppHeader() {
+  const location = useLocation();
+  const { status, session, signOut } = useSession();
+  const authenticated = status === "authenticated";
+
   return (
     <header className="app-header">
       <Link className="brand" to="/" aria-label="myQR24 Startseite">
@@ -53,6 +60,18 @@ function AppHeader() {
       </Link>
       <nav className="app-nav" aria-label="Hauptnavigation">
         <Link className="app-nav-link" to="/scanlist">Scanlist</Link>
+        {authenticated ? (
+          <>
+            <span className="app-nav-user" title={session?.email ?? "Konto"}>
+              {session?.email ?? "Konto"}
+            </span>
+            <button className="app-nav-button" onClick={() => void signOut()} type="button">
+              Abmelden
+            </button>
+          </>
+        ) : (
+          <Link className="app-nav-link" to={startPathFor(location)}>Anmelden</Link>
+        )}
         <span className="environment-label">Staging · TAG-App</span>
       </nav>
     </header>
@@ -370,6 +389,8 @@ export function App() {
           </PublicLayout>
         }
       />
+      {/* Alt-Link: „Meine Scans" liegt jetzt in der Verwaltung unter MEINE TAGS. */}
+      <Route path="/account/scans" element={<Navigate replace to="/tags/scans" />} />
 
       {/* Anmeldung: eigener, Rahmen-freier Zwischenschritt. */}
       <Route path="/auth/start" element={<AuthStartPage />} />
@@ -389,6 +410,14 @@ export function App() {
         element={
           <AdminPage title="TAG erstellen">
             <NewTagWizard />
+          </AdminPage>
+        }
+      />
+      <Route
+        path="/tags/scans"
+        element={
+          <AdminPage title="Meine Scans">
+            <ScansPage />
           </AdminPage>
         }
       />

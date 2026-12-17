@@ -28,6 +28,7 @@ describe("Sidebar", () => {
 
     for (const href of [
       'href="/tags"',
+      'href="/tags/scans"',
       'href="/tags/new"',
       'href="/tarife"',
       'href="/zahlungen"',
@@ -51,6 +52,15 @@ describe("Sidebar", () => {
     const activeCount = onNew.split('aria-current="page"').length - 1;
     expect(activeCount).toBe(1);
     expect(onNew).toMatch(/aria-current="page"[^>]*>\+ TAG erstellen|>\+ TAG erstellen</);
+  });
+
+  it("markiert „Meine Scans“ unter /tags/scans", () => {
+    const onScans = render({}, "/tags/scans");
+
+    expect(onScans).toMatch(/aria-current="page"[^>]*>Meine Scans|>Meine Scans</);
+    expect(onScans.split('aria-current="page"').length - 1).toBe(1);
+    // „Meine Tags" ist dort nicht aktiv (end).
+    expect(onScans).not.toMatch(/aria-current="page"[^>]*>Meine Tags/);
   });
 
   it("zeigt die Sitzung mit Abmelden oder eine Anmeldung", () => {

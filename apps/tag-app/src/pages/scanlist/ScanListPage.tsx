@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   clearScans,
@@ -6,9 +6,13 @@ import {
   removeScan,
   scanSnapshot,
   touchScan,
+  type ScanEntry,
 } from "../../features/tagAccess/scanStore";
 import { loadSessionStatus, revokeTagAccess } from "../../services/tagAccessService";
-import { ScanListView, type ScanListState } from "./ScanListView";
+import { removeScanFromAccount, saveScanToAccount } from "../../features/scans/accountScans";
+import { useAccountScans } from "../../features/scans/useAccountScans";
+import { useSession } from "../../session/useSession";
+import { ScanListView, type ScanCollectionProps, type ScanListState } from "./ScanListView";
 
 /**
  * Scanlist (`/scanlist`, Spezifikation 1.2 §3.6).
@@ -21,6 +25,19 @@ export function ScanListPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [state, setState] = useState<ScanListState>({ kind: "loading" });
+  const [notice, setNotice] = useState<string>();
+  const { status: sessionStatus } = useSession();
+  const account = useAccountScans();
+
+  const saved = useMemo(() => new Set(account.items.map((item) => item.tagId)), [account.items]);
+  const pending = useMemo(() => new Set(account.pending), [account.pending]);
+  const collectionStatus: ScanCollectionProps["status"] = sessionStatus !== "authenticated"
+    ? "anonymous"
+    : account.status === "error"
+      ? "error"
+      : account.status === "ready"
+        ? "ready"
+        : "loading";
 
   const sort = params.get("sort") === "scanned" ? "scanned" : "date";
   const group = params.get("group") === "feature" ? "feature" : "none";
@@ -89,17 +106,44 @@ export function ScanListPage() {
     setState({ kind: "ready", entries: [] });
   };
 
+  const toggleCollection = async (entry: ScanEntry) => {
+    setNotice(undefined);
+    try {
+      if (saved.has(entry.tagId)) {
+        await removeScanFromAccount(entry.tagId);
+      } else if (entry.scanUrl) {
+        // Gespeichert werden Scan-Link und **erstes** Scan-Datum aus dem Cache.
+        await saveScanToAccount({ tagId: entry.tagId, scanUrl: entry.scanUrl, addedAt: entry.addedAt });
+      } else {
+        setNotice("Für diesen TAG fehlt der Scan-Link – bitte erneut scannen.");
+      }
+    } catch {
+      setNotice("Die Merkliste konnte nicht aktualisiert werden.");
+    }
+  };
+
   return (
-    <ScanListView
-      group={group}
-      onClearAll={() => void clearAll()}
-      onGroupChange={(value) => update((next) => (value === "feature" ? next.set("group", "feature") : next.delete("group")))}
-      onOpen={(tagId) => navigate(`/tag/${tagId}`)}
-      onRemove={(tagId) => void remove(tagId)}
-      onRetry={() => void refresh()}
-      onSortChange={(value) => update((next) => (value === "scanned" ? next.set("sort", "scanned") : next.delete("sort")))}
-      sort={sort}
-      state={state}
-    />
+    <>
+      {notice && <p className="scanlist-notice" role="alert">{notice}</p>}
+      <ScanListView
+        collection={{
+          status: collectionStatus,
+          saved,
+          pending,
+          onToggle: (entry) => void toggleCollection(entry),
+          onLogin: () => navigate(`/auth/start?returnTo=${encodeURIComponent("/scanlist")}`),
+          onOpenAccount: () => navigate("/tags/scans"),
+        }}
+        group={group}
+        onClearAll={() => void clearAll()}
+        onGroupChange={(value) => update((next) => (value === "feature" ? next.set("group", "feature") : next.delete("group")))}
+        onOpen={(tagId) => navigate(`/tag/${tagId}`)}
+        onRemove={(tagId) => void remove(tagId)}
+        onRetry={() => void refresh()}
+        onSortChange={(value) => update((next) => (value === "scanned" ? next.set("sort", "scanned") : next.delete("sort")))}
+        sort={sort}
+        state={state}
+      />
+    </>
   );
 }

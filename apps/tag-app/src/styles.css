@@ -936,9 +936,74 @@ a {
   background: #f2f6f2;
 }
 
+.app-nav-user {
+  max-width: 12rem;
+  overflow: hidden;
+  color: #34463b;
+  font-size: 0.76rem;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-nav-button {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid #d3ddd5;
+  border-radius: 999px;
+  background: transparent;
+  color: #14372b;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.app-nav-button:hover {
+  background: #f2f6f2;
+}
+
+.scanlist-account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+
+.scanlist-counts {
+  margin: 0.5rem 0 0;
+  color: #34463b;
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.scanlist-notice {
+  width: min(100% - 2rem, 52rem);
+  margin: 1rem auto 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #e2c9a4;
+  border-radius: 0.7rem;
+  background: #fdf6ea;
+  color: #6a4a12;
+  font-size: 0.85rem;
+}
+
 .scanlist-page {
   width: min(100% - 2rem, 52rem);
   margin: 0 auto 3rem;
+}
+
+/*
+ * Im Verwaltungsrahmen bringt `admin-main` bereits Breite und Abstand mit;
+ * die öffentliche Zentrierung würde sonst doppelt einrücken.
+ */
+.admin-main .scanlist-page {
+  width: 100%;
+  margin: 0;
+}
+
+.admin-main .scanlist-notice {
+  width: 100%;
+  margin: 0 0 1rem;
 }
 
 .scanlist-head {
@@ -1065,6 +1130,43 @@ a {
   flex-direction: column;
   justify-content: center;
   gap: 0.5rem;
+}
+
+.scan-badge-account {
+  background: #dcefe2;
+  color: #14532d;
+}
+
+/*
+ * Schalter „Im Konto gespeichert": sichtbarer Zustand (Checkbox bleibt die
+ * Semantik), klar bedienbar per Tastatur, ohne eigene Icon-Bibliothek.
+ */
+.scan-collect {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #34463b;
+  font-size: 0.78rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.scan-collect input {
+  width: 2.3rem;
+  height: 1.3rem;
+  margin: 0;
+  accent-color: #14532d;
+  cursor: pointer;
+}
+
+.scan-collect input:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.scan-collect input:focus-visible {
+  outline: 2px solid #14532d;
+  outline-offset: 2px;
 }
 
 .scan-groups {
