@@ -397,16 +397,19 @@ CREATE INDEX IF NOT EXISTS payment_intents_tag_idx
 CREATE INDEX IF NOT EXISTS payment_events_intent_idx
   ON payment_events (intent_id, received_at);
 
--- table: account_tag_scans
--- Merkliste im Konto (Spezifikation 1.6, §3.7): kanonische Scan-URL und erstes
--- Scan-Datum. Die TAG-ID wird aus dem Pfad abgeleitet und nicht gespeichert.
-CREATE TABLE IF NOT EXISTS account_tag_scans (
+-- table: account_collection_entries
+-- Sammlung als Favoritenliste (Spezifikation 1.8, §3.7): URL/Scan-Text bis 255
+-- Zeichen, festes `added_at`, stabile `id`. Keine TAG-ID-Spalte, keine
+-- Scan-/Öffnungszeiten, kein Fremdschlüssel (TAG-Löschung berührt die Sammlung nicht).
+CREATE TABLE IF NOT EXISTS account_collection_entries (
+  id          TEXT PRIMARY KEY,
   account_sub TEXT NOT NULL,
-  scan_url    TEXT NOT NULL,
+  url         TEXT NOT NULL,
   added_at    TEXT NOT NULL,
-  PRIMARY KEY (account_sub, scan_url)
+  UNIQUE (account_sub, url),
+  CHECK (length(url) BETWEEN 1 AND 255)
 );
 
--- index: account_tag_scans_account_idx
-CREATE INDEX IF NOT EXISTS account_tag_scans_account_idx
-  ON account_tag_scans (account_sub, added_at DESC);
+-- index: account_collection_entries_account_idx
+CREATE INDEX IF NOT EXISTS account_collection_entries_account_idx
+  ON account_collection_entries (account_sub, added_at DESC);

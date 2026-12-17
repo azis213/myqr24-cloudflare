@@ -36,6 +36,7 @@ import {
 } from "./services/tagAccessService";
 import { ScanListPage } from "./pages/scanlist/ScanListPage";
 import { ScansPage } from "./pages/scans/ScansPage";
+import { AddScanPage } from "./pages/scans/AddScanPage";
 import { useSession } from "./session/useSession";
 import { getScan } from "./features/tagAccess/scanStore";
 import { rememberScan } from "./features/tagAccess/rememberScan";
@@ -389,8 +390,9 @@ export function App() {
           </PublicLayout>
         }
       />
-      {/* Alt-Link: „Meine Scans" liegt jetzt in der Verwaltung unter MEINE TAGS. */}
-      <Route path="/account/scans" element={<Navigate replace to="/tags/scans" />} />
+      {/* Alt-Links: die Sammlung liegt jetzt unter /accounts/collections/scans. */}
+      <Route path="/account/scans" element={<Navigate replace to="/accounts/collections/scans" />} />
+      <Route path="/tags/scans" element={<Navigate replace to="/accounts/collections/scans" />} />
 
       {/* Anmeldung: eigener, Rahmen-freier Zwischenschritt. */}
       <Route path="/auth/start" element={<AuthStartPage />} />
@@ -414,10 +416,18 @@ export function App() {
         }
       />
       <Route
-        path="/tags/scans"
+        path="/accounts/collections/scans"
         element={
           <AdminPage title="Meine Scans">
             <ScansPage />
+          </AdminPage>
+        }
+      />
+      <Route
+        path="/accounts/collections/scans/new"
+        element={
+          <AdminPage title="Scan hinzufügen">
+            <AddScanPage />
           </AdminPage>
         }
       />

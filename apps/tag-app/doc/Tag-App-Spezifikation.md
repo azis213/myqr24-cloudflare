@@ -252,7 +252,8 @@ scannen". Ein Eintrag ohne Zugang wird **nicht** automatisch gelöscht; er bleib
 bis der Nutzer ihn entfernt.
 
 **Aktionen je Eintrag:** `Öffnen` (Session ohne PIN oder Scan-Link) · `PIN eingeben` (nur bei
-vorhandener Scan-Quittung) · `Aus Liste entfernen` · **`Im Konto gespeichert`** (Schalter, 3.7).
+vorhandener Scan-Quittung) · `Aus Liste entfernen`. Die Übernahme in die Sammlung findet **nicht**
+hier statt, sondern unter „Meine Sammlung" (3.7).
 
 **Zeitangaben je Karte:** `Hinzugefügt` (addedAt, unveränderlich), `Zuletzt gescannt` (scannedAt)
 und `Zuletzt geöffnet` (lastOpenedAt) – jeweils in der Locale der App (`de-DE`), umbruchfähig.
@@ -274,62 +275,72 @@ serverseitig (`POST /api/v1/tags/{tagId}/access/revoke`). Am Seitenfuß steht
 **Abgrenzung:** keine Empfehlung, kein Ranking, keine Zählung im Client, kein Export der Liste.
 Die Scanlist selbst braucht **keine** Anmeldung und bleibt ohne Sitzung lesbar. Wer die Scanlist
 sieht, sieht **keine** Inhalte – nur Namen und Zeitpunkte. Das ist Absicht (Rendering-Spez §4.5).
-Angemeldete Nutzer können einzelne Einträge zusätzlich **im Konto** merken (Schalter, 3.7); dabei
-werden ausschließlich Scan-Link und erstes Scan-Datum übertragen – kein Inhalt, kein Token, kein PIN.
+Über der Liste steht ausschließlich die Zeile **„Scans verwalten: `Login`"** (ohne Sitzung) bzw.
+**„Scans verwalten: `Meine Sammlung`"** (angemeldet) – kein Konto-Schalter je Eintrag und kein
+Account-API-Aufruf auf dieser Seite. Die Sammlung selbst liegt unter 3.7.
 
-### 3.7 Meine Scans im Konto `/tags/scans` (G1)
+### 3.7 Sammlung „Meine Scans" `/accounts/collections/scans` (G1)
 
-Die Merkliste ergänzt die Scanlist um eine **kontobezogene** Sicht. Sie liegt im
-**Verwaltungsrahmen** (Seitenleiste, Gruppe MEINE TAGS) und ersetzt den Geräte-Cache nicht: Der
-Cache kann TAGs enthalten, die nicht im Konto liegen – und umgekehrt. Der Alt-Pfad
-`/account/scans` leitet auf `/tags/scans` weiter.
+Die Sammlung ist eine **Favoritenliste**. Sie liegt im **Verwaltungsrahmen** (Seitenleiste, Gruppe
+MEINE SAMMLUNG) und ist **keine** TAG-Verwaltung: Gespeichert wird jede URL bzw. jeder Scan-Text bis
+**255 Zeichen** – ohne Domain-, Schema- oder Erreichbarkeitsprüfung. Fremde QR-Codes liefern damit
+nur URL + Zeitpunkt. Alt-Pfade `/account/scans` und `/tags/scans` leiten auf den neuen Pfad weiter.
 
-**Anmeldung:** Die Seite ist sessiongeschützt (`AdminPage` → `RequireSession`, `returnTo=/tags/scans`).
-Ohne Sitzung wird auf `/auth/start` umgeleitet; `/tags/scans` ist über das Präfix `/tags` in der
-Allowlist (3.4) enthalten.
+**Anmeldung:** sessiongeschützt (`AdminPage` → `RequireSession`, `returnTo=/accounts/collections/scans`);
+`/accounts` steht in der Allowlist (3.4).
 
-**Was im Konto liegt (verbindlich):** ausschließlich die **kanonische Scan-URL** und das **erste
-Scan-Datum** (`added_at`). Es gibt **keine TAG-ID-Spalte**, kein `last_scanned_at`, kein
-`last_opened_at` und keinen Inhalt. Die TAG-ID wird beim Lesen/Schreiben aus dem Pfad `/t/<tagId>`
-abgeleitet und dient nur als Join- und Dedupe-Schlüssel; eine andere Scan-Origin desselben TAGs
-erzeugt deshalb **keinen** zweiten Eintrag. Beim erneuten Speichern gewinnt das **frühere** Datum.
+**Was gespeichert wird (verbindlich):** `id`, `url`, `added_at`. Keine TAG-ID-Spalte, keine Scan-/
+Öffnungszeiten, keine Inhalte, kein Fremdschlüssel. Nur bei **Plattform-URLs**
+(`https://p.|s.myqr24.com/t/<tagId>`, lokal Loopback) wird die TAG-ID abgeleitet und `reachable`
+berechnet; für alle anderen Einträge fehlen beide Felder.
 
-| Quelle                          | Inhalt                                                   | Rolle in der Ansicht                                        |
-| ------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------- |
-| Account (`account_tag_scans`) | `scan_url`, `added_at`                               | führend für „Im Konto" und „Hinzugefügt"               |
-| Cache (`myqr24.tags`)         | `scannedAt`, `lastOpenedAt`, Name, Features, Session | ergänzend; fehlt der Eintrag, bleibt das Feld leer („–") |
+| Fall | Anzeige | Öffnen |
+| --- | --- | --- |
+| Plattform-TAG **und** Cache | Name, Features, `Zuletzt gescannt`/`Zuletzt geöffnet` aus dem Cache | Session → Quittung → Scan-Link |
+| nur Plattform-TAG | `TAG <tagId>`, Zeiten „–", Hinweis „Nicht im Cache dieses Geräts" | Scan-Link |
+| fremde URL / Text | Hostname bzw. Rohtext, Zeiten „–" | `http(s)` als Link, sonst nur Anzeige |
+| TAG gelöscht/deaktiviert | Badge **„Nicht erreichbar"** + Hinweis, Eintrag **bleibt** | Scan-Link (Edge-Router antwortet selbst) |
+| nur Cache | Badge „Nur im Cache", Übernahme über den Schalter | wie 3.6 |
 
-| Fall                        | Hinzugefügt | Zuletzt gescannt | Zuletzt geöffnet | Öffnen                          |
-| --------------------------- | ------------ | ---------------- | ----------------- | -------------------------------- |
-| Account **und** Cache | Account      | Cache            | Cache             | Session → Quittung → Scan-Link |
-| nur Account                 | Account      | –               | –                | Scan-Link (frische Signatur)     |
-| nur Cache                   | Cache        | Cache            | Cache             | wie 3.6                          |
+**Grundsatz:** Das Löschen oder Deaktivieren eines TAGs berührt **keine** Sammlung. Fehlt die
+`tag_routing`-Zeile (Hard-Delete) oder ist der Status `deactivated`/`deletion_pending`, wird der
+Eintrag nur als nicht erreichbar markiert – nichts wird automatisch entfernt.
 
-**Filter und Sortierung:** `?scope=all|account|cache` (Default `all`), `?sort=added|scanned|opened`
-(Default `added`, absteigend, fehlende Werte am Ende). Kopfzeile zählt „N im Konto · M nur im Cache".
+**Limit:** 500 Einträge je Konto; die API liefert `used` und `limit`, die Ansicht zeigt „N von 500".
+Eine spätere tarifabhängige Erhöhung ändert nur den Serverwert.
 
-**Aktionen je Zeile:** `Öffnen` · `Über Scan-Link öffnen` · Schalter **`Im Konto gespeichert`**
-(aus = entfernen, ein = aus dem Cache übernehmen) · bei Cache-Einträgen `Aus Cache entfernen`.
-Die beiden Entfernungen sind unabhängig: „Aus Cache entfernen" lässt den Account-Eintrag stehen,
-„Im Konto entfernen" lässt den Cache unberührt.
+**Filter/Sortierung:** `?scope=all|account|cache`, `?sort=added|scanned|opened` (Default `added`,
+absteigend, fehlende Werte am Ende). Kopf zählt „N von 500 Einträgen · A im Konto · M nur im Cache".
 
-**Zustände:**
+**Aktionen je Zeile:** `Öffnen` · `Link öffnen`/`Über Scan-Link öffnen` · Schalter **`In Sammlung`**
+(aus = entfernen, ein = Cache-Eintrag übernehmen) · bei Cache-Treffern `Aus Cache entfernen`.
+Die Entfernungen sind unabhängig.
 
-| Zustand                  | Anzeige                                                                           |
-| ------------------------ | --------------------------------------------------------------------------------- |
-| Laden                    | „Scans werden geladen …"                                                        |
-| Leer                     | „Noch keine Scans im Konto" + Verweis auf die Scanlist                           |
-| Filter leer              | „Kein Eintrag in diesem Filter"                                                  |
-| Account nicht erreichbar | Fehlerkarte + `Erneut versuchen`; der Cache-Teil bleibt lesbar (sobald geladen) |
-| Sitzung abgelaufen       | Gate leitet zur Anmeldung mit `returnTo=/tags/scans`                            |
-| Schreiben läuft         | Schalter gesperrt, Label „Speichern …"                                          |
-| Schreibfehler            | Rückrollung auf den vorherigen Stand + Hinweiszeile                              |
+**Abgrenzung:** keine Besitzübernahme (G2, `tag_ownership`), keine Check-in-Collection
+(`docs/20-Special-Specifications/TAG_CHECKIN_COLLECTIONS_CAMPAIGNS.md`), keine Inhalte, keine
+Berechtigung. Fremde URLs werden **nicht** abgerufen (kein SSRF); sie sind reine Merkzettel.
 
-**Abgrenzung:** Das ist **keine** Besitzübernahme (G2, `tag_ownership`) und **keine** Check-in-Collection
-(`docs/20-Special-Specifications/TAG_CHECKIN_COLLECTIONS_CAMPAIGNS.md`): keine Inhalte, keine
-Berechtigung, keine Zählung von Besuchen – nur ein persönlicher Zeiger auf einen Scan-Link.
+### 3.8 Scan hinzufügen `/accounts/collections/scans/new` (G1)
+
+Ein Feld (Textarea, `maxlength=255`), Placeholder „URL oder Scan-Text einfügen". **Keine
+Validierung**: getrimmt, nicht leer, höchstens 255 Zeichen – alles andere speichert der Server.
+Steuerzeichen werden serverseitig entfernt.
+
+| Eingabe | Ergebnis |
+| --- | --- |
+| `https://example.com/…`, `http://…` | gespeichert und als Link geöffnet |
+| `javascript:…`, reiner Text | gespeichert, **nie** als Link gerendert |
+| leer / nur Leerzeichen | Button deaktiviert, Hinweis „Maximal 255 Zeichen" |
+| > 255 Zeichen | Feldfehler (Client) bzw. `400 invalid_entry` (Server) |
+| bereits vorhanden (gleiche URL, gleiches Konto) | idempotent: `created:false`, vorhandener Eintrag bleibt |
+| Limit erreicht | `409 limit_reached`, Hinweis „Sammlung ist voll" |
+
+Nach Erfolg: zurück zur Liste mit Hinweis; `401` führt über das Gate zur Anmeldung.
+**Später (nicht umgesetzt):** Kamera/QR-Scanner (`BarcodeDetector`, Fallback `getUserMedia`), der den
+erkannten Text in dasselbe Feld schreibt. Für beliebige URLs ist das Modell bereits offen.
 
 ---
+
 
 ## 4. Informationsarchitektur und Navigation
 
@@ -345,24 +356,26 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 |                      |  Jeder TAG, seine Inhalte, sein Status.                       |
 | MEINE TAGS           |                                                               |
 |  * Meine Tags        |  [ Suche: Name oder TAG-ID ]  Sortierung [Zuletzt v]          |
-|    Meine Scans       |  Filter: [Art v] [Aktiv] [Free-Test] [Limit]                  |
-|  + TAG erstellen     |                                                               |
-| ABRECHNUNG           |  AKTIV - 2                                                    |
-|  Tarife              |  +-------------------------------------------------------+    |
-|  Zahlungen           |  | [Bild][Bild][Bild]  Sylvester 2026          [QR][Rad] |    |
-| KONTO                |  |                    Veranstaltung - t/4f7k2m           |    |
-|  Einstellungen       |  |                    12.03.2026 - 25 Fotos - 9 MB       |    |
-|  Benachrichtigungen  |  |                    gueltig bis 11.03.2028 - 812 Tage  |    |
-|  Hilfe               |  |                    [======------] TAG-Speicher        |    |
-|                      |  |                    [ Oeffnen -> ]                     |    |
-| [Avatar] Name        |  +-------------------------------------------------------+    |
+|  + TAG erstellen     |  Filter: [Art v] [Aktiv] [Free-Test] [Limit]                  |
+| MEINE SAMMLUNG       |                                                               |
+|  Meine Scans         |  AKTIV - 2                                                    |
+|  + Scan hinzufuegen  |  +-------------------------------------------------------+    |
+| ABRECHNUNG           |  | [Bild][Bild][Bild]  Sylvester 2026          [QR][Rad] |    |
+|  Tarife              |  |                    Veranstaltung - t/4f7k2m           |    |
+|  Zahlungen           |  |                    12.03.2026 - 25 Fotos - 9 MB       |    |
+| KONTO                |  |                    gueltig bis 11.03.2028 - 812 Tage  |    |
+|  Einstellungen       |  |                    [======------] TAG-Speicher        |    |
+|  Benachrichtigungen  |  |                    [ Oeffnen -> ]                     |    |
+|  Hilfe               |  +-------------------------------------------------------+    |
+| [Avatar] Name        |                                                               |
 |         Konto        |                                                               |
 +----------------------+----------------------------------------------------------------+
 ```
 
 | Gruppe               | Einträge                                                                                  | Regel                                                                                                                                           |
 | -------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **MEINE TAGS** | `Meine Tags` (aktiv), `Meine Scans`, `TAG erstellen`                                 | Immer sichtbar; `TAG erstellen` ist auch im Gast-Modus sichtbar und führt zur Anmeldung; `Meine Scans` öffnet die Account-Merkliste (3.7) |
+| **MEINE TAGS** | `Meine Tags` (aktiv), `TAG erstellen` | Immer sichtbar; `TAG erstellen` ist auch im Gast-Modus sichtbar und führt zur Anmeldung |
+| **MEINE SAMMLUNG** | `Meine Scans`, `Scan hinzufügen` | Favoritenliste (3.7/3.8); `Meine Scans` öffnet `/accounts/collections/scans`, `Scan hinzufügen` das Formular |
 | **ABRECHNUNG** | `Tarife`, `Zahlungen`                                                                  | `Tarife` auch ohne Anmeldung nutzbar (öffentlich); `Zahlungen` nur angemeldet                                                              |
 | **KONTO**      | `Einstellungen`, `Benachrichtigungen`, `Hilfe`                                       | `Hilfe` öffnet `https://www.myqr24.com/de/hilfe` in einem neuen Tab                                                                        |
 | **Fuß**       | Nutzerkarte: Avatar (Initialen), Anzeigename, `Persönliches Konto` → `Einstellungen` | Ohne Anmeldung stattdessen `Anmelden` / `Registrieren`                                                                                      |
@@ -386,9 +399,10 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 | Route                               | Seite                                                                                                                        | Auth | Quelle                           |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---- | -------------------------------- |
 | `/`                               | öffentliche Startseite der App (bestehend: PWA-Installation, Testfälle)                                                    | nein | bestehend                        |
-| `/scanlist`                       | **Scanlist** (3.6): gespeicherte Scans, sortier- und gruppierbar (`?sort=&group=`), Schalter „Im Konto gespeichert" | nein | neu                              |
-| `/account/scans`                  | Alt-Link: leitet auf `/tags/scans` weiter (Bookmark-Schutz)                                                                | ja   | neu                              |
-| `/tags/scans`                     | **Meine Scans** (3.7): Account-Merkliste + Cache, `?scope=&sort=` – Eintrag in der Seitenleiste (MEINE TAGS)        | ja   | neu                              |
+| `/scanlist`                       | **Scanlist** (3.6): gespeicherte Scans, sortier- und gruppierbar (`?sort=&group=`), Zeile „Scans verwalten: Login/Meine Sammlung" | nein | neu                              |
+| `/account/scans`, `/tags/scans`   | Alt-Links: leiten auf `/accounts/collections/scans` weiter (Bookmark-Schutz)                                                | ja   | neu                              |
+| `/accounts/collections/scans`     | **Meine Scans** (3.7): Favoritenliste + Cache, `?scope=&sort=` – Seitenleiste MEINE SAMMLUNG                                | ja   | neu                              |
+| `/accounts/collections/scans/new` | **Scan hinzufügen** (3.8): URL oder Scan-Text, ohne Prüfung, max. 255 Zeichen                                              | ja   | neu                              |
 | `/tags`                           | **Meine Tags** (5)                                                                                                     | ja   | neu                              |
 | `/tags/new`                       | **TAG erstellen**, Assistent (6); `?art=&tier=&step=`                                                                | ja   | neu                              |
 | `/tags/{tagId}`                   | TAG-Übersicht (7.3–7.7)                                                                                                    | ja   | neu                              |
@@ -1082,9 +1096,9 @@ Neu für die Verwaltung:
 | `POST /api/v1/tags/{tagId}/access/reauth` | PIN-Reentry aus der Scanlist (`{ pin }`, Scan-Quittung als Cookie) → **neues** Session-Token, kein neuer Scan                             | Scan-Quittung                 |
 | `POST /api/v1/tags/{tagId}/access/revoke` | Session und Scan-Quittung dieses Geräts widerrufen (`204`)                                                                                      | Access-Cookie                 |
 | `GET /api/v1/tags/{tagId}/access/session` | Status der Geräte-Session: `{ authenticated, scope, expiresAt, scanStored }` – Grundlage für „Öffnen ohne PIN"                              | Access-Cookie / Scan-Quittung |
-| `GET /api/v1/me/tag-scans`                | Merkliste des Kontos: `{ items: [{ tagId, scanUrl, addedAt }] }`, `addedAt DESC` (3.7)                                                         | Bearer                        |
-| `PUT /api/v1/me/tag-scans/{tagId}`        | Scan merken: `{ scanUrl, addedAt? }`; idempotent, frühestes Datum gewinnt, `404` bei unbekanntem TAG, `409 limit_reached` ab 500 Einträgen | Bearer                        |
-| `DELETE /api/v1/me/tag-scans/{tagId}`     | Scan aus der Merkliste entfernen (`{ removed }`, idempotent)                                                                                     | Bearer                        |
+| `GET /api/v1/me/collections/scans` | Sammlung des Kontos: `{ items: [{ id, url, addedAt, tagId?, reachable? }], used, limit }`, `addedAt DESC` (3.7) | Bearer |
+| `POST /api/v1/me/collections/scans` | `{ url, addedAt? }` → `{ id, url, addedAt, created }`; **keine URL-Prüfung**, 1…255 Zeichen, idempotent je `(Konto, URL)`, `400 invalid_entry`, `409 limit_reached` ab 500 | Bearer |
+| `DELETE /api/v1/me/collections/scans/{id}` | Eintrag entfernen (`{ id, removed }`, idempotent, nur eigenes Konto) | Bearer |
 
 **Sitzungen des Gastzugangs (verbindlich):**
 
@@ -1121,11 +1135,14 @@ Neu für die Verwaltung:
 `preset_not_allowed`, `tier_too_low`, `region_mismatch`, `issuance_unavailable`,
 `test_slot_busy`, `quota_exceeded`, `unauthenticated`, `forbidden`, `tag_not_found`,
 `tag_not_deletable`, `payment_unavailable`, `already_owned`, `codec_unavailable`,
-`invalid_scan_url`, `limit_reached`.
+`invalid_entry`, `limit_reached`.
 
-**Merkliste (3.7):** `scanUrl` wird serverseitig geprüft und kanonisiert (nur `https` auf
-`p.`/`s.myqr24.com`; Loopback ausschließlich außerhalb Production) und muss zum Pfad-TAG passen;
-Query und Fragment werden verworfen. Gespeichert wird ausschließlich `(account_sub, scan_url, added_at)`. Verwaiste Einträge (TAG in `tag_routing` gelöscht) entfernt der Lesepfad.
+**Sammlung (3.7/3.8):** Es findet **keine** URL-Prüfung statt. Serverseitig wird nur getrimmt,
+Steuerzeichen entfernt und die Länge (1…255) geprüft; gespeichert wird `(id, account_sub, url,
+added_at)`. `tagId` und `reachable` werden ausschließlich für Plattform-URLs abgeleitet
+(`p.`/`s.myqr24.com/t/<id>`, Loopback außerhalb Production); `reachable=false` bei fehlender
+`tag_routing`-Zeile oder Status `deactivated`/`deletion_pending`. **Nichts wird beim Lesen
+gelöscht** – TAG-Löschung berührt die Sammlung nicht.
 
 ---
 
@@ -1150,7 +1167,7 @@ System of Record ein – sie nutzt die Tabellen aus dem Anhang der Plattform-Spe
 | `tag_pin_credentials`                         | Gast-PIN (`pin_hash`, `pin_version`) **und** `session_ttl_seconds` (vom Owner bestimmt)                                                                                          |
 | `tag_access_sessions`                         | Access-Sessions je TAG (`scope`, `access_version`, `pin_version`, `expires_at`, `revoked_at`)                                                                                      |
 | `tag_scan_receipts`                           | Scan-Quittungen für den PIN-Reentry (`token_hash`, `access_version`, `expires_at`, `revoked_at`, `last_used_at`)                                                                  |
-| `account_tag_scans`                           | Merkliste im Konto: `(account_sub, scan_url)` + `added_at` (erstes Scan-Datum). **Keine** TAG-ID-Spalte (wird aus dem Pfad abgeleitet), keine Scan-/Öffnungszeiten, keine Inhalte |
+| `account_collection_entries`                  | Sammlung (Favoritenliste): `id`, `(account_sub, url)` eindeutig, `added_at`; `CHECK length(url) BETWEEN 1 AND 255`. **Keine** TAG-ID-Spalte (nur für Plattform-URLs abgeleitet), keine Scan-/Öffnungszeiten, kein Fremdschlüssel |
 | `lost_found_reports`                          | Meldungen (bestehend)                                                                                                                                                                        |
 | `notification_outbox`, `push_subscriptions` | Benachrichtigungen (bestehend)                                                                                                                                                               |
 
@@ -1180,7 +1197,7 @@ Speicher (`accountScans`), nie in `localStorage`/IndexedDB kopiert.
 | Audit                | `ownership_events`, `payment_events`, `management_outbox` – keine Inhalte, keine Preise im Audit                                                                                                                                                                              |
 | Datensparsamkeit     | `tag_views_daily` zählt Zugriffe, keine Personen; Push-Subscriptions bleiben in der Edge                                                                                                                                                                                          |
 | Scanlist             | Nur Metadaten in IndexedDB `myqr24.tags`; **keine** Inhalte, Tokens oder PINs; keine Berechtigung, kein Export; `Gerät vergessen` löscht restlos                                                                                                                         |
-| Merkliste            | `account_tag_scans` gehört dem Konto (`account_sub` aus der verifizierten Session); gespeichert werden nur Scan-URL und erstes Datum, **keine** TAG-ID-Spalte, keine Inhalte; URL-Allowlist serverseitig; fremde Konten sind unerreichbar (`401`, kein Existenzhinweis) |
+| Sammlung             | `account_collection_entries` gehört dem Konto (`account_sub` aus der verifizierten Session); gespeichert werden nur URL/Scan-Text (1…255) und `added_at` – **keine** Prüfung, keine Inhalte; fremde Konten sind unerreichbar (`401`, kein Existenzhinweis). Fremde URLs werden **nicht** abgerufen (kein SSRF) und nur `http(s)` als Link gerendert; TAG-Löschung entfernt nichts, sie markiert `reachable=false` |
 | PIN-Sessions         | Cookie **je TAG** (`HttpOnly`), `pin_version` und `access_version` im Datensatz; PIN-Wechsel entwertet alle PIN-Sessions sofort; Sperre 5 Versuche / 15 Minuten gilt auch beim Reentry                                                                                   |
 | Scan-Quittung        | Zufallstoken nur im `HttpOnly`-Cookie, in D1 nur `token_hash`; Widerruf bei PIN-Entfernung, Wechsel des Schutzmodus, `access_version`-Reset und TAG-Löschung                                                                                                                  |
 | Reentry-Neutralität | Falscher PIN, Sperre, fehlende Quittung und unbekannte `tagId` sind ununterscheidbar `404`                                                                                                                                                                                       |
@@ -1277,11 +1294,11 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-47 | Jeder Eintrag speichert den Scan-Link und zeigt ihn als aktiven Link; `Öffnen` ruft ihn auf und der Edge-Router stellt eine frische Signatur aus (PIN-TAGs verlangen danach weiterhin den Code)                                                                                          | E2E             |
 | AC-TAG-48 | Bei gültiger Session öffnet die Scanlist den TAG **ohne erneuten PIN** (interner Weg, vorhandenes Cookie); der Status zeigt „Öffnen ohne PIN"                                                                                                                                     | E2E             |
 | AC-TAG-49 | Jede Karte zeigt `Hinzugefügt`, `Zuletzt gescannt` und `Zuletzt geöffnet`; `addedAt` bleibt bei erneutem Öffnen unverändert                                                                                                                                                     | UI-Test         |
-| AC-TAG-50 | Angemeldete Nutzer können einen Scan in der Scanlist per Schalter im Konto merken und wieder entfernen; anonym führt derselbe Schalter zur Anmeldung mit `returnTo=/scanlist`                                                                                                           | UI-Test         |
-| AC-TAG-51 | `/tags/scans` ist sessiongeschützt, liegt im Verwaltungsrahmen (Seitenleiste MEINE TAGS), liest **zuerst** den Account und ergänzt den Cache; Account-Einträge ohne Cache zeigen „–" bei Scan-/Öffnungszeit und öffnen über den Scan-Link; `/account/scans` leitet weiter | UI-Test         |
-| AC-TAG-52 | Filter `all/account/cache` und Sortierung `added/scanned/opened` wirken ohne Reload über URL-Parameter; die Zähler „N im Konto · M nur im Cache" stimmen                                                                                                                            | UI-Test         |
-| AC-TAG-53 | Der Account speichert nur `scan_url` + `added_at`; ein erneutes Speichern ändert das frühere Datum nicht und erzeugt für eine andere Scan-Origin keinen zweiten Eintrag                                                                                                              | API-Test        |
-| AC-TAG-54 | Fremde Scan-Origins, falsche Pfade, TAG-Mismatch und `http` außerhalb Loopback werden mit `400 invalid_scan_url` abgewiesen; ohne Sitzung antworten alle drei Endpunkte `401`                                                                                                        | API-Test        |
+| AC-TAG-50 | Die Scanlist zeigt über der Liste nur „Scans verwalten: Login“ (ohne Sitzung) bzw. „Scans verwalten: Meine Sammlung“ (angemeldet); je Eintrag gibt es **keinen** Konto-Schalter, und `/scanlist` ruft keine Konto-API auf | UI-Test |
+| AC-TAG-51 | Seitenleiste enthält die Gruppe **MEINE SAMMLUNG** mit `Meine Scans` und `Scan hinzufügen`; `/accounts/collections/scans` ist sessiongeschützt, `/account/scans` und `/tags/scans` leiten dorthin weiter | UI-Test |
+| AC-TAG-52 | `POST /api/v1/me/collections/scans` speichert **jede** Eingabe mit 1…255 Zeichen (auch `javascript:`) idempotent je `(Konto, URL)`; 256 Zeichen → `400 invalid_entry`; ab 500 Einträgen → `409 limit_reached`; Antwort liefert `used`/`limit` | API-Test |
+| AC-TAG-53 | Wird ein TAG gelöscht (Hard-Delete) oder auf `deactivated` gesetzt, bleibt der Sammlungseintrag bestehen und wird mit `reachable:false` sowie Badge „Nicht erreichbar“ ausgeliefert – nichts wird automatisch entfernt | API + UI-Test |
+| AC-TAG-54 | Fremde URLs erscheinen nur mit URL und Zeitpunkt (kein `tagId`/`reachable`); `http(s)` wird als Link geöffnet, jeder andere Text nur angezeigt | UI-Test |
 
 ---
 
@@ -1299,7 +1316,8 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | **D-57** | Seitenleiste im Gast-Modus              | ausblenden / sichtbar mit Anmelde-Redirect                                       | **sichtbar** (Orientierung), Aktionen führen zur Anmeldung                                                                                                                                             | T1              |
 | **D-58** | Scanlist (G1)                           | v1 / Phase 2                                                                     | **v1**: `/scanlist` mit Metadaten, Sortierung nach Datum, optionaler Feature-Gruppierung; Öffnen nur mit gültigem Token                                                                             | 3.6             |
 | **D-68** | Gruppierung der Scanlist                | Datum / Feature / TAG-Art                                                        | **Datum als Default, Feature-Gruppen optional** (`?group=feature`), TAG-Art nur als Chip                                                                                                              | 3.6             |
-| **D-73** | Merkliste im Konto                      | TAG-ID / Scan-URL + erstes Datum / Besitz-Claim                                  | **Scan-URL + erstes Scan-Datum** in `account_tag_scans`, TAG-ID nur abgeleitet; Account führt, Cache ergänzt (`lastOpenedAt`/`scannedAt`); keine Inhalte, kein Claim, keine Check-in-Collection | 3.6, 3.7        |
+| **D-73** | Sammlung im Konto | TAG-Scan-Liste / Favoritenliste | **Favoritenliste**: beliebige URL/Scan-Text 1…255 Zeichen in `account_collection_entries` mit stabiler `id`; **keine** URL-Prüfung; 500 Einträge (später tarifabhängig); Fremd-QR nur URL + Zeitpunkt | 3.7, 3.8 |
+| **D-74** | Verhalten bei TAG-Löschung | Eintrag entfernen / markieren | **markieren**: `reachable=false` bei fehlender `tag_routing`-Zeile oder `deactivated`/`deletion_pending`; nichts wird automatisch gelöscht; Reachability nur für Plattform-URLs | 3.7 |
 
 ---
 
@@ -1315,6 +1333,8 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.5     | 2026-12-17 | **Aufnahmezeitpunkt in der Scanlist:** Neues Feld `addedAt` (unveränderlich; Altbestand aus `scannedAt`); jede Karte zeigt Hinzugefügt-, Scan- und Öffnungszeitpunkt (3.6, AC-TAG-49)                                                                                                                                                                                                                                                                                                                        |
 | 1.6     | 2026-12-17 | **Merkliste „Meine Scans" im Konto:** Anmeldung in der TAG-App (Header, `returnTo`-Allowlist `/scanlist`, `/account/scans`); Schalter in der Scanlist; neue Seite `/account/scans` mit Account als führender Quelle (`scan_url` + `added_at`, keine TAG-ID-Spalte) und Cache als Ergänzung für Scan-/Öffnungszeit; Filter/Sortierung; API `GET/PUT/DELETE /api/v1/me/tag-scans`; Migration 0005 (3.4, 3.6, 3.7, 11, 13, AC-TAG-50…54, D-73)                                                     |
 | 1.7     | 2026-12-17 | **„Meine Scans" gehört zur Verwaltung:** Eintrag in der Seitenleiste unter MEINE TAGS, Route `/tags/scans` (vor `/tags/{tagId}`), kein eigener Menüpunkt mehr im öffentlichen Header; `/account/scans` leitet weiter, Allowlist bereinigt; Ansicht ohne eigenes `<h1>` (Titel in der Topbar) (3.7, 4.1, 4.2, 4.3, AC-TAG-51)                                                                                                                                                                            |
+| 1.8     | 2026-12-17 | **Sammlung als Favoritenliste:** neue Gruppe MEINE SAMMLUNG (`Meine Scans`, `Scan hinzufügen`), Pfade `/accounts/collections/scans(/new)`; beliebige URL/Scan-Text 1…255 Zeichen ohne Prüfung, stabile `id`, Limit 500 mit `used`/`limit`; Übernahme aus dem Cache nur noch in der Sammlung (Scanlist zeigt „Scans verwalten: Login/Meine Sammlung“); TAG-Löschung entfernt nichts mehr, sondern markiert `reachable=false`; Migration 0006 `account_collection_entries` (3.6–3.8, 4.1, 4.3, 11, 13, AC-TAG-50…54, D-73/D-74) |
+
 
 ---
 

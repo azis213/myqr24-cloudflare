@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   clearScans,
@@ -6,61 +6,45 @@ import {
   removeScan,
   scanSnapshot,
   touchScan,
-  type ScanEntry,
 } from "../../features/tagAccess/scanStore";
 import { loadSessionStatus, revokeTagAccess } from "../../services/tagAccessService";
-import { removeScanFromAccount, saveScanToAccount } from "../../features/scans/accountScans";
-import { useAccountScans } from "../../features/scans/useAccountScans";
 import { useSession } from "../../session/useSession";
-import { ScanListView, type ScanCollectionProps, type ScanListState } from "./ScanListView";
+import { ScanListView, type ScanListState } from "./ScanListView";
 
 /**
- * Scanlist (`/scanlist`, Spezifikation 1.2 §3.6).
+ * Scanlist (`/scanlist`, Spezifikation 1.8, §3.6).
  *
- * Lädt die geräteseitigen Einträge, prüft je Eintrag mit einem minimalen Aufruf,
- * ob die Session noch gilt, und entfernt nur den **Eintrag** – der TAG selbst
- * bleibt unangetastet. Kein Login, keine Inhalte, keine Tokens im Speicher.
+ * Reine Geräteansicht: lädt die IndexedDB-Einträge, prüft je Eintrag, ob die
+ * Session noch gilt, und entfernt nur den **Eintrag** – der TAG selbst bleibt
+ * unangetastet. Die Sammlung im Konto ist bewusst **nicht** hier: Über der
+ * Liste steht nur „Scans verwalten: Login/Meine Sammlung". Kein Account-Aufruf,
+ * keine Inhalte, keine Tokens im Speicher.
  */
 export function ScanListPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [state, setState] = useState<ScanListState>({ kind: "loading" });
-  const [notice, setNotice] = useState<string>();
-  const { status: sessionStatus } = useSession();
-  const account = useAccountScans();
-
-  const saved = useMemo(() => new Set(account.items.map((item) => item.tagId)), [account.items]);
-  const pending = useMemo(() => new Set(account.pending), [account.pending]);
-  const collectionStatus: ScanCollectionProps["status"] = sessionStatus !== "authenticated"
-    ? "anonymous"
-    : account.status === "error"
-      ? "error"
-      : account.status === "ready"
-        ? "ready"
-        : "loading";
+  const { status } = useSession();
 
   const sort = params.get("sort") === "scanned" ? "scanned" : "date";
   const group = params.get("group") === "feature" ? "feature" : "none";
+  const authenticated = status === "authenticated";
 
   const refresh = useCallback(async () => {
     setState({ kind: "loading" });
     try {
       const loaded = await loadScans();
       for (const entry of loaded) {
-        const status = await loadSessionStatus(entry.tagId);
-        if (status.kind === "ok") {
-          // Session und/oder Quittung gelten: Status aus der Serverantwort
-          // übernehmen (Öffnen ohne PIN bzw. Reentry).
+        const session = await loadSessionStatus(entry.tagId);
+        if (session.kind === "ok") {
           await touchScan(entry.tagId, {
-            sessionExpiresAt: status.status.expiresAt ?? new Date(0).toISOString(),
-            scanStored: status.status.scanStored,
+            sessionExpiresAt: session.status.expiresAt ?? new Date(0).toISOString(),
+            scanStored: session.status.scanStored,
             lastOpenedAt: entry.lastOpenedAt,
           });
           continue;
         }
-        if (status.kind === "none") {
-          // Weder Session noch Quittung: Der Eintrag bleibt sichtbar, ist aber
-          // nur noch über den Scan-Link erreichbar.
+        if (session.kind === "none") {
           await touchScan(entry.tagId, {
             sessionExpiresAt: new Date(0).toISOString(),
             scanStored: false,
@@ -106,44 +90,25 @@ export function ScanListPage() {
     setState({ kind: "ready", entries: [] });
   };
 
-  const toggleCollection = async (entry: ScanEntry) => {
-    setNotice(undefined);
-    try {
-      if (saved.has(entry.tagId)) {
-        await removeScanFromAccount(entry.tagId);
-      } else if (entry.scanUrl) {
-        // Gespeichert werden Scan-Link und **erstes** Scan-Datum aus dem Cache.
-        await saveScanToAccount({ tagId: entry.tagId, scanUrl: entry.scanUrl, addedAt: entry.addedAt });
-      } else {
-        setNotice("Für diesen TAG fehlt der Scan-Link – bitte erneut scannen.");
-      }
-    } catch {
-      setNotice("Die Merkliste konnte nicht aktualisiert werden.");
-    }
-  };
-
   return (
-    <>
-      {notice && <p className="scanlist-notice" role="alert">{notice}</p>}
-      <ScanListView
-        collection={{
-          status: collectionStatus,
-          saved,
-          pending,
-          onToggle: (entry) => void toggleCollection(entry),
-          onLogin: () => navigate(`/auth/start?returnTo=${encodeURIComponent("/scanlist")}`),
-          onOpenAccount: () => navigate("/tags/scans"),
-        }}
-        group={group}
-        onClearAll={() => void clearAll()}
-        onGroupChange={(value) => update((next) => (value === "feature" ? next.set("group", "feature") : next.delete("group")))}
-        onOpen={(tagId) => navigate(`/tag/${tagId}`)}
-        onRemove={(tagId) => void remove(tagId)}
-        onRetry={() => void refresh()}
-        onSortChange={(value) => update((next) => (value === "scanned" ? next.set("sort", "scanned") : next.delete("sort")))}
-        sort={sort}
-        state={state}
-      />
-    </>
+    <ScanListView
+      group={group}
+      manageLabel={authenticated ? "Meine Sammlung" : "Login"}
+      onClearAll={() => void clearAll()}
+      onGroupChange={(value) => update((next) => (value === "feature" ? next.set("group", "feature") : next.delete("group")))}
+      onManage={() =>
+        navigate(
+          authenticated
+            ? "/accounts/collections/scans"
+            : `/auth/start?returnTo=${encodeURIComponent("/scanlist")}`,
+        )
+      }
+      onOpen={(tagId) => navigate(`/tag/${tagId}`)}
+      onRemove={(tagId) => void remove(tagId)}
+      onRetry={() => void refresh()}
+      onSortChange={(value) => update((next) => (value === "scanned" ? next.set("sort", "scanned") : next.delete("sort")))}
+      sort={sort}
+      state={state}
+    />
   );
 }

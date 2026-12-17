@@ -136,15 +136,16 @@ Die Verwaltung aus [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../../apps/t
 
 **Nicht Teil:** öffentliches Rendering der TAG-Inhalte (Gast-Ansicht) – siehe [`apps/tag-app/doc/Tag-Rendering-Spezifikation.md`](../../../apps/tag-app/doc/Tag-Rendering-Spezifikation.md). Die Detailseite zeigt dafür bereits das Gerüst.
 
-## Merkliste „Meine Scans“ (Umsetzungsplan T13, Stand 2026-12-17)
+## Sammlung „Meine Scans" (Umsetzungsplan T14, Stand 2026-12-17)
 
 | Baustein | Stand | Nachweis |
 | --- | --- | --- |
-| Migration **0005** `account_tag_scans` (`account_sub`, `scan_url`, `added_at`; **keine** TAG-ID-Spalte, keine Scan-/Öffnungszeiten) | lokal grün, Staging-Anwendung offen | `test/database-schema.test.mjs` (Migrationsvergleich 0001–0005) |
-| `GET/PUT/DELETE /api/v1/me/tag-scans` (Session, URL-Allowlist, idempotent, frühestes Datum, Limit 500) | implementiert | `test/app-api-tag-scans.test.ts` (12 Fälle) |
-| Anmeldung in der TAG-App (Header), `returnTo`-Allowlist `/scanlist` und `/tags/scans` | implementiert | `src/session/pkce.test.ts`, `src/App.tsx` |
-| Seite `/tags/scans` im Verwaltungsmenü (MEINE TAGS), Schalter „Im Konto gespeichert“ in der Scanlist, Account führt + Cache ergänzt, Filter/Sortierung | implementiert | `src/features/scans/**`, `src/pages/scans/**`, `src/pages/scanlist/**`, `src/app/Sidebar.test.tsx` |
-| Smoke | erweitert | `scripts/smoke-admin.mjs`: Merkliste ohne Token `401`, `/tags/scans` liefert die Shell |
+| Migration **0006** `account_collection_entries` (`id`, `(account_sub, url)` eindeutig, `url` 1…255, `added_at`; keine TAG-ID-Spalte, kein Fremdschlüssel) | angewendet | `test/database-schema.test.mjs` (0001–0006, Längen- und Eindeutigkeitsprüfung) |
+| `GET/POST /api/v1/me/collections/scans`, `DELETE …/{id}` – **keine URL-Prüfung**, 255 Zeichen, 500 Einträge, `reachable` nur für Plattform-TAGs, kein Pruning | implementiert | `test/app-api-collections-scans.test.ts` (12 Fälle) |
+| Gruppe **MEINE SAMMLUNG** (`Meine Scans`, `Scan hinzufügen`), Routen `/accounts/collections/scans(/new)`, Alt-Redirects | implementiert | `src/app/Sidebar.test.tsx`, `src/App.tsx` |
+| Sammlung als Favoritenliste (Merge mit Cache, Filter/Sortierung, Badge „Nicht erreichbar"), Formular ohne Prüfung | implementiert | `src/features/scans/**`, `src/pages/scans/**` |
+| Scanlist ohne Konto-Schalter, nur „Scans verwalten: Login/Meine Sammlung" | implementiert | `src/pages/scanlist/ScanListView.test.tsx` |
+| Smoke | erweitert | `scripts/smoke-admin.mjs`: Sammlung ohne Token `401`, `/accounts/collections/scans` liefert die Shell |
 
 **Bekannte Einschränkungen:** „Mehr laden" nutzt den Cursor noch nicht im UI; Tag-IDs entstehen vorläufig lokal (Codec-Worker folgt); Tarif-Modell liegt in `src/tariff/` und wird in T4b nach `packages/tariff-model` gezogen.
 

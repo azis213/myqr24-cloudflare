@@ -9,9 +9,10 @@ const adminMigration = readFileSync(fileURLToPath(new URL("../database/migration
 const contributionMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0003_guest_contributions.sql", import.meta.url)), "utf8");
 const pinSessionMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0004_pin_session_policy.sql", import.meta.url)), "utf8");
 const accountScansMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0005_account_tag_scans.sql", import.meta.url)), "utf8");
+const collectionEntriesMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0006_collection_entries.sql", import.meta.url)), "utf8");
 
 const EXPECTED_TABLES = [
-  "account_tag_scans",
+  "account_collection_entries",
   "global_content", "payment_events", "payment_intents", "tag_access_sessions", "tag_addons",
   "tag_content", "tag_content_element_items", "tag_content_elements", "tag_content_items",
   "tag_content_media_variants", "tag_entitlements", "tag_issuance", "tag_issuance_counter",
@@ -52,25 +53,29 @@ function tableNames(db) {
 }
 
 describe("TAG Application D1 schema", () => {
-  it("keeps 0001 unverändert und main.sql als Summe 0001 + 0002 + 0003 + 0004 + 0005", () => {
-    // 0001 ist unveränderlich; main.sql beschreibt den Zielzustand nach 0005.
+  it("keeps 0001 unverändert und main.sql als Summe 0001 … 0006", () => {
+    // 0001 ist unveränderlich; main.sql beschreibt den Zielzustand nach 0006.
     expect(initialMigration).toContain("CREATE TABLE IF NOT EXISTS tag_routing");
     expect(initialMigration).not.toContain("tag_ownership");
     expect(schema).toContain("CREATE TABLE IF NOT EXISTS tag_ownership");
-    expect(schema).toContain("CREATE TABLE IF NOT EXISTS account_tag_scans");
+    expect(schema).toContain("CREATE TABLE IF NOT EXISTS account_collection_entries");
+    expect(schema).not.toContain("account_tag_scans");
     expect(adminMigration).toContain("CREATE TABLE IF NOT EXISTS tag_ownership");
     expect(contributionMigration).toContain("ALTER TABLE tag_content_element_items");
     expect(pinSessionMigration).toContain("CREATE TABLE IF NOT EXISTS tag_scan_receipts");
     expect(accountScansMigration).toContain("CREATE TABLE IF NOT EXISTS account_tag_scans");
+    expect(collectionEntriesMigration).toContain("CREATE TABLE IF NOT EXISTS account_collection_entries");
+    expect(collectionEntriesMigration).toContain("DROP TABLE account_tag_scans");
   });
 
-  it("applies 0001 bis 0005 to the same schema as main.sql", () => {
+  it("applies 0001 bis 0006 to the same schema as main.sql", () => {
     const migrated = openDatabase();
     try {
       migrated.exec(adminMigration);
       migrated.exec(contributionMigration);
       migrated.exec(pinSessionMigration);
       migrated.exec(accountScansMigration);
+      migrated.exec(collectionEntriesMigration);
       const fresh = openDatabase(schema);
       try {
         expect(describeSchema(migrated)).toEqual(describeSchema(fresh));
@@ -286,6 +291,13 @@ describe("TAG Application D1 schema", () => {
       // Scan-Quittungen: ein Hash darf nur einmal existieren.
       db.exec("INSERT INTO tag_scan_receipts (id, tag_id, token_hash, access_version, created_at, expires_at) VALUES ('r1', 'tag-contrib', 'receipt-hash', 1, 'now', '2027-06-01T00:00:00Z')");
       expect(() => db.exec("INSERT INTO tag_scan_receipts (id, tag_id, token_hash, access_version, created_at, expires_at) VALUES ('r2', 'tag-contrib', 'receipt-hash', 1, 'now', '2027-06-01T00:00:00Z')")).toThrow();
+
+      // Sammlung: eine URL je Konto nur einmal, maximal 255 Zeichen.
+      db.exec("INSERT INTO account_collection_entries (id, account_sub, url, added_at) VALUES ('c1', 'user-1', 'https://example.com/x', 'now')");
+      expect(() => db.exec("INSERT INTO account_collection_entries (id, account_sub, url, added_at) VALUES ('c2', 'user-1', 'https://example.com/x', 'now')")).toThrow();
+      db.exec(`INSERT INTO account_collection_entries (id, account_sub, url, added_at) VALUES ('c3', 'user-2', 'https://example.com/x', 'now')`);
+      expect(() => db.exec(`INSERT INTO account_collection_entries (id, account_sub, url, added_at) VALUES ('c4', 'user-1', '${"a".repeat(256)}', 'now')`)).toThrow();
+      db.exec(`INSERT INTO account_collection_entries (id, account_sub, url, added_at) VALUES ('c5', 'user-1', '${"a".repeat(255)}', 'now')`);
 
       // Eine gelöschte Session entfernt keinen Beitrag (SET NULL).
       db.exec("DELETE FROM tag_access_sessions WHERE id = 'session-1'");

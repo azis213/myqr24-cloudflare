@@ -22,7 +22,7 @@ import { createTag, getIssuance } from "./admin/create";
 import { deleteTag, getTagDashboard, getTagDetail, patchTag } from "./admin/detail";
 import { createPurchase, listPayments, simulatePayment } from "./admin/payments";
 import { listTags } from "./admin/tags";
-import { listAccountScans, removeAccountScan, saveAccountScan } from "./scan-account";
+import { addCollectionScan, listCollectionScans, removeCollectionScan } from "./collection-scans";
 import { getTariffs } from "./admin/tariffs";
 import { handleTagTestAdminRequest } from "./tag-test-admin";
 
@@ -910,22 +910,22 @@ app.post("/api/v1/tags", async (c) => {
 });
 
 /*
- * Merkliste „Meine Scans" (Spezifikation 1.6, §3.7).
+ * Sammlung im Konto (Spezifikation 1.8, §3.7).
  *
  * Eigenes Namespace `/api/v1/me/…`: `GET /api/v1/tags/:tagId` würde ein
- * `/api/v1/tags/tag-scans` sonst als TAG-ID lesen. Die Einträge gehören dem
+ * `/api/v1/tags/...` sonst als TAG-ID lesen. Die Einträge gehören dem
  * angemeldeten Konto (Session), nicht dem TAG-Besitz.
  */
-app.get("/api/v1/me/tag-scans", async (c) => {
-  return listAccountScans(c.req.raw, c.env);
+app.get("/api/v1/me/collections/scans", async (c) => {
+  return listCollectionScans(c.req.raw, c.env);
 });
 
-app.put("/api/v1/me/tag-scans/:tagId", async (c) => {
-  return saveAccountScan(c.req.raw, c.env, c.req.param("tagId"));
+app.post("/api/v1/me/collections/scans", async (c) => {
+  return addCollectionScan(c.req.raw, c.env);
 });
 
-app.delete("/api/v1/me/tag-scans/:tagId", async (c) => {
-  return removeAccountScan(c.req.raw, c.env, c.req.param("tagId"));
+app.delete("/api/v1/me/collections/scans/:id", async (c) => {
+  return removeCollectionScan(c.req.raw, c.env, c.req.param("id"));
 });
 
 /* TAG-Detail (T6). Die Reihenfolge ist wichtig: `/issuance` steht oben, damit

@@ -17,6 +17,7 @@ export const RETURN_TO_PREFIXES = [
   "/einstellungen",
   "/benachrichtigungen",
   "/scanlist",
+  "/accounts",
 ] as const;
 
 export const DEFAULT_RETURN_TO = "/tags";

@@ -31,8 +31,15 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
     label: "Meine Tags",
     items: [
       { label: "Meine Tags", to: "/tags", end: true },
-      { label: "Meine Scans", to: "/tags/scans", end: true },
       { label: "+ TAG erstellen", to: "/tags/new" },
+    ],
+  },
+  {
+    id: "collection",
+    label: "Meine Sammlung",
+    items: [
+      { label: "Meine Scans", to: "/accounts/collections/scans", end: true },
+      { label: "+ Scan hinzufügen", to: "/accounts/collections/scans/new" },
     ],
   },
   {

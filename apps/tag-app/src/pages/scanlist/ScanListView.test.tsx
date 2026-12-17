@@ -22,27 +22,16 @@ function entry(overrides: Partial<ScanEntry> = {}): ScanEntry {
 
 function render(
   state: ScanListState,
-  overrides: {
-    sort?: "date" | "scanned";
-    group?: "none" | "feature";
-    collection?: Partial<import("./ScanListView").ScanCollectionProps>;
-  } = {},
+  overrides: { sort?: "date" | "scanned"; group?: "none" | "feature"; manageLabel?: string } = {},
 ) {
   return renderToStaticMarkup(
     <ScanListView
-      collection={{
-        status: "anonymous",
-        saved: new Set<string>(),
-        pending: new Set<string>(),
-        onToggle: () => undefined,
-        onLogin: () => undefined,
-        onOpenAccount: () => undefined,
-        ...overrides.collection,
-      }}
       group={overrides.group ?? "none"}
+      manageLabel={overrides.manageLabel ?? "Login"}
       now={NOW}
       onClearAll={() => undefined}
       onGroupChange={() => undefined}
+      onManage={() => undefined}
       onOpen={() => undefined}
       onRemove={() => undefined}
       onRetry={() => undefined}
@@ -60,34 +49,19 @@ describe("Scanlist-Ansicht", () => {
     expect(markup).toContain("Nur auf diesem Gerät");
     expect(markup).toContain("Scan-Link");
     expect(markup).toContain("Noch kein TAG gescannt");
-    expect(markup).toContain("Anmelden");
   });
 
-  it("schaltet einzelne Scans im Konto ein und aus", () => {
-    const saved = render(
-      { kind: "ready", entries: [entry()] },
-      { collection: { status: "ready", saved: new Set(["aaaaaa"]) } },
-    );
-    expect(saved).toContain("Im Konto gespeichert");
-    expect(saved).toContain("Meine Scans im Konto (1)");
-    expect(saved).toContain('checked=""');
-
-    const unsaved = render(
-      { kind: "ready", entries: [entry()] },
-      { collection: { status: "ready" } },
-    );
-    expect(unsaved).toContain("<span>Im Konto speichern</span>");
-    expect(unsaved).not.toContain("<span>Im Konto gespeichert</span>");
-
+  it("zeigt über der Liste nur die Verwaltungszeile – keine Konto-Schalter", () => {
     const anonymous = render({ kind: "ready", entries: [entry()] });
-    expect(anonymous).toContain("Zum Sammeln anmelden");
+    expect(anonymous).toContain("Scans verwalten:");
+    expect(anonymous).toContain("Login");
+    expect(anonymous).not.toContain('role="switch"');
+    expect(anonymous).not.toContain("In Sammlung speichern");
 
-    const pending = render(
-      { kind: "ready", entries: [entry()] },
-      { collection: { status: "ready", pending: new Set(["aaaaaa"]) } },
-    );
-    expect(pending).toContain("Speichern …");
-    expect(pending).toContain("disabled");
+    const authenticated = render({ kind: "ready", entries: [entry()] }, { manageLabel: "Meine Sammlung" });
+    expect(authenticated).toContain("Scans verwalten:");
+    expect(authenticated).toContain("Meine Sammlung");
+    expect(authenticated).not.toContain('role="switch"');
   });
 
   it("zeigt Aufnahme-, Scan- und Öffnungszeitpunkt", () => {

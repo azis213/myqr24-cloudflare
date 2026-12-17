@@ -1,30 +1,28 @@
-import { useCallback, useEffect, useSyncExternalStore, useState } from "react";
+import { useEffect, useSyncExternalStore, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useAccountScans } from "../../features/scans/useAccountScans";
-import { removeScanFromAccount, saveScanToAccount } from "../../features/scans/accountScans";
-import { mergeScanRows, parseScanRowSort, parseScanScope } from "../../features/scans/scanRows";
-import {
-  loadScans,
-  removeScan,
-  scanSnapshot,
-  subscribeScans,
-} from "../../features/tagAccess/scanStore";
+import { ApiError } from "../../api/client";
+import { addCollectionEntry, removeCollectionEntry } from "../../features/scans/collectionStore";
+import { mergeScanRows, parseScanRowSort, parseScanScope, type ScanRow } from "../../features/scans/scanRows";
+import { useCollectionScans } from "../../features/scans/useCollectionScans";
+import { loadScans, removeScan, scanSnapshot, subscribeScans } from "../../features/tagAccess/scanStore";
 import { ScansView, type ScansState } from "./ScansView";
 
 /**
- * „Meine Scans" im Konto (`/tags/scans`, Spezifikation 1.7, §3.7).
+ * „Meine Scans" in der Sammlung (`/accounts/collections/scans`, Spezifikation 1.8, §3.7).
  *
- * Liest **zuerst** die Account-Merkliste, ergänzt sie um den Geräte-Cache und
- * zeigt beides gemeinsam. Der Cache darf unvollständig sein: Ein Account-Eintrag
- * ohne lokalen Scan bleibt sichtbar, nur ohne Scan-/Öffnungszeit.
+ * Die Sammlung ist die führende Quelle; der Geräte-Cache ergänzt Name, Scan- und
+ * Öffnungszeit. Hier findet auch die Übernahme aus dem Cache statt – die
+ * Scanlist selbst kennt keine Konto-Schalter mehr.
  */
 export function ScansPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const account = useAccountScans();
+  const collection = useCollectionScans();
   const cache = useSyncExternalStore(subscribeScans, scanSnapshot, scanSnapshot);
   const [cacheReady, setCacheReady] = useState(false);
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useState<string | undefined>(
+    params.get("added") ? "Der Eintrag wurde deiner Sammlung hinzugefügt." : undefined,
+  );
 
   const scope = parseScanScope(params.get("scope"));
   const sort = parseScanRowSort(params.get("sort"));
@@ -39,40 +37,46 @@ export function ScansPage() {
     };
   }, []);
 
-  const update = useCallback(
-    (mutate: (next: URLSearchParams) => void) => {
-      const next = new URLSearchParams(params);
-      mutate(next);
-      setParams(next, { replace: true });
-    },
-    [params, setParams],
-  );
+  const update = (mutate: (next: URLSearchParams) => void) => {
+    const next = new URLSearchParams(params);
+    mutate(next);
+    setParams(next, { replace: true });
+  };
 
-  const toggle = async (tagId: string, inAccount: boolean, scanUrl: string, addedAt: string) => {
+  const messageFor = (error: unknown, fallback: string): string => {
+    if (error instanceof ApiError) {
+      if (error.code === "limit_reached") return error.message;
+      if (error.code === "invalid_entry") return error.message;
+    }
+    return fallback;
+  };
+
+  const toggle = async (row: ScanRow) => {
     setNotice(undefined);
     try {
-      if (inAccount) {
-        await removeScanFromAccount(tagId);
-      } else if (scanUrl) {
-        await saveScanToAccount({ tagId, scanUrl, addedAt });
+      if (row.inAccount) {
+        if (row.id) await removeCollectionEntry(row.id);
       } else {
-        setNotice("Für diesen TAG fehlt der Scan-Link – bitte erneut scannen.");
+        await addCollectionEntry({ url: row.url, addedAt: row.addedAt });
       }
-    } catch {
+    } catch (error) {
       setNotice(
-        inAccount
-          ? "Der TAG konnte nicht aus dem Konto entfernt werden."
-          : "Der TAG konnte nicht im Konto gespeichert werden.",
+        messageFor(
+          error,
+          row.inAccount
+            ? "Der Eintrag konnte nicht entfernt werden."
+            : "Der Eintrag konnte nicht gespeichert werden.",
+        ),
       );
     }
   };
 
-  const rows = mergeScanRows(account.items, cache);
+  const rows = mergeScanRows(collection.items, cache);
 
   let state: ScansState;
-  if (account.status === "error") {
-    state = { kind: "error", message: account.error ?? "Die Merkliste ist nicht erreichbar." };
-  } else if (!cacheReady || (account.status === "loading" && account.items.length === 0)) {
+  if (collection.status === "error") {
+    state = { kind: "error", message: collection.error ?? "Die Sammlung ist nicht erreichbar." };
+  } else if (!cacheReady || (collection.status === "loading" && collection.items.length === 0)) {
     state = { kind: "loading" };
   } else {
     state = { kind: "ready", rows };
@@ -80,27 +84,44 @@ export function ScansPage() {
 
   return (
     <>
-      {notice && <p className="scanlist-notice" role="alert">{notice}</p>}
+      {notice && (
+        <p className="scanlist-notice" role="status">
+          {notice}{" "}
+          <button
+            className="scanlist-notice-close"
+            onClick={() => {
+              setNotice(undefined);
+              update((next) => next.delete("added"));
+            }}
+            type="button"
+          >
+            OK
+          </button>
+        </p>
+      )}
       <ScansView
-        onLogin={() => navigate(`/auth/start?returnTo=${encodeURIComponent("/tags/scans")}`)}
-        onOpen={(tagId) => navigate(`/tag/${tagId}`)}
+        limit={collection.limit}
+        onAdd={() => navigate("/accounts/collections/scans/new")}
+        onLogin={() => navigate(`/auth/start?returnTo=${encodeURIComponent("/accounts/collections/scans")}`)}
+        onOpen={(row) => {
+          if (row.tagId) navigate(`/tag/${row.tagId}`);
+        }}
         onRemoveFromCache={(tagId) => {
-          void removeScan(tagId);
+          if (tagId) void removeScan(tagId);
         }}
-        onRetry={() => {
-          void account.reload();
-        }}
+        onRetry={() => void collection.reload()}
         onScopeChange={(value) =>
           update((next) => (value === "all" ? next.delete("scope") : next.set("scope", value)))
         }
         onSortChange={(value) =>
           update((next) => (value === "added" ? next.delete("sort") : next.set("sort", value)))
         }
-        onToggle={(row) => void toggle(row.tagId, row.inAccount, row.scanUrl, row.addedAt)}
-        pending={account.pending}
+        onToggle={(row) => void toggle(row)}
+        pending={collection.pending}
         scope={scope}
         sort={sort}
         state={state}
+        used={collection.used}
       />
     </>
   );

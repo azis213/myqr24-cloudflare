@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { AccountScan } from "../../api/tagScans";
+import type { CollectionScan } from "../../api/collectionScans";
 import type { ScanEntry } from "../tagAccess/scanStore";
 import {
   filterScanRows,
+  isLinkUrl,
   mergeScanRows,
   parseScanRowSort,
   parseScanScope,
+  scanRowLabel,
   scanRowOpenTarget,
   sortScanRows,
 } from "./scanRows";
@@ -24,118 +26,127 @@ function cacheEntry(overrides: Partial<ScanEntry> = {}): ScanEntry {
   };
 }
 
-function accountScan(overrides: Partial<AccountScan> = {}): AccountScan {
+function entry(overrides: Partial<CollectionScan> = {}): CollectionScan {
   return {
-    tagId: "aaaaaa",
-    scanUrl: "https://p.myqr24.com/t/aaaaaa",
+    id: "11111111-1111-4111-8111-111111111111",
+    url: "https://p.myqr24.com/t/aaaaaa",
     addedAt: "2026-11-30T10:00:00.000Z",
     ...overrides,
   };
 }
 
-describe("Merge von Account und Cache", () => {
-  it("lässt den Account führen und ergänzt Zeiten aus dem Cache", () => {
-    const rows = mergeScanRows([accountScan()], [cacheEntry()]);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
+describe("Merge von Sammlung und Cache", () => {
+  it("führt Plattform-TAGs mit dem Cache zusammen", () => {
+    const [row] = mergeScanRows(
+      [entry({ tagId: "aaaaaa", reachable: true })],
+      [cacheEntry()],
+    );
+    expect(row).toMatchObject({
+      id: "11111111-1111-4111-8111-111111111111",
       tagId: "aaaaaa",
-      // Account gewinnt bei URL und Aufnahmezeitpunkt.
-      scanUrl: "https://p.myqr24.com/t/aaaaaa",
+      url: "https://p.myqr24.com/t/aaaaaa",
       addedAt: "2026-11-30T10:00:00.000Z",
-      // Zeiten nur aus dem Cache.
       scannedAt: "2026-12-02T10:00:00.000Z",
       lastOpenedAt: "2026-12-03T10:00:00.000Z",
       displayName: "Hochzeit Anna & Ben",
       inAccount: true,
       inCache: true,
+      reachable: true,
     });
   });
 
-  it("zeigt Account-Einträge ohne Cache mit leeren Zeiten", () => {
-    const rows = mergeScanRows([accountScan()], []);
-    expect(rows[0]).toMatchObject({
+  it("lässt fremde URLs als eigenständige Zeile stehen", () => {
+    const [row] = mergeScanRows([entry({ url: "https://example.com/lieblingsseite" })], [cacheEntry()]);
+    expect(row).toMatchObject({
+      url: "https://example.com/lieblingsseite",
       inAccount: true,
       inCache: false,
-      scanUrl: "https://p.myqr24.com/t/aaaaaa",
-      addedAt: "2026-11-30T10:00:00.000Z",
     });
-    expect(rows[0]!.scannedAt).toBeUndefined();
-    expect(rows[0]!.lastOpenedAt).toBeUndefined();
+    expect(row!.tagId).toBeUndefined();
+    expect(row!.scannedAt).toBeUndefined();
+    expect(row!.lastOpenedAt).toBeUndefined();
   });
 
-  it("behält Cache-Einträge, die nicht im Konto liegen", () => {
-    const rows = mergeScanRows([], [cacheEntry({ tagId: "bbbbbb" })]);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ tagId: "bbbbbb", inAccount: false, inCache: true });
+  it("markiert gelöschte TAGs als nicht erreichbar und behält sie", () => {
+    const [row] = mergeScanRows([entry({ tagId: "aaaaaa", reachable: false })], []);
+    expect(row).toMatchObject({ inAccount: true, inCache: false, reachable: false });
   });
 
-  it("führt Origin-Varianten desselben TAGs zusammen", () => {
-    const rows = mergeScanRows(
-      [accountScan({ scanUrl: "https://p.myqr24.com/t/aaaaaa" })],
-      [cacheEntry({ scanUrl: "https://s.myqr24.com/t/aaaaaa" })],
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.scanUrl).toBe("https://p.myqr24.com/t/aaaaaa");
+  it("behält Cache-Einträge, die nicht in der Sammlung liegen", () => {
+    const [row] = mergeScanRows([], [cacheEntry({ tagId: "bbbbbb" })]);
+    expect(row).toMatchObject({ tagId: "bbbbbb", inAccount: false, inCache: true });
+    expect(row!.id).toBeUndefined();
+  });
+});
+
+describe("Anzeige-Helfer", () => {
+  it("leitet ein Label aus Cache, TAG-ID oder Hostname ab", () => {
+    const [withName] = mergeScanRows([entry({ tagId: "aaaaaa" })], [cacheEntry()]);
+    expect(scanRowLabel(withName!)).toBe("Hochzeit Anna & Ben");
+
+    const [tagOnly] = mergeScanRows([entry({ tagId: "aaaaaa" })], []);
+    expect(scanRowLabel(tagOnly!)).toBe("TAG aaaaaa");
+
+    const [link] = mergeScanRows([entry({ url: "https://www.example.com/weg" })], []);
+    expect(scanRowLabel(link!)).toBe("example.com");
+  });
+
+  it("erkennt nur http(s) als Link", () => {
+    expect(isLinkUrl("https://example.com")).toBe(true);
+    expect(isLinkUrl("http://example.com")).toBe(true);
+    expect(isLinkUrl("javascript:alert(1)")).toBe(false);
+    expect(isLinkUrl("kein link")).toBe(false);
   });
 });
 
 describe("Filter und Sortierung", () => {
   const rows = mergeScanRows(
-    [accountScan({ tagId: "aaaaaa" })],
-    [cacheEntry({ tagId: "bbbbbb" }), cacheEntry({ tagId: "cccccc" })],
+    [entry({ tagId: "aaaaaa" }), entry({ id: "22222222-2222-4222-8222-222222222222", url: "https://example.com/x" })],
+    [cacheEntry({ tagId: "bbbbbb" })],
   );
 
   it("filtert nach Quelle", () => {
     expect(filterScanRows(rows, "all")).toHaveLength(3);
-    expect(filterScanRows(rows, "account").map((row) => row.tagId)).toEqual(["aaaaaa"]);
-    expect(filterScanRows(rows, "cache").map((row) => row.tagId)).toEqual(["bbbbbb", "cccccc"]);
+    expect(filterScanRows(rows, "account")).toHaveLength(2);
+    expect(filterScanRows(rows, "cache").map((row) => row.tagId)).toEqual(["bbbbbb"]);
   });
 
   it("sortiert absteigend und stellt fehlende Zeiten ans Ende", () => {
-    const byScanned = sortScanRows(rows, "scanned");
-    expect(byScanned[byScanned.length - 1]!.tagId).toBe("aaaaaa");
-
-    const byOpened = sortScanRows(rows, "opened");
-    expect(byOpened[byOpened.length - 1]!.tagId).toBe("aaaaaa");
-
-    const byAdded = sortScanRows(rows, "added");
-    // Account-Eintrag ist der älteste (30.11.), die Cache-Einträge vom 01.12.
-    expect(byAdded[byAdded.length - 1]!.tagId).toBe("aaaaaa");
+    expect(sortScanRows(rows, "scanned").at(-1)!.scannedAt).toBeUndefined();
+    expect(sortScanRows(rows, "opened").at(-1)!.lastOpenedAt).toBeUndefined();
+    expect(sortScanRows(rows, "scanned")[0]!.tagId).toBe("bbbbbb");
   });
 
   it("liest URL-Parameter mit sicheren Vorgaben", () => {
     expect(parseScanScope("account")).toBe("account");
     expect(parseScanScope("cache")).toBe("cache");
     expect(parseScanScope("bogus")).toBe("all");
-    expect(parseScanScope(null)).toBe("all");
-    expect(parseScanRowSort("scanned")).toBe("scanned");
     expect(parseScanRowSort("opened")).toBe("opened");
-    expect(parseScanRowSort("bogus")).toBe("added");
+    expect(parseScanRowSort(null)).toBe("added");
   });
 });
 
-describe("Öffnen aus der Account-Ansicht", () => {
+describe("Öffnen aus der Sammlung", () => {
   const now = Date.parse("2026-12-10T12:00:00.000Z");
 
-  it("nutzt ohne Cache nur den Scan-Link", () => {
-    const [row] = mergeScanRows([accountScan()], []);
-    expect(scanRowOpenTarget(row!, now)).toEqual({ kind: "scan", url: "https://p.myqr24.com/t/aaaaaa" });
+  it("öffnet fremde Links direkt", () => {
+    const [row] = mergeScanRows([entry({ url: "https://example.com/x" })], []);
+    expect(scanRowOpenTarget(row!, now)).toEqual({ kind: "scan", url: "https://example.com/x" });
   });
 
-  it("nutzt mit Cache Session oder Quittung wie die Scanlist", () => {
+  it("öffnet Text-Einträge nicht", () => {
+    const [row] = mergeScanRows([entry({ url: "nur ein text" })], []);
+    expect(scanRowOpenTarget(row!, now)).toEqual({ kind: "unavailable" });
+  });
+
+  it("nutzt bei Cache-Treffern Session oder Quittung wie die Scanlist", () => {
     const [session] = mergeScanRows(
-      [accountScan()],
+      [entry({ tagId: "aaaaaa" })],
       [cacheEntry({ sessionExpiresAt: "2026-12-20T10:00:00.000Z" })],
     );
     expect(scanRowOpenTarget(session!, now)).toEqual({ kind: "session" });
 
-    const [receipt] = mergeScanRows([accountScan()], [cacheEntry({ sessionExpiresAt: undefined })]);
+    const [receipt] = mergeScanRows([entry({ tagId: "aaaaaa" })], [cacheEntry({ sessionExpiresAt: undefined })]);
     expect(scanRowOpenTarget(receipt!, now)).toEqual({ kind: "receipt" });
-
-    const [expired] = mergeScanRows(
-      [],
-      [cacheEntry({ mode: "public", sessionExpiresAt: undefined, scanStored: false, scanUrl: undefined })],
-    );
-    expect(scanRowOpenTarget(expired!, now)).toEqual({ kind: "unavailable" });
   });
 });

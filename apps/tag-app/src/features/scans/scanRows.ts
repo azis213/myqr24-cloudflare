@@ -1,24 +1,26 @@
-import type { AccountScan } from "../../api/tagScans";
+import type { CollectionScan } from "../../api/collectionScans";
 import type { ScanEntry, ScanMode } from "../tagAccess/scanStore";
 import { scanOpenTarget, type ScanOpenTarget } from "../tagAccess/scanOpen";
 
 /**
- * Zusammenführung von Account und Geräte-Cache (Spezifikation 1.6, §3.7).
+ * Zusammenführung von Sammlung und Geräte-Cache (Spezifikation 1.8, §3.7).
  *
- * Regeln:
- * - Der **Account ist führend**: `addedAt` und `scanUrl` kommen von dort.
- * - `scannedAt`/`lastOpenedAt` und die Anzeige-Details stammen **nur** aus dem
- *   Cache – fehlt der Eintrag, bleiben die Zeiten leer (kein Rückschluss).
- * - Join-Schlüssel ist die TAG-ID; eine andere Scan-Origin desselben TAGs
- *   erzeugt deshalb keine zweite Zeile.
- * - Ohne Account-Eintrag bleibt ein Cache-Eintrag sichtbar („Nur im Cache").
+ * Die Sammlung ist eine **Favoritenliste**: Sie kann beliebige URLs enthalten.
+ * Nur Einträge mit `tagId` (Plattform-Scan-URLs) werden mit dem Cache
+ * zusammengeführt; fremde Links bleiben eigenständige Zeilen mit „nur URL und
+ * Zeitpunkt". `reachable === false` heißt: TAG gelöscht/deaktiviert – der
+ * Eintrag bleibt in der Sammlung.
  */
 export type ScanScope = "all" | "account" | "cache";
 export type ScanRowSort = "added" | "scanned" | "opened";
 
 export interface ScanRow {
-  tagId: string;
-  scanUrl: string;
+  /** Stabile Zeile: `id` (Sammlung) → `tagId` (Cache) → URL. */
+  key: string;
+  /** Sammlungseintrag (für Entfernen). */
+  id?: string;
+  tagId?: string;
+  url: string;
   addedAt: string;
   scannedAt?: string;
   lastOpenedAt?: string;
@@ -29,21 +31,24 @@ export interface ScanRow {
   scanStored: boolean;
   inAccount: boolean;
   inCache: boolean;
+  reachable?: boolean;
 }
 
-export function mergeScanRows(account: AccountScan[], cache: ScanEntry[]): ScanRow[] {
+export function mergeScanRows(account: CollectionScan[], cache: ScanEntry[]): ScanRow[] {
   const byTagId = new Map(cache.map((entry) => [entry.tagId, entry]));
+  const consumed = new Set<string>();
   const rows: ScanRow[] = [];
-  const used = new Set<string>();
 
   for (const item of account) {
-    used.add(item.tagId);
-    const entry = byTagId.get(item.tagId);
+    const entry = item.tagId ? byTagId.get(item.tagId) : undefined;
     if (!entry) {
       rows.push({
-        tagId: item.tagId,
-        scanUrl: item.scanUrl,
+        key: item.id,
+        id: item.id,
+        ...(item.tagId ? { tagId: item.tagId } : {}),
+        url: item.url,
         addedAt: item.addedAt,
+        ...(item.reachable !== undefined ? { reachable: item.reachable } : {}),
         enabledFeatures: [],
         scanStored: false,
         inAccount: true,
@@ -51,9 +56,12 @@ export function mergeScanRows(account: AccountScan[], cache: ScanEntry[]): ScanR
       });
       continue;
     }
+    consumed.add(entry.tagId);
     rows.push({
-      tagId: item.tagId,
-      scanUrl: item.scanUrl || entry.scanUrl || "",
+      key: item.id,
+      id: item.id,
+      tagId: entry.tagId,
+      url: entry.scanUrl || item.url,
       addedAt: item.addedAt,
       scannedAt: entry.scannedAt,
       lastOpenedAt: entry.lastOpenedAt,
@@ -62,16 +70,18 @@ export function mergeScanRows(account: AccountScan[], cache: ScanEntry[]): ScanR
       enabledFeatures: entry.enabledFeatures,
       ...(entry.sessionExpiresAt ? { sessionExpiresAt: entry.sessionExpiresAt } : {}),
       scanStored: entry.scanStored,
+      ...(item.reachable !== undefined ? { reachable: item.reachable } : {}),
       inAccount: true,
       inCache: true,
     });
   }
 
   for (const entry of cache) {
-    if (used.has(entry.tagId)) continue;
+    if (consumed.has(entry.tagId)) continue;
     rows.push({
+      key: entry.tagId,
       tagId: entry.tagId,
-      scanUrl: entry.scanUrl ?? "",
+      url: entry.scanUrl ?? "",
       addedAt: entry.addedAt,
       scannedAt: entry.scannedAt,
       lastOpenedAt: entry.lastOpenedAt,
@@ -88,13 +98,35 @@ export function mergeScanRows(account: AccountScan[], cache: ScanEntry[]): ScanR
   return rows;
 }
 
+/** Nur `http(s)` wird als Link geöffnet; alles andere bleibt Text. */
+export function isLinkUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+/** Anzeigename: Cache-Name → `TAG <id>` → Hostname → Rohtext. */
+export function scanRowLabel(row: ScanRow): string {
+  const name = row.displayName?.trim();
+  if (name) return name;
+  if (row.tagId) return `TAG ${row.tagId}`;
+  try {
+    return new URL(row.url).hostname.replace(/^www\./, "") || row.url;
+  } catch {
+    return row.url;
+  }
+}
+
 const SORT_VALUE: Record<ScanRowSort, (row: ScanRow) => string | undefined> = {
   added: (row) => row.addedAt,
   scanned: (row) => row.scannedAt,
   opened: (row) => row.lastOpenedAt,
 };
 
-/** Absteigend; fehlende Werte (Account ohne Cache) stehen am Ende. */
+/** Absteigend; fehlende Werte (Sammlung ohne Cache) stehen am Ende. */
 export function sortScanRows(rows: ScanRow[], sort: ScanRowSort): ScanRow[] {
   const value = SORT_VALUE[sort];
   return rows.slice().sort((left, right) => {
@@ -104,11 +136,11 @@ export function sortScanRows(rows: ScanRow[], sort: ScanRowSort): ScanRow[] {
     if (a && !b) return -1;
     if (!a && b) return 1;
     if (left.addedAt !== right.addedAt) return right.addedAt.localeCompare(left.addedAt);
-    return left.tagId.localeCompare(right.tagId);
+    return left.key.localeCompare(right.key);
   });
 }
 
-/** „cache" meint: auf diesem Gerät, aber **nicht** im Konto. */
+/** „cache" meint: auf diesem Gerät, aber **nicht** in der Sammlung. */
 export function filterScanRows(rows: ScanRow[], scope: ScanScope): ScanRow[] {
   if (scope === "account") return rows.filter((row) => row.inAccount);
   if (scope === "cache") return rows.filter((row) => !row.inAccount);
@@ -124,17 +156,17 @@ export function parseScanRowSort(value: string | null): ScanRowSort {
 }
 
 /**
- * Öffnen wie in der Scanlist – mit einer Einschränkung: Ohne Cache-Eintrag
- * gibt es weder Session noch Quittung, also bleibt nur der Scan-Link.
+ * Öffnen: mit Cache-Treffer wie in der Scanlist (Session → Quittung → Link),
+ * ohne Cache nur der Link – und nur, wenn er `http(s)` ist.
  */
 export function scanRowOpenTarget(row: ScanRow, now = Date.now()): ScanOpenTarget {
   if (!row.inCache) {
-    return row.scanUrl ? { kind: "scan", url: row.scanUrl } : { kind: "unavailable" };
+    return isLinkUrl(row.url) ? { kind: "scan", url: row.url } : { kind: "unavailable" };
   }
   return scanOpenTarget(
     {
-      tagId: row.tagId,
-      ...(row.scanUrl ? { scanUrl: row.scanUrl } : {}),
+      tagId: row.tagId ?? "",
+      ...(row.url ? { scanUrl: row.url } : {}),
       enabledFeatures: row.enabledFeatures,
       mode: row.mode ?? "public",
       addedAt: row.addedAt,

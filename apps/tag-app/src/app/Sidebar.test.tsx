@@ -11,15 +11,17 @@ const render = (props: Parameters<typeof Sidebar>[0] = {}, path = "/tags") =>
   );
 
 describe("Sidebar", () => {
-  it("zeigt die drei festen Gruppen in der richtigen Reihenfolge", () => {
+  it("zeigt die vier festen Gruppen in der richtigen Reihenfolge", () => {
     const html = render();
 
     const tags = html.indexOf(">Meine Tags<");
+    const collection = html.indexOf(">Meine Sammlung<");
     const billing = html.indexOf(">Abrechnung<");
     const account = html.indexOf(">Konto<");
 
     expect(tags).toBeGreaterThan(-1);
-    expect(billing).toBeGreaterThan(tags);
+    expect(collection).toBeGreaterThan(tags);
+    expect(billing).toBeGreaterThan(collection);
     expect(account).toBeGreaterThan(billing);
   });
 
@@ -28,7 +30,8 @@ describe("Sidebar", () => {
 
     for (const href of [
       'href="/tags"',
-      'href="/tags/scans"',
+      'href="/accounts/collections/scans"',
+      'href="/accounts/collections/scans/new"',
       'href="/tags/new"',
       'href="/tarife"',
       'href="/zahlungen"',
@@ -54,8 +57,8 @@ describe("Sidebar", () => {
     expect(onNew).toMatch(/aria-current="page"[^>]*>\+ TAG erstellen|>\+ TAG erstellen</);
   });
 
-  it("markiert „Meine Scans“ unter /tags/scans", () => {
-    const onScans = render({}, "/tags/scans");
+  it("markiert „Meine Scans“ unter /accounts/collections/scans", () => {
+    const onScans = render({}, "/accounts/collections/scans");
 
     expect(onScans).toMatch(/aria-current="page"[^>]*>Meine Scans|>Meine Scans</);
     expect(onScans.split('aria-current="page"').length - 1).toBe(1);

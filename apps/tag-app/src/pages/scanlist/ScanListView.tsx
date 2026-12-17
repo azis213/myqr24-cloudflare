@@ -14,22 +14,13 @@ export type ScanListState =
   | { kind: "error"; message: string }
   | { kind: "ready"; entries: ScanEntry[] };
 
-export interface ScanCollectionProps {
-  status: "anonymous" | "loading" | "ready" | "error";
-  /** TAG-IDs, die im Konto liegen. */
-  saved: ReadonlySet<string>;
-  /** TAG-IDs mit laufendem Schreibvorgang. */
-  pending: ReadonlySet<string>;
-  onToggle: (entry: ScanEntry) => void;
-  onLogin: () => void;
-  onOpenAccount: () => void;
-}
-
 export interface ScanListViewProps {
   state: ScanListState;
   sort: ScanSort;
   group: ScanGrouping;
-  collection: ScanCollectionProps;
+  /** Zeile über der Liste: „Scans verwalten: <Label>". */
+  manageLabel: string;
+  onManage: () => void;
   onSortChange: (sort: ScanSort) => void;
   onGroupChange: (group: ScanGrouping) => void;
   onOpen: (tagId: string) => void;
@@ -50,13 +41,11 @@ function formatDate(value: string | undefined, locale = "de-DE"): string | undef
 function ScanCard({
   entry,
   now,
-  collection,
   onOpen,
   onRemove,
 }: {
   entry: ScanEntry;
   now: number;
-  collection: ScanCollectionProps;
   onOpen: (tagId: string) => void;
   onRemove: (tagId: string) => void;
 }) {
@@ -65,20 +54,6 @@ function ScanCard({
   const name = entry.displayName?.trim() || `TAG ${entry.tagId}`;
   const validUntil = formatDate(entry.sessionExpiresAt);
   const extraFeatures = entry.enabledFeatures.slice(1);
-  const saved = collection.saved.has(entry.tagId);
-  const busy = collection.pending.has(entry.tagId);
-  const anonymous = collection.status === "anonymous";
-  const collectLabel = busy
-    ? "Speichern …"
-    : anonymous
-      ? "Zum Sammeln anmelden"
-      : collection.status === "loading"
-        ? "Merkliste lädt …"
-        : collection.status === "error"
-          ? "Merkliste nicht erreichbar"
-          : saved
-            ? "Im Konto gespeichert"
-            : "Im Konto speichern";
   const status = target.kind === "session"
     ? `Zugang gültig${validUntil ? ` bis ${validUntil}` : ""} – Öffnen ohne PIN`
     : target.kind === "receipt"
@@ -137,17 +112,6 @@ function ScanCard({
         <button className="button button-secondary" onClick={() => onRemove(entry.tagId)} type="button">
           Entfernen
         </button>
-        <label className="scan-collect">
-          <input
-            aria-label={`${name} im Konto gespeichert`}
-            checked={saved}
-            disabled={busy || collection.status === "loading" || collection.status === "error"}
-            onChange={() => (anonymous ? collection.onLogin() : collection.onToggle(entry))}
-            role="switch"
-            type="checkbox"
-          />
-          <span>{collectLabel}</span>
-        </label>
       </div>
     </li>
   );
@@ -156,27 +120,18 @@ function ScanCard({
 function ScanRows({
   entries,
   now,
-  collection,
   onOpen,
   onRemove,
 }: {
   entries: ScanEntry[];
   now: number;
-  collection: ScanCollectionProps;
   onOpen: (tagId: string) => void;
   onRemove: (tagId: string) => void;
 }) {
   return (
     <ul className="scan-list">
       {entries.map((entry) => (
-        <ScanCard
-          collection={collection}
-          entry={entry}
-          key={entry.tagId}
-          now={now}
-          onOpen={onOpen}
-          onRemove={onRemove}
-        />
+        <ScanCard entry={entry} key={entry.tagId} now={now} onOpen={onOpen} onRemove={onRemove} />
       ))}
     </ul>
   );
@@ -186,7 +141,8 @@ export function ScanListView({
   state,
   sort,
   group,
-  collection,
+  manageLabel,
+  onManage,
   onSortChange,
   onGroupChange,
   onOpen,
@@ -197,7 +153,6 @@ export function ScanListView({
 }: ScanListViewProps) {
   const entries = state.kind === "ready" ? sortScans(state.entries, sort) : [];
   const groups = group === "feature" ? groupScans(entries) : [];
-  const anonymous = collection.status === "anonymous";
 
   return (
     <main className="scanlist-page">
@@ -208,21 +163,13 @@ export function ScanListView({
           Diese Liste liegt ausschließlich in deinem Browser. Gespeichert sind Name, Features und der
           Scan-Link; Inhalte und Tokens liegen nicht hier. „Öffnen“ startet den Scan-Link neu und
           stellt eine frische Signatur aus – bei PIN-TAGs bleibt der Zugangscode nötig.
-          {anonymous
-            ? " Mit einer Anmeldung kannst du einzelne Scans zusätzlich im Konto merken."
-            : " Der Schalter „Im Konto gespeichert“ legt nur Scan-Link und erstes Datum im Konto ab."}
         </p>
-        <div className="scanlist-account">
-          {anonymous ? (
-            <button className="button button-secondary" onClick={collection.onLogin} type="button">
-              Anmelden
-            </button>
-          ) : (
-            <button className="button button-secondary" onClick={collection.onOpenAccount} type="button">
-              Meine Scans im Konto ({collection.saved.size})
-            </button>
-          )}
-        </div>
+        <p className="scanlist-manage">
+          Scans verwalten:{" "}
+          <button className="button button-secondary" onClick={onManage} type="button">
+            {manageLabel}
+          </button>
+        </p>
         <div className="scanlist-controls">
           <label>
             Sortierung
@@ -265,14 +212,14 @@ export function ScanListView({
               <h2 id={`scan-group-${scanGroup.key}`}>
                 {scanGroup.label} <span className="scan-group-count">{scanGroup.entries.length}</span>
               </h2>
-              <ScanRows collection={collection} entries={scanGroup.entries} now={now} onOpen={onOpen} onRemove={onRemove} />
+              <ScanRows  entries={scanGroup.entries} now={now} onOpen={onOpen} onRemove={onRemove} />
             </section>
           ))}
         </div>
       )}
 
       {state.kind === "ready" && entries.length > 0 && group === "none" && (
-        <ScanRows collection={collection} entries={entries} now={now} onOpen={onOpen} onRemove={onRemove} />
+        <ScanRows  entries={entries} now={now} onOpen={onOpen} onRemove={onRemove} />
       )}
 
       {state.kind === "ready" && entries.length > 0 && (

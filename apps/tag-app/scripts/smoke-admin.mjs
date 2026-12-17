@@ -9,8 +9,8 @@
  *  4. `/api/v1/tags/issuance` ohne Token ist 401
  *  5. die öffentliche TAG-Ansicht `/tag/{id}` bleibt unverändert (200)
  *  6. `/tags` liefert die Shell (Deep-Link)
- *  7. `/tags/scans` liefert die Shell (Merkliste im Verwaltungsmenü)
- *  8. `/api/v1/me/tag-scans` ohne Token ist 401 (Merkliste geschützt)
+ *  7. `/accounts/collections/scans` liefert die Shell (Sammlung im Verwaltungsmenü)
+ *  8. `/api/v1/me/collections/scans` ohne Token ist 401 (Merkliste geschützt)
  *
  * Aufruf: node apps/tag-app/scripts/smoke-admin.mjs --base https://app-staging.myqr24.com
  */
@@ -66,11 +66,11 @@ await check("Öffentliche TAG-Ansicht unverändert", `/tag/${exampleTag}`, (resp
   response.status === 200 ? true : { ok: false, detail: `HTTP ${response.status}` },
 );
 
-await check("Merkliste ohne Token", "/api/v1/me/tag-scans", (response) =>
+await check("Merkliste ohne Token", "/api/v1/me/collections/scans", (response) =>
   response.status === 401 ? true : { ok: false, detail: `HTTP ${response.status}` },
 );
 
-await check("Meine Scans (Shell)", "/tags/scans", (response, body) =>
+await check("Meine Scans (Shell)", "/accounts/collections/scans", (response, body) =>
   response.status === 200 && body.includes('<div id="root">') ? true : { ok: false, detail: `HTTP ${response.status}` },
 );
 

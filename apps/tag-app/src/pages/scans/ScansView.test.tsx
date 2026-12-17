@@ -24,17 +24,19 @@ function rows() {
   return mergeScanRows(
     [
       {
-        tagId: "aaaaaa",
-        scanUrl: "https://p.myqr24.com/t/aaaaaa",
+        id: "id-tag",
+        url: "https://p.myqr24.com/t/aaaaaa",
         addedAt: "2026-12-01T10:00:00.000Z",
+        tagId: "aaaaaa",
+        reachable: true,
       },
       {
-        tagId: "bbbbbb",
-        scanUrl: "https://p.myqr24.com/t/bbbbbb",
-        addedAt: "2026-12-02T10:00:00.000Z",
+        id: "id-link",
+        url: "https://www.example.com/lieblingsseite",
+        addedAt: "2026-12-05T10:00:00.000Z",
       },
     ],
-    [cacheEntry({ sessionExpiresAt: "2026-12-20T10:00:00.000Z" })],
+    [cacheEntry()],
   );
 }
 
@@ -44,7 +46,9 @@ function render(
 ) {
   return renderToStaticMarkup(
     <ScansView
+      limit={500}
       now={NOW}
+      onAdd={() => undefined}
       onOpen={() => undefined}
       onRemoveFromCache={() => undefined}
       onRetry={() => undefined}
@@ -55,79 +59,66 @@ function render(
       scope={overrides.scope ?? "all"}
       sort={overrides.sort ?? "added"}
       state={state}
+      used={2}
     />,
   );
 }
 
-describe("Ansicht „Meine Scans“", () => {
-  it("zeigt Kopf, Zähler und beide Quellen", () => {
+describe("Ansicht „Meine Scans“ (Sammlung)", () => {
+  it("zeigt Kopf, Zähler und den Hinzufügen-Button", () => {
     const markup = render({ kind: "ready", rows: rows() });
-    // Der Titel steht in der Topbar des Verwaltungsrahmens, nicht in der Ansicht.
     expect(markup).not.toContain("<h1");
     expect(markup).toContain("In deinem Konto");
-    expect(markup).toContain("2 im Konto · 0 nur im Cache");
-    expect(markup).toContain("Im Konto");
+    expect(markup).toContain("2 von 500 Einträgen");
+    expect(markup).toContain("Scan hinzufügen");
   });
 
-  it("zeigt Account-Einträge ohne Cache mit leeren Zeiten und Scan-Link", () => {
+  it("zeigt fremde URLs mit Hostname und Link-Aktion", () => {
+    const markup = render({ kind: "ready", rows: rows() });
+    expect(markup).toContain("example.com");
+    expect(markup).toContain("Link öffnen");
+    expect(markup).toContain('href="https://www.example.com/lieblingsseite"');
+    // Der Cache-Hinweis erscheint nur für den TAG ohne lokalen Scan.
+    expect(markup.match(/Nicht im Cache dieses Geräts/g)).toHaveLength(1);
+  });
+
+  it("markiert gelöschte TAGs als nicht erreichbar", () => {
     const markup = render({
       kind: "ready",
       rows: mergeScanRows(
-        [{ tagId: "aaaaaa", scanUrl: "https://p.myqr24.com/t/aaaaaa", addedAt: "2026-12-01T10:00:00.000Z" }],
+        [{ id: "id-tag", url: "https://p.myqr24.com/t/aaaaaa", addedAt: "2026-12-01T10:00:00.000Z", tagId: "aaaaaa", reachable: false }],
         [],
       ),
     });
-    expect(markup).toContain("Nicht im Cache dieses Geräts – Zeiten stammen aus dem Konto.");
+    expect(markup).toContain("Nicht erreichbar");
+    expect(markup).toContain("Das TAG wurde gelöscht oder deaktiviert – der Eintrag bleibt in deiner Sammlung.");
     expect(markup).toContain("Über Scan-Link öffnen");
-    expect(markup).toContain("Zuletzt gescannt");
-    expect(markup).toContain("Zuletzt geöffnet");
-    // Beide Cache-Zeiten fehlen → „–".
-    expect(markup.match(/>–</g)?.length).toBe(2);
-    expect(markup).not.toContain("Aus Cache entfernen");
   });
 
-  it("öffnet Cache-Einträge mit gültiger Session ohne PIN", () => {
+  it("zeigt Cache-Einträge als „Nur im Cache“ mit Übernahme-Schalter", () => {
     const markup = render({
       kind: "ready",
-      rows: mergeScanRows(
-        [{ tagId: "bbbbbb", scanUrl: "https://p.myqr24.com/t/bbbbbb", addedAt: "2026-12-02T10:00:00.000Z" }],
-        [cacheEntry({ sessionExpiresAt: "2026-12-20T10:00:00.000Z" })],
-      ),
+      rows: mergeScanRows([], [cacheEntry({ sessionExpiresAt: "2026-12-20T10:00:00.000Z" })]),
     });
-    expect(markup).toContain("Öffnen");
+    expect(markup).toContain("Nur im Cache");
+    expect(markup).toContain("In Sammlung speichern");
     expect(markup).toContain("Aus Cache entfernen");
-    expect(markup).not.toContain("Nicht im Cache dieses Geräts");
+    expect(markup).toContain("Öffnen");
   });
 
-  it("filtert nach „Nur im Cache“ und kennzeichnet den Schalter", () => {
+  it("filtert nach „Nur im Cache“", () => {
     const all = rows();
-    const cacheOnly = all.filter((row) => !row.inAccount);
     const markup = render({ kind: "ready", rows: all }, { scope: "cache" });
     expect(markup).toContain("Nur im Cache");
-    expect(markup).not.toContain(">aaaaaa<");
-
-    const cacheMarkup = render({ kind: "ready", rows: cacheOnly }, { scope: "cache" });
-    expect(cacheMarkup).toContain("Im Konto speichern");
-    expect(cacheMarkup).not.toContain("Im Konto gespeichert");
-  });
-
-  it("zeigt gespeicherte Einträge als eingeschaltet und Sperren während des Schreibens", () => {
-    const saved = render({ kind: "ready", rows: rows() });
-    expect(saved).toContain("Im Konto gespeichert");
-    expect(saved).toContain('checked=""');
-
-    const pending = render({ kind: "ready", rows: rows() }, { pending: ["aaaaaa"] });
-    expect(pending).toContain("Speichern …");
-    expect(pending).toContain("disabled");
+    expect(markup).not.toContain("example.com");
   });
 
   it("zeigt Leer- und Fehlerzustand", () => {
     const empty = render({ kind: "ready", rows: [] });
-    expect(empty).toContain("Noch keine Scans im Konto");
+    expect(empty).toContain("Noch keine Einträge in deiner Sammlung");
 
     const error = render({ kind: "error", message: "Netzwerkfehler." });
-    expect(error).toContain("Die Merkliste konnte nicht geladen werden.");
-    expect(error).toContain("Netzwerkfehler.");
+    expect(error).toContain("Die Sammlung konnte nicht geladen werden.");
     expect(error).toContain("Erneut versuchen");
   });
 });
