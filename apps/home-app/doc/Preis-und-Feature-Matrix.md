@@ -30,14 +30,14 @@ Dieses Dokument ist die **einzige Quelle** für:
 
 ## 2. Preisstufen (Kaufleiste, links → rechts)
 
-| # | Stufe | Preis (einmalig) | Laufzeit | Verlängerung | TAGs pro Konto |
-| --- | --- | --- | --- | --- | --- |
-| 1 | **Free** | 0 € | feature-abhängig (3 – 30 Tage) | nur Upgrade | **10** |
-| 2 | **Starter** | 5 € | 24 Monate | +36 Monate | 5 |
-| 3 | **Standard** | 10 € | 24 Monate | +36 Monate | 10 |
-| 4 | **Comfort** | 15 € | 24 Monate | +36 Monate | 25 |
-| 5 | **Premium** | 20 € | 24 Monate | +36 Monate | 50 |
-| 6 | **All Inclusive** | 50 € | 24 Monate | +36 Monate | fair use |
+| # | Stufe                   | Preis (einmalig) | Feature                                | Verlängerung | TAGs pro Konto | Speicher / Konto |
+| -: | ----------------------- | ---------------- | -------------------------------------- | ------------- | -------------- | ---------------: |
+| 1 | **Free**          | 0 €             | Feature-abhängig <br />(3 – 30 Tage) | nur Upgrade   | **10**   |             5 MB |
+| 2 | **Starter**       | 5 €             | 24 Monate                              | +12 Monate    | 2              |            20 MB |
+| 3 | **Standard**      | 10 €            | 24 Monate                              | +12 Monate    | 5              |     1 GB / Monat |
+| 4 | **Comfort**       | 20 €            | 24 Monate                              | +36 Monate    | 25             |                  |
+| 5 | **Premium**       | 40 €            | 24 Monate                              | +36 Monate    | 50             |                  |
+| 6 | **All Inclusive** | 90 €            | 24 Monate                              | +36 Monate    | 200            |                  |
 
 - Einmalzahlung, **kein Abo**. Verlängerung ist ein eigener Vorgang.
 - Preise in EUR; MwSt.-Behandlung juristisch klären.
@@ -50,21 +50,21 @@ Dieses Dokument ist die **einzige Quelle** für:
 
 Grenzen ohne Einheit gelten pro TAG. Nicht genannte Stufen erben von der nächstniedrigeren aufgeführten Stufe.
 
-| Feature-ID | Anzeigename | Mindeststufe | Free-Test | Free-Grenzen | Standard | Comfort | Premium | All |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `redirect` | Dynamic Link | Starter | **14 Tage** | 1 Ziel, 3 Wechsel/Tag | 30/Tag | 30/Tag | 30/Tag | 30/Tag |
-| `lost-found` | Lost & Found | Starter | **3 Tage** | 5 Meldungen/Tag, kein Chat | 50/Tag | 50/Tag | 50/Tag + Chat | 50/Tag + Chat |
-| `tag-vault` | Content Vault – Text | Standard | **14 Tage** | 3 Blöcke | unbegrenzt | unbegrenzt | unbegrenzt | unbegrenzt |
-| `tag-vault-media` | Content Vault – Medien | Standard | **14 Tage** | **30 Bilder / 100 MB** | 50 / 1 GB | 200 / 5 GB | 500 / 20 GB | 2000 / 100 GB |
-| `tag-vault-docs` | Dokumente | Standard | **14 Tage** | **keine** | 5 | 20 | 50 | unbegrenzt |
-| `maintenance` | Verlauf / Wartung | Comfort | 14 Tage | 10 Einträge, 3 Belege | – | unbegrenzt | unbegrenzt | unbegrenzt |
-| `event` | Veranstaltung | Standard | **30 Tage** | **20 Bilder / 100 MB**, Video ≤ 30 s, kein Gästebuch | 200 / 5 GB, Video 5 Min. | 500 / 20 GB | 500 / 20 GB | 2000 / 100 GB |
-| `tag-guestbook` | Gästebuch | Premium | – | – | – | – | 500 Beiträge | 500 Beiträge |
-| `release` | Zeitliche Freigabe | Premium | – | – | – | – | 20/Tag | 20/Tag |
-| `tag-chat` | Chat | Premium | – | – | – | – | 100/Tag | 100/Tag |
-| `collection` | Sammlungen/Rally | All | – | – | – | – | – | Roadmap (v1.2) |
-| `voucher` | Gutschein | All | – | – | – | – | – | Roadmap (v1.3) |
-| `poi` | POI-/Organisations-TAG | All | – | – | – | – | – | Roadmap |
+| Feature-ID          | Anzeigename             | Mindeststufe | Free-Test         | Free-Grenzen                                                 | Standard                 | Comfort     | Premium       | All            |
+| ------------------- | ----------------------- | ------------ | ----------------- | ------------------------------------------------------------ | ------------------------ | ----------- | ------------- | -------------- |
+| `redirect`        | Dynamic Link            | Starter      | **14 Tage** | 1 Ziel, 3 Wechsel/Tag                                        | 30/Tag                   | 30/Tag      | 30/Tag        | 30/Tag         |
+| `lost-found`      | Lost & Found            | Starter      | **3 Tage**  | 5 Meldungen/Tag, kein Chat                                   | 50/Tag                   | 50/Tag      | 50/Tag + Chat | 50/Tag + Chat  |
+| `tag-vault`       | Content Vault – Text   | Standard     | **14 Tage** | 3 Blöcke                                                    | unbegrenzt               | unbegrenzt  | unbegrenzt    | unbegrenzt     |
+| `tag-vault-media` | Content Vault – Medien | Standard     | **14 Tage** | **30 Bilder / 100 MB**                                 | 50 / 1 GB                | 200 / 5 GB  | 500 / 20 GB   | 2000 / 100 GB  |
+| `tag-vault-docs`  | Dokumente               | Standard     | **14 Tage** | **keine**                                              | 5                        | 20          | 50            | unbegrenzt     |
+| `maintenance`     | Verlauf / Wartung       | Comfort      | 14 Tage           | 10 Einträge, 3 Belege                                       | –                       | unbegrenzt  | unbegrenzt    | unbegrenzt     |
+| `event`           | Veranstaltung           | Standard     | **30 Tage** | **20 Bilder / 100 MB**, Video ≤ 30 s, kein Gästebuch | 200 / 5 GB, Video 5 Min. | 500 / 20 GB | 500 / 20 GB   | 2000 / 100 GB  |
+| `tag-guestbook`   | Gästebuch              | Premium      | –                | –                                                           | –                       | –          | 500 Beiträge | 500 Beiträge  |
+| `release`         | Zeitliche Freigabe      | Premium      | –                | –                                                           | –                       | –          | 20/Tag        | 20/Tag         |
+| `tag-chat`        | Chat                    | Premium      | –                | –                                                           | –                       | –          | 100/Tag       | 100/Tag        |
+| `collection`      | Sammlungen/Rally        | All          | –                | –                                                           | –                       | –          | –            | Roadmap (v1.2) |
+| `voucher`         | Gutschein               | All          | –                | –                                                           | –                       | –          | –            | Roadmap (v1.3) |
+| `poi`             | POI-/Organisations-TAG  | All          | –                | –                                                           | –                       | –          | –            | Roadmap        |
 
 **Download-Regel (verbindlich):** Solange ein TAG `free` ist, ist **kein Download** von Medien erlaubt – weder Bilder, Dokumente noch Videos, weder für Besitzer noch für Gäste. Ab `Standard` ist der Download in den Grenzen der Stufe frei; Originale sind ab `Standard` enthalten.
 
@@ -81,13 +81,13 @@ Grenzen ohne Einheit gelten pro TAG. Nicht genannte Stufen erben von der nächst
 
 ### 4.1 Zustände
 
-| Zustand | Bedeutung | Öffentlich sichtbar | Inhalt editierbar |
-| --- | --- | --- | --- |
-| `dormant` | angelegt, aber Test-Slot belegt | nein | ja |
-| `active` | Free-Test läuft | ja (eingeschränkt, kein Download) | ja |
-| `limited` | Test abgelaufen, Löschfrist läuft | nein | nein (lesbar) |
-| `deletion_pending` | Frist abgelaufen, Löschung läuft | nein | nein |
-| `active` (nach Kauf) | bezahlte Stufe | ja | ja |
+| Zustand                | Bedeutung                           | Öffentlich sichtbar               | Inhalt editierbar |
+| ---------------------- | ----------------------------------- | ---------------------------------- | ----------------- |
+| `dormant`            | angelegt, aber Test-Slot belegt     | nein                               | ja                |
+| `active`             | Free-Test läuft                    | ja (eingeschränkt, kein Download) | ja                |
+| `limited`            | Test abgelaufen, Löschfrist läuft | nein                               | nein (lesbar)     |
+| `deletion_pending`   | Frist abgelaufen, Löschung läuft  | nein                               | nein              |
+| `active` (nach Kauf) | bezahlte Stufe                      | ja                                 | ja                |
 
 ### 4.2 Ablauf am Beispiel Veranstaltung
 
@@ -231,15 +231,15 @@ tag_entitlements
   config_version, valid_from, valid_until, renewal_count, status
 ```
 
-| Vorgang | Regel |
-| --- | --- |
-| Free anlegen | `tier=free`, `valid_until` = Aktivierung + Feature-Laufzeit (3/14/30 Tage) |
-| Free → bezahlt | volle Stufe, Laufzeit ab Freischaltung, Testtage werden nicht angerechnet |
-| Upgrade | **Differenz** der Stufenpreise; Laufzeit unverändert; Grenzen sofort |
-| Downgrade | nur zur Verlängerung, kein Guthaben |
-| Verlängerung | `renewalMonths` (36), innerhalb **90 Tage Kulanz** zum alten Preis |
-| Ablauf | `expired`; Medien nach 12 Monaten gelöscht (bezahlte TAGs) |
-| Bestandsschutz | `config_version` am Entitlement gespeichert |
+| Vorgang         | Regel                                                                          |
+| --------------- | ------------------------------------------------------------------------------ |
+| Free anlegen    | `tier=free`, `valid_until` = Aktivierung + Feature-Laufzeit (3/14/30 Tage) |
+| Free → bezahlt | volle Stufe, Laufzeit ab Freischaltung, Testtage werden nicht angerechnet      |
+| Upgrade         | **Differenz** der Stufenpreise; Laufzeit unverändert; Grenzen sofort    |
+| Downgrade       | nur zur Verlängerung, kein Guthaben                                           |
+| Verlängerung   | `renewalMonths` (36), innerhalb **90 Tage Kulanz** zum alten Preis     |
+| Ablauf          | `expired`; Medien nach 12 Monaten gelöscht (bezahlte TAGs)                  |
+| Bestandsschutz  | `config_version` am Entitlement gespeichert                                  |
 
 **Wirksame Grenzen** eines TAGs = Grenzen der Stufe **plus** aktive Erweiterungen. Die Auflösung passiert serverseitig bei jeder schreibenden Aktion.
 
@@ -247,12 +247,12 @@ tag_entitlements
 
 ## 7. Erweiterungen (Add-ons)
 
-| Erweiterung | Wirkung | Laufzeit | Nur für | Preis (Konfiguration) |
-| --- | --- | --- | --- | --- |
-| `storage_pack` | +Speicher, stapelbar | bis TAG-Ende | bezahlte TAGs | 3 € je +10 GB |
-| `duration_extension` | +Laufzeit | eigenständig | bezahlte TAGs | 3 € je +36 Monate |
-| `event_boost` | +Bilder und +Speicher für ein Event | **7 Tage**, endet automatisch | bezahlte TAGs | 2 € |
-| `tier_upgrade` | höhere Stufe | wie TAG | Free und bezahlt | Differenzpreis |
+| Erweiterung            | Wirkung                              | Laufzeit                            | Nur für         | Preis (Konfiguration) |
+| ---------------------- | ------------------------------------ | ----------------------------------- | ---------------- | --------------------- |
+| `storage_pack`       | +Speicher, stapelbar                 | bis TAG-Ende                        | bezahlte TAGs    | 3 € je +10 GB        |
+| `duration_extension` | +Laufzeit                            | eigenständig                       | bezahlte TAGs    | 3 € je +36 Monate    |
+| `event_boost`        | +Bilder und +Speicher für ein Event | **7 Tage**, endet automatisch | bezahlte TAGs    | 2 €                  |
+| `tier_upgrade`       | höhere Stufe                        | wie TAG                             | Free und bezahlt | Differenzpreis        |
 
 Regeln:
 
@@ -266,34 +266,32 @@ Regeln:
 
 ## 8. Beispiele
 
-| Fall | Ergebnis |
-| --- | --- |
-| Free Lost & Found, 3 Tage | Test endet → `limited`, Löschhinweis, danach Medienlöschung; Upgrade **Starter 5 €** → 24 Monate, gleiche `tagId` |
+| Fall                               | Ergebnis                                                                                                                                |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Free Lost & Found, 3 Tage          | Test endet → `limited`, Löschhinweis, danach Medienlöschung; Upgrade **Starter 5 €** → 24 Monate, gleiche `tagId`        |
 | Free Event mit 20 Bildern / 100 MB | Gäste laden hoch, **kein Download**; während des Fests Kauf **Standard 10 €** → sofort 200 Bilder / 5 GB, Download frei |
-| Event wird größer als geplant | nach dem Kauf `event_boost` 2 € → +100 Bilder / +5 GB für 7 Tage |
-| Standard 10 €, 50 Bilder / 1 GB | 51. Bild → `quota_exceeded`; `storage_pack` 3 € → +10 GB, Upload geht weiter |
-| Comfort → Premium | 5 € Differenz, Chat/Gästebuch/Freigaben sofort, Laufzeit unverändert |
-| Verlängerung nach 26 Monaten | +36 Monate zum alten Preis (Kulanz 90 Tage) |
+| Event wird größer als geplant    | nach dem Kauf `event_boost` 2 € → +100 Bilder / +5 GB für 7 Tage                                                                   |
+| Standard 10 €, 50 Bilder / 1 GB   | 51. Bild → `quota_exceeded`; `storage_pack` 3 € → +10 GB, Upload geht weiter                                                     |
+| Comfort → Premium                 | 5 € Differenz, Chat/Gästebuch/Freigaben sofort, Laufzeit unverändert                                                                 |
+| Verlängerung nach 26 Monaten      | +36 Monate zum alten Preis (Kulanz 90 Tage)                                                                                             |
 
 ---
 
 ## 9. Offene Punkte
 
-| # | Punkt | Vorschlag |
-| --- | --- | --- |
+| # | Punkt                          | Vorschlag                                            |
+| - | ------------------------------ | ---------------------------------------------------- |
 | 1 | Endgültige Preise und Grenzen | über KV anpassbar; aktuelle Werte sind Arbeitsstand |
-| 2 | Verlängerungspreis | 60 % des Stufenpreises (Basis: 3 € für 36 Monate) |
-| 3 | MwSt./Kleinunternehmerregelung | juristisch klären |
-| 4 | Zahlungsanbieter | v1 manuelle Freischaltung, Anbieter später (D-25) |
-| 5 | Chat-Stufe | Premium (Vorschlag) |
-| 6 | SMS-Benachrichtigungen | Kanal dokumentiert, `planned` |
-| 7 | Free-Löschfrist | 14 Tage (D-33) |
+| 2 | Verlängerungspreis            | 60 % des Stufenpreises (Basis: 3 € für 36 Monate)  |
+| 3 | MwSt./Kleinunternehmerregelung | juristisch klären                                   |
+| 4 | Zahlungsanbieter               | v1 manuelle Freischaltung, Anbieter später (D-25)   |
+| 5 | Chat-Stufe                     | Premium (Vorschlag)                                  |
+| 6 | SMS-Benachrichtigungen         | Kanal dokumentiert, `planned`                      |
+| 7 | Free-Löschfrist               | 14 Tage (D-33)                                       |
 
 ## 10. Änderungshistorie
 
-| Version | Datum | Änderung |
-| --- | --- | --- |
-| 1.0 | 2026-12-11 | Erste Fassung: sechs Stufen, Feature-Katalog, KV-Konfiguration, Entitlements |
-| 1.1 | 2026-12-11 | Free-Modell vereinfacht: **10 Free-TAGs**, **ein aktiver Test-Slot**, `dormant`, **kein Download im Free-Modus**, Free-Grenzen je Preset (Lost & Found 3 Tage, Event 30 Tage mit 20 Bildern/100 MB, Content 30 Bilder/100 MB), Löschfrist 14 Tage, Erweiterungen (`storage_pack`, `duration_extension`, `event_boost`, `tier_upgrade`), Benachrichtigungen frei testbar, Preise ausdrücklich als Konfiguration |
-
-
+| Version | Datum      | Änderung                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.0     | 2026-12-11 | Erste Fassung: sechs Stufen, Feature-Katalog, KV-Konfiguration, Entitlements                                                                                                                                                                                                                                                                                                                                                                 |
+| 1.1     | 2026-12-11 | Free-Modell vereinfacht: **10 Free-TAGs**, **ein aktiver Test-Slot**, `dormant`, **kein Download im Free-Modus**, Free-Grenzen je Preset (Lost & Found 3 Tage, Event 30 Tage mit 20 Bildern/100 MB, Content 30 Bilder/100 MB), Löschfrist 14 Tage, Erweiterungen (`storage_pack`, `duration_extension`, `event_boost`, `tier_upgrade`), Benachrichtigungen frei testbar, Preise ausdrücklich als Konfiguration |

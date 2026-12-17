@@ -48,6 +48,7 @@ Kauf → Simulation) live nachgewiesen.
 | Pages | `myqr24-staging-test-pwa` (Branch `staging`) | `/tarife` und `/tags` liefern die Shell |
 | Smoke | `npm run smoke:admin` | 6/6 Prüfungen ok (Tarifseite, Tarif-API, 401 auf Tags/Issuance, Shell, öffentliche Ansicht) |
 | E2E | temporäres Konto, danach gelöscht | Token 200, Liste 0, Anlegen `active` (+30 Tage), Kauf 1000 ct aus KV, Simulation `succeeded`, Beleg `SIMULATION` |
+| Deploy-Skript | `apps/tag-app/scripts/deploy-tag-app.ps1` (`npm run release:staging`) | Vorprüfung → Gates → Worker-DryRun → Migration/KV optional → Worker → Pages → Smoke; zweiter Lauf: Worker `d461908f…`, Pages-Deployment `97d1025d…`, Smoke bestanden |
 
 **Abweichungen zum Plan (bewusst, dokumentiert):**
 
@@ -58,6 +59,15 @@ Kauf → Simulation) live nachgewiesen.
 5. **Tarif-Modell liegt in `src/tariff/`**, nicht in `packages/tariff-model`: Es gibt heute nur einen Konsumenten; die Extraktion passiert in T4b zusammen mit der Startseite (dann mit Vertragstest über beide Apps).
 6. **Tag-ID-Erzeugung vorläufig lokal** (6 Zeichen base36 mit Kollisionsprüfung in D1), weil der Codec-Worker nicht angebunden ist (E-13). Format und Eindeutigkeit stimmen, die Feistel-Kodierung folgt später.
 7. **Migration per `d1 execute --file`** statt `migrations apply`: Der interaktive Bestätigungsschritt von `wrangler` ist in dieser Umgebung nicht bedienbar; die Migration ist einmalig und dokumentiert.
+
+**Nachtrag 2026-12-17 (Spezifikation vor Umsetzung):** Scanlist `/scanlist` (v1 statt Phase 2),
+Gastzugang mit **owner-definierter Sessiondauer**, sofortiger Session-Widerruf bei PIN-Wechsel,
+**PIN-Reentry** über eine Scan-Quittung ohne neuen Scan sowie Medienvarianten `small`/`medium` und
+der Galerie-Upload mit Gäste-Moderation sind spezifiziert (Tag-App-Spez §3.6, Rendering-Spez §2.6
+und §8.4, jeweils Version 1.2). Umsetzung folgt in **T10** (Migration 0004: PIN-Session-Policy und
+`tag_scan_receipts`, Session-/Receipt-Endpunkte), **T11** (Scanlist `/scanlist`, Reentry,
+Owner-Karte „Gastzugang (PIN)") und **T12** (Migration 0003: Beitragenden/Moderation, Varianten,
+Galerie-Upload). Noch nicht deployt.
 
 
 
@@ -487,8 +497,8 @@ bestehende API-Tests (`app-api.test.ts` u. a.) bleiben grün.
 | Aufgabe | Details |
 | --- | --- |
 | Tests | `npm run test --workspace=@myqr24/tag-app`, `npx tsc -b`, `git diff --check` |
-| Deploy | `npm run deploy:staging --workspace=@myqr24/tag-app`; Worker `wrangler deploy --config wrangler.app-api.toml --env staging` |
-| Smoke | Skript `scripts/smoke-admin.mjs`: `/tags` ohne Sitzung → Anmelde-Redirect, `/tarife` 200, `/api/v1/tariffs` 200 mit `configVersion`, `/api/v1/tags` ohne Token `401`, fremdes TAG `404`, `/tag/{tagId}` unverändert 200 |
+| Deploy | `pwsh -NoProfile -File apps/tag-app/scripts/deploy-tag-app.ps1 -Target staging` (oder `npm run release:staging`); der Skriptweg prueft Gates, validiert die Bindings mit `--dry-run`, prueft die Migration und deployt Worker + Pages. Alternativ einzeln: Worker `wrangler deploy --config wrangler.app-api.toml --env staging`, SPA `npm run deploy:staging` |
+| Smoke | Skript `scripts/smoke-admin.mjs`: `/tags` ohne Sitzung → Anmelde-Redirect, `/tarife` 200, `/api/v1/tariffs` 200 mit `configVersion`, `/api/v1/tags` ohne Token `401`, fremdes TAG `404`, `/tag/{tagId}` unverändert 200; das Deploy-Skript wiederholt den Lauf bei Bedarf |
 | Doku | `docs/40-Implementation/tag-app/STATUS.md` (Arbeitspakete, Evidenz), `apps/tag-app/doc/README.md` (Umsetzungsplan verlinken), Spezifikation §15 „Ist-Stand" nachziehen |
 | Abnahme | manuelle Liste Kapitel 10 |
 

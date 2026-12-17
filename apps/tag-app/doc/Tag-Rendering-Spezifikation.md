@@ -1,7 +1,7 @@
 # Spezifikation: TAG-Rendering in der TAG-App
 
-**Version:** 1.1
-**Stand:** 2026-12-12
+**Version:** 1.2
+**Stand:** 2026-12-17
 **Status:** Konzept zur Abstimmung
 **Gilt für:** die TAG-Ansicht in `apps/tag-app` – Scan-Ziel `https://app.myqr24.com/tag/{tagId}` **und** Besitzer-Vorschau `https://app.myqr24.com/tags/{tagId}/preview`
 **Nicht Gegenstand:** TAG-Verwaltung, Assistent, Tarife, Checkout – siehe
@@ -143,15 +143,19 @@ Der Weg ist kürzer und kommt ohne Signatur aus.
 | 5 | angemeldet, **mit** Bootstrap, eigenes TAG | **S** (Scan-Absicht gewinnt) | `public` / `pin` | „Du besitzt dieses TAG – in der Verwaltung öffnen" |
 | 6 | angemeldet, **mit** Bootstrap, fremdes TAG | S | `public` / `pin` | – |
 | 7 | angemeldet, Route `/tags/{tagId}/preview` | O (Anmeldung erzwungen) | `owner` | – |
+| 8 | nicht angemeldet, **ohne** Bootstrap, **mit** gespeichertem Scan (Access-Cookie) | **S (gespeichert)** | `public` / `pin` | Öffnen aus der Scanlist (§ 2.6) |
+| 9 | wie 8, aber PIN gewechselt oder Session abgelaufen, **Scan-Quittung vorhanden** | **PIN-Reentry**, danach S | `pin` | Maske „Zugangscode erneut eingeben" |
 
 - **Beide Credentials gleichzeitig** (Access-Cookie und Benutzer-Session): Der Server wertet den
   **Bootstrap** aus, wenn dessen Felder vorhanden und gültig sind; sonst die Benutzer-Session. Die
   beiden Sichten werden **nie** gemischt (kein „owner, weil eingeloggt" auf dem Scan-Weg).
 - Ein Access-Cookie allein öffnet **keinen** Besitzer-Weg; eine Benutzer-Session allein öffnet
   **keinen** Scan-Weg.
+- **Gespeicherter Scan (Fall 8/9):** Ein auf dem Gerät hinterlegter Scan ersetzt den Bootstrap
+  **nicht** – er ersetzt nur den erneuten Scan-Vorgang. Der Server prüft weiterhin das Access-Cookie
+  (und beim Reentry die Scan-Quittung); die Scanlist selbst ist **keine** Berechtigung.
 - Fall 5 ist Absicht: Wer scannt, will die Ansicht sehen, die ein Besucher sieht – der Besitzer
   bekommt zusätzlich den Weg in die Verwaltung angeboten.
-
 
 ### 2.4 Warum kein interner Scan-Link auf `/tag/{tagId}`
 
@@ -177,22 +181,44 @@ Benutzer-Session (2.2) und braucht keine Signatur.
 
 | | Access-Session (Scan) | Benutzer-Session (Besitz) |
 | --- | --- | --- |
-| Nachweis | Cookie `myqr24_tag_access` nach Bootstrap-Prüfung | Bearer-Token aus `POST /api/v1/token` (PKCE) |
-| Gültig für | **genau einen** TAG und dessen `access_version` | das **Konto** (alle TAGs des Besitzers) |
+| Nachweis | Cookie `myqr24_tag_access_<tagId>` nach Bootstrap-Prüfung **oder** nach PIN-Reentry mit Scan-Quittung | Bearer-Token aus `POST /api/v1/token` (PKCE) |
+| Gültig für | **genau einen** TAG, dessen `access_version` **und** (bei PIN) dessen `pin_version` | das **Konto** (alle TAGs des Besitzers) |
 | Aufbewahrung | `HttpOnly`-Cookie, `Path=/api`, **kein** JavaScript-Zugriff | `sessionStorage` je Tab (Verwaltung §3.5) |
-| Laufzeit | 30 Tage, entwertet bei `access_version`-Wechsel | Laufzeit des Tokens, Verlängerung durch neue Anmeldung |
+| Laufzeit | **owner-definiert je TAG** (5 min … 90 Tage, Default 30 Tage aus `tag_pin_credentials.session_ttl_seconds`); entwertet bei `access_version`- oder `pin_version`-Wechsel | Laufzeit des Tokens, Verlängerung durch neue Anmeldung |
 | Erlaubte Sicht | `public` (Scan), `shared` (nach PIN) | `owner` (nur bei Eigentum) |
-| Wird geprüft | `/access/public`, `/verify-pin`, `/content`, Medien | `/content`, Medien, Verwaltungs-API |
+| Wird geprüft | `/access/public`, `/verify-pin`, `/access/reauth`, `/content`, Medien | `/content`, Medien, Verwaltungs-API |
 
 | Element | Festlegung |
 | --- | --- |
-| Cookie | `myqr24_tag_access`, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api`, `Max-Age` 30 Tage |
-| Bindung (Scan) | Session gilt nur für **diesen** TAG und diese `access_version` |
+| Cookie (Session) | `myqr24_tag_access_<tagId>`, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api`, `Max-Age` = TTL des TAGs |
+| Cookie (Scan-Quittung) | `myqr24_tag_scan_<tagId>`, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api`, 180 Tage; in D1 nur `token_hash` |
+| Bindung (Scan) | Session gilt nur für **diesen** TAG und diese `access_version`; bei `scope=pin` zusätzlich für diese `pin_version` |
+| PIN-Wechsel | `pin_version + 1` entwertet **alle PIN-Sessions sofort**; die Scan-Quittung bleibt gültig (Reentry, 2.6) |
+| Mehrere TAGs | Ein Cookie je TAG – parallele Gastzugänge auf einem Gerät überschreiben sich nicht |
 | Bootstrap-TTL | 60 Sekunden; abgelaufen → neu scannen (kein automatisches Nachsignieren) |
 | URL-Hygiene | `mode`, `av`, `rv`, `nonce`, `exp`, `sig` werden nach Erfolg aus der Adresszeile entfernt |
-| PIN-Sperre | 5 Fehlversuche je TAG und Client, dann 15 Minuten Sperre |
+| PIN-Sperre | 5 Fehlversuche je TAG und Client, dann 15 Minuten Sperre – gilt für Scan-Weg **und** Reentry |
 | Konto-Prüfung | Die Benutzer-Session wird **serverseitig** gegen die account-app validiert (kein Vertrauen in Client-Angaben); Ergebnis darf ≤ 60 s zwischengespeichert werden |
 | Kein Token in URLs | Weder Access- noch Benutzer-Token dürfen in einer URL, einem Log oder einem `Referer` auftauchen |
+
+### 2.6 Gespeicherter Scan und PIN-Reentry
+
+Ein Gerät kann einen Scan **lokal** behalten (Scanlist, Verwaltungs-Spez §3.6). Der Nachweis liegt
+serverseitig: ein `HttpOnly`-Cookie `myqr24_tag_scan_<tagId>` mit einem Zufallstoken, in D1 nur als
+Hash (`tag_scan_receipts`). Er entsteht **nur** beim ersten erfolgreichen PIN-Abschluss über den
+Scan-Weg und ist damit an die Vorbedingung geknüpft: *Dieses Gerät hat diesen TAG gescannt und die
+PIN einmal korrekt eingegeben.*
+
+| # | Regel |
+| --- | --- |
+| 1 | `POST /api/v1/tags/{tagId}/access/reauth` `{ pin }` **ohne** Bootstrap; Credential ist allein die Scan-Quittung. |
+| 2 | Erfolg → **neues** Session-Cookie mit aktueller owner-definierter TTL und aktuellem `pin_version`; die Quittung wird rotiert (gleiche Restlaufzeit). |
+| 3 | Die Quittung ersetzt keine Sitzung: Ist die Sitzung gültig, wird sie weiterverwendet (kein unnötiger Reentry). |
+| 4 | PIN-Wechsel (`pin_version + 1`) entwertet **Sessions**, nicht die Quittung – genau deshalb ist der Reentry ohne neuen Scan möglich. |
+| 5 | Widerruf der Quittung bei PIN-Entfernung, Wechsel des Schutzmodus, `access_version`-Reset und TAG-Löschung. Danach nur noch Scan-Weg. |
+| 6 | Sperre wie im Scan-Weg: 5 Fehlversuche je TAG und Client → 15 Minuten (`tag_pin_throttles`); der Reentry umgeht die Sperre nicht. |
+| 7 | Antworten bleiben neutral: falscher PIN, Sperre, fehlende/abgelaufene Quittung und unbekannte `tagId` sind identisch `404` ohne Body. |
+| 8 | Kein Token in JavaScript: Die Quittung liegt ausschließlich im `HttpOnly`-Cookie; die Scanlist speichert nur `tagId`, Zeitpunkte und ein `scanStored`-Flag. |
 
 
 ---
@@ -257,6 +283,10 @@ Benutzer-Session (2.2) und braucht keine Signatur.
 - Die Prüfung passiert **serverseitig** an zwei Stellen: `view.vault.blocks` (Blockfilter) und
   `elements[]` (Elementzeilen mit eigener `visibility`). Items haben zusätzlich eine eigene
   `visibility`; Medien-Endpunkte prüfen Element **und** Zuordnung.
+- **Eigene ausstehende Beiträge:** Ein `pending`-Item ist für die **erzeugende PIN-Session** sichtbar
+  (Badge „Wartet auf Freigabe"), auch wenn seine Zuordnung `ownerOnly` ist. Für alle anderen
+  Prinzipale bleibt `ownerOnly` unsichtbar. Die Ausnahme ist an `contributor_session_id` gebunden und
+  wird ausschließlich serverseitig ausgewertet (Gästebeiträge, 8.4).
 - **Welche Sicht ein Credential anfordern darf:**
   - Access-Cookie `public` → nur `scanner`
   - Access-Cookie `pin` → `scanner`, `guest`
@@ -348,13 +378,15 @@ Element. Ein TAG-Theme überschreibt damit die App-Optik, ohne das Stylesheet zu
 
 | Punkt | Festlegung |
 | --- | --- |
-| Cookie | `HttpOnly; Secure; SameSite=Strict; Path=/api` – kein Zugriff aus JavaScript |
-| Sessionbindung (Scan) | `tag_id` + `access_version`; ein Versionswechsel entwertet alle Access-Sessions |
+| Cookies | `myqr24_tag_access_<tagId>` (Session) und `myqr24_tag_scan_<tagId>` (Scan-Quittung); `HttpOnly; Secure; SameSite=Strict; Path=/api` – kein Zugriff aus JavaScript, **ein Cookie je TAG** |
+| Sessionbindung (Scan) | `tag_id` + `access_version`; bei PIN zusätzlich `pin_version` – ein PIN-Wechsel entwertet alle PIN-Sessions sofort |
 | Benutzer-Session | Bearer-Token im `Authorization`-Header; **serverseitig** gegen die account-app geprüft, Ergebnis höchstens 60 s zwischengespeichert |
 | Eigentumsprüfung | `tag_ownership.account_sub == sub(token)` bei **jeder** Anfrage; kein Client-Flag, keine Ableitung aus der URL |
 | Fehlerantworten | fremdes TAG, fehlende Sitzung, falscher PIN: **alle** `404` ohne Body (keine Enumeration) |
 | PIN | PBKDF2-HMAC-SHA-256 mit Pepper (`APP_PIN_PEPPER_S01`); Klartext wird nie gespeichert oder geloggt |
-| PIN-Sperre | 5 Fehlversuche je TAG und Client, 15 Minuten (`tag_pin_throttles`) |
+| PIN-Sperre | 5 Fehlversuche je TAG und Client, 15 Minuten (`tag_pin_throttles`); gilt für Scan-Weg **und** PIN-Reentry |
+| PIN-Reentry | Nur mit gültiger Scan-Quittung; stellt ein **neues** Token aus, ohne neuen Scan (2.6) |
+| Neutralität | Falscher PIN, Sperre, fehlende Quittung und fremde/unbekannte `tagId` sind ununterscheidbar `404` |
 | Antwortheader | `cache-control: no-store`, `x-content-type-options: nosniff` für **alle** API-Antworten |
 | ETag | `GET /content` und `/elements/{id}/items` antworten `304` bei unverändertem Stand; der ETag enthält Prinzipal **und** Weg, damit eine Scanner-Antwort nie als Besitzer-Antwort gilt |
 | Speicher-Keys | `object_key`, `r2_key`, `bucket`, `presigned_url` dürfen nie im Dokument stehen; die API lehnt solche Dokumente ab |
@@ -549,11 +581,11 @@ verschachtelte Tabellen, Bilder innerhalb von RichText.
 | Punkt | Festlegung |
 | --- | --- |
 | Quelle | `items[].mediaUrl` aus der API; der Client baut die Adresse **nicht** selbst |
-| Pfad | `/api/v1/tags/{tagId}/items/{contentId}/media` (same origin) |
+| Pfad | `/api/v1/tags/{tagId}/items/{contentId}/media` (same origin), Variante über `?variant=small` oder `?variant=medium` |
 | Credential | **Access-Cookie** (Scan-Weg) **oder** Benutzer-Session + Eigentum (Besitzer-Weg); ohne Credential `404` |
 | Signatur | Der Endpunkt prüft das Credential und antwortet entweder mit dem Objekt oder einer kurzlebigen signierten URL (Media-Signer, ~60 s) |
 | Altbestand | `POST /api/get-image-url` liefert signierte Varianten-URLs; nur für Altcode, nicht für neue Renderer |
-| Varianten | `thumb` (Kachel), `md` (Galerie), `full` (Großansicht); welche Variante existiert, entscheidet die API |
+| Varianten | `small` (Kachel, 480 px lange Kante), `medium` (Großansicht/Hero, 1600 px), `original` (Download); welche Variante existiert, entscheidet die API; unbekannte Varianten → `404` (kein stiller Fallback) |
 | Kein Bucket-Wissen | R2-Keys, Buckets und Presign-Secrets sind im Client unbekannt und bleiben es |
 
 ### 8.2 Darstellung
@@ -582,6 +614,24 @@ Der Client entscheidet das **nicht** selbst: Die API liefert die Fähigkeit
 (`capabilities.download: false`) bzw. lässt das Feld weg. Der Server blockiert zusätzlich
 (`403 download_not_allowed`), damit ein manipulierter Client nichts gewinnt.
 
+### 8.4 Bilder hinzufügen (Galerie)
+
+Galerien dürfen Bilder aufnehmen. Der Button ist **kein** freies UI-Recht: Die API liefert je Element
+und Prinzipal die Fähigkeit, der Client zeigt oder versteckt sie nur.
+
+| Aspekt | Festlegung |
+| --- | --- |
+| Auswahl | `<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple>` – **ein** Codepfad für Gerät (Fotoauswahl/Kamera-Sheet) und Desktop (Dateidialog) |
+| Varianten | Der Client erzeugt **`small`** (480 px lange Kante, JPEG q≈0.72) und **`medium`** (1600 px, q≈0.82) aus dem Original und lädt alle drei als Multipart-Felder `original`, `small`, `medium` |
+| Original | bleibt unverändert; nicht unterstützte Formate (z. B. HEIC) werden als JPEG (max. 2560 px) hochgeladen, weil die API nur `jpg/jpeg/png/gif/webp` + `pdf/txt` annimmt |
+| Rechte | `element.actions.upload.allowed`, `.delete.allowed`, `.moderate.allowed` kommen **ausschließlich** aus der API (Template-Regel × Prinzipal × Restkapazität); fehlt die Regel, gilt fail-closed |
+| Gäste | Upload nur mit PIN-Session; `afterUpload: "quarantine"` → `ownerOnly` + `pending` (nur der Owner sieht den Beitrag, der Gast sieht „Wartet auf Freigabe"), `afterUpload: "ready"` → `shared` |
+| Eigene Beiträge | Die erzeugende Session sieht ihre ausstehenden Beiträge samt Status; andere Gäste sehen sie nicht (serverseitige Ausnahme, dokumentiert in 3.3) |
+| Moderation | Freigeben/Ablehnen nur mit `actions.moderate.allowed` (Owner): Freigabe → `approved` + `shared`, Ablehnung → `rejected` + `ownerOnly` |
+| Grenzen | Original ≤ 25 MiB, `small` ≤ 512 KB, `medium` ≤ 3 MB, Gesamt ≤ 32 MiB; Überschreitung → `413`, voller Slot → `409 slot_full` |
+| Nach dem Upload | Nur das betroffene Element lädt seine Items neu (`GET …/elements/{id}/items`); kein Voll-Reload, kein Polling |
+| Barrierefreiheit | Button mit Textlabel, Fortschritt in `role="status"`, Fokus nach Erfolg auf die neue Kachel, Abbruch möglich |
+
 ---
 
 ## 9. Zustände der Ansicht
@@ -603,6 +653,10 @@ Der Client entscheidet das **nicht** selbst: Die API liefert die Fähigkeit
 | Vertragsfehler | Dokument ungültig | „Diese TAG-Ansicht ist derzeit nicht verfügbar." (ohne Details) |
 | Netzfehler/offline | `fetch` schlägt fehl | Hinweis + `Erneut versuchen`, App-Shell bleibt sichtbar |
 | Gesperrt (`suspended`) | Routing-Status | neutrale Meldung, keine Inhalte, kein Hinweis auf den Besitzer – auch für den Besitzer |
+| Zugang aus der Scanlist | gecachter Scan, Session gültig | Ansicht direkt, Badge „Zugang auf diesem Gerät" |
+| PIN gewechselt | Reentry nötig | Maske „Zugangscode erneut eingeben", kein Hinweis auf den Grund, **kein** neuer Scan |
+| Scan-Quittung fehlt/abgelaufen | Reentry → `404` | „Bitte den TAG erneut scannen." |
+| Zugang beendet | Session **und** Quittung widerrufen | neutrale Meldung; der Eintrag in der Scanlist bleibt, `Öffnen` deaktiviert |
 
 **Grundsatz:** Jede Fehlermeldung ist neutral und nennt **eine** Handlung (neu scannen, Code
 prüfen, erneut versuchen). Keine technischen Codes in der Oberfläche.
@@ -684,7 +738,7 @@ Zähler im Client.
 | --- | --- | --- |
 | AC-RND-01 | Ein Scan über die Scan-Domain führt nach `302` und Zugang zu genau **einem** Inhaltsaufruf und dann zur Ansicht | E2E |
 | AC-RND-02 | Nach Erfolg enthält die Adresszeile keine Bootstrap-Parameter mehr | E2E |
-| AC-RND-03 | Ein direkter Aufruf von `/tag/{tagId}` ohne Bootstrap endet in einer neutralen Meldung, ohne Inhaltsaufruf | Unit + E2E |
+| AC-RND-03 | Ein direkter Aufruf von `/tag/{tagId}` **ohne Bootstrap und ohne gültige Access-Session/Scan-Quittung** endet in einer neutralen Meldung, ohne Inhaltsaufruf | Unit + E2E |
 | AC-RND-04 | Fehlt die Sitzung, antwortet die API `404`; die App zeigt keine Inhalte | API + E2E |
 | AC-RND-05 | `view.vault.blocks` ist die einzige Quelle der Auswahl; Element ohne Block wird nicht gerendert | Unit |
 | AC-RND-06 | Block ohne `elements[]`-Eintrag rendert Klartext (`paragraphs`, `title`) | Unit |
@@ -707,7 +761,7 @@ Zähler im Client.
 | AC-RND-23 | Kontrast ≥ 4.5:1 auch bei eigenem TAG-Theme | manuell |
 | AC-RND-24 | Erstaufruf: LCP < 2,5 s (4G, kalt), ≤ 60 KB zusätzliches JS | Lighthouse |
 | AC-RND-25 | Diagnose-Metazeile und Log-Panel sind in Produktion nicht sichtbar | Review + E2E |
-| AC-RND-26 | Kein TAG-Inhalt in `localStorage`, `sessionStorage` oder IndexedDB | Unit + manuell |
+| AC-RND-26 | Kein TAG-**Inhalt** in `localStorage`, `sessionStorage` oder IndexedDB. Zulässig sind ausschließlich die Scanlist-Metadaten nach Verwaltungs-Spez §3.6 (`tagId`, Name, Features, Zeitpunkte, `scanStored`) – keine Blöcke, Items, Medien, PINs oder Tokens | Unit + manuell |
 | AC-RND-27 | Neuer Designer-Elementtyp bricht keine bestehende Ansicht (wird ausgelassen) | Unit |
 | AC-RND-28 | Öffentliche Scan-Links (QR, „Link teilen", Gästelink) nutzen die Scan-Domain, nie einen relativen Pfad; die Besitzer-Vorschau nutzt `/tags/{tagId}/preview` | Unit |
 | AC-RND-29 | Ältere Dokumente ohne `elements[]` bleiben lesbar (Klartext-Fallback) | Unit |
@@ -720,6 +774,14 @@ Zähler im Client.
 | AC-RND-36 | Ein Access-Cookie allein öffnet keinen Besitzer-Weg; eine Benutzer-Session allein keinen Scan-Weg | API |
 | AC-RND-37 | `GET /tags/{tagId}/content` und der Medien-Endpunkt akzeptieren Benutzer-Session **und** Access-Cookie, nie gemischt | API |
 | AC-RND-38 | Der ETag unterscheidet Prinzipal und Weg; eine Scanner-Antwort wird nie als `304` für eine Besitzer-Anfrage verwendet | API |
+| AC-RND-39 | Ein gespeicherter Scan öffnet `/tag/{tagId}` **ohne** Bootstrap, solange die Access-Session gültig ist | E2E |
+| AC-RND-40 | Ein PIN-Wechsel entwertet bestehende Sessions sofort (`404`), lässt die Scan-Quittung aber gültig | API |
+| AC-RND-41 | `POST …/access/reauth` stellt mit gültiger Quittung und richtiger PIN ein **neues** Token mit der owner-definierten TTL aus | API |
+| AC-RND-42 | Reentry ohne gültige Quittung → `404`, kein Inhaltsaufruf, kein Existenzhinweis | API |
+| AC-RND-43 | 5 Fehlversuche sperren 15 Minuten – auch beim Reentry; die Meldung bleibt neutral | API |
+| AC-RND-44 | Die Galerie lädt `small` in der Kachel, `medium` in der Großansicht; das Original wird nur für den Download verwendet | UI-Test |
+| AC-RND-45 | Der Upload-Button erscheint nur bei servergelieferter Capability; Gäste-Uploads respektieren `afterUpload` (quarantine/ready) | Unit + API |
+| AC-RND-46 | Unbekannte Varianten (`?variant=gross`) antworten `404`; es gibt keinen stillen Fallback auf das Original | API |
 
 
 ---
@@ -732,11 +794,15 @@ Zähler im Client.
 | **D-60** | Download im Free-Modus im UI | Client prüft `tier` / **API liefert `capabilities`** | **API liefert die Fähigkeit**, Client zeigt oder versteckt nur | Abschnitt 8.3 |
 | **D-61** | Diagnose-Metazeile (Revision/Elemente/Dateien) in Produktion | sichtbar / **ausgeblendet** | **ausgeblendet**, nur Staging | Abschnitt 13 |
 | **D-62** | Hero-Titel als `h1` vs. Panel-`h1` | zwei `h1` / **ein `h1`** | **ein `h1`** (Panel), Hero-Titel wird `h2` | Abschnitt 6 |
-| **D-63** | Bildvarianten | eine Größe / **`thumb`/`md`/`full`** | **drei Varianten**, `srcset` später | Abschnitt 8.1 |
+| **D-63** | Bildvarianten | eine Größe / **`small`/`medium`/original** | **drei Varianten**: `small` 480 px (Kachel), `medium` 1600 px (Hero/Großansicht), `original`; `srcset` in der Galerie | Abschnitt 8.1 |
 | **D-64** | Offline-Verhalten der TAG-Ansicht | letzter Stand aus Cache / **nichts** | **nichts** (nur App-Shell) | Abschnitt 10 |
 | **D-65** | `get-image-url` (Legacy) | beibehalten / ablösen | **ablösen** durch `items/{contentId}/media`, Legacy nur für Altcode | Abschnitt 8.1 |
 | **D-66** | Route der Besitzer-Vorschau | nur `/tag/{tagId}` mit Session / **eigene Route `/tags/{tagId}/preview`** | **eigene Route** für die Verwaltung; `/tag/{tagId}` bedient den Besitzer zusätzlich ohne Bootstrap (2.3, Fall 3) | Abschnitt 2.2 |
 | **D-67** | Vorrang bei Bootstrap **und** Session | Besitzer gewinnt / **Scan gewinnt** | **Scan gewinnt** (explizite Scan-Absicht), Besitzer bekommt einen Hinweis in die Verwaltung | Abschnitt 2.3 |
+| **D-69** | Cookie-Namensschema | ein Cookie für alle TAGs / **ein Cookie je TAG** | **ein Cookie je TAG** (`myqr24_tag_access_<tagId>`); der Legacy-Name `myqr24_tag_access` wird weiter gelesen | Abschnitt 2.5 |
+| **D-70** | PIN-Eingabe ohne neuen Scan | nur mit Bootstrap / **Scan-Quittung** | **Scan-Quittung** (`myqr24_tag_scan_<tagId>`, 180 Tage, `HttpOnly`, in D1 nur Hash), Reentry über `POST …/access/reauth`; **kein** Reentry allein über die `tagId` | Abschnitt 2.6 |
+| **D-71** | Sessiondauer des Gastzugangs | fest 30 Tage / **owner-definiert** | **owner-definiert je TAG** (`tag_pin_credentials.session_ttl_seconds`, 5 min … 90 Tage, Default 30 Tage) | Abschnitt 2.5 |
+| **D-72** | Upload-Fähigkeit in der Galerie | Client entscheidet / **API liefert `actions`** | **API liefert `actions.upload/delete/moderate`** je Prinzipal; Gäste-Uploads folgen `afterUpload` (`quarantine`/`ready`) | Abschnitt 8.4 |
 
 ---
 
@@ -746,6 +812,7 @@ Zähler im Client.
 | --- | --- | --- |
 | 1.0 | 2026-12-12 | Erste Fassung: Weg vom Scan zur Ansicht, Datenvertrag und Sichtbarkeit, Sicherheit (HTML/URL/Style/PIN/`no-store`), Raster und Theme, Elementkatalog, RichText, Medien inklusive Download-Regel, Zustände, PWA-Cache-Grenzen, Barrierefreiheit, Performance-Budgets, Akzeptanzkriterien AC-RND-01…30, Entscheidungen D-59…D-65 |
 | 1.1 | 2026-12-12 | **Zweiter Zugangsweg:** Kapitel 2 unterscheidet jetzt **Scan-Weg** (Edge-Router + Signatur, unverändert) und **Besitzer-Weg** (Benutzer-Session, ohne Signatur, Eigentumsprüfung serverseitig); Auswahlregeln (2.3), Vorrang des Scan-Wegs, Vorschau-Route `/tags/{tagId}/preview`, erweiterte Sichtbarkeitsregeln (3.3), Sitzungsvergleich (2.5), Medien-Credential (8.1), neue Zustände (9), AC-RND-31…38, D-66/D-67 |
+| 1.2 | 2026-12-17 | **Gespeicherter Scan, Pin-Reentry und Medienvarianten:** Cookie je TAG (`myqr24_tag_access_<tagId>`), owner-definierte Sessiondauer, sofortiger Widerruf aller PIN-Sessions bei PIN-Wechsel (`pin_version`); neue **Scan-Quittung** (`myqr24_tag_scan_<tagId>`) und `POST …/access/reauth` für die PIN-Eingabe ohne neuen Scan (2.3 Fall 8/9, 2.5, **2.6**, 4.4, 9); Bildvarianten `small`/`medium`/`original` (8.1), Galerie-Upload über servergelieferte `actions` inkl. Gäste-Moderation (**8.4**); AC-RND-03/26 präzisiert, AC-RND-39…46 ergänzt; D-63 revidiert, D-69…D-72 ergänzt |
 
 ---
 

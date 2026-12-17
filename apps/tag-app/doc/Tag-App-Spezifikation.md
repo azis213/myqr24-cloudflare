@@ -1,7 +1,7 @@
 # Spezifikation: myQR24 TAG-App – TAG-Verwaltung
 
-**Version:** 1.1
-**Stand:** 2026-12-12
+**Version:** 1.2
+**Stand:** 2026-12-17
 **Status:** Konzept zur Abstimmung (Struktur verbindlich, Preise und Grenzen sind Konfiguration)
 **Gilt für:** `apps/tag-app` – TAG-Erstellung, TAG-Verwaltung, Tarifdarstellung, Checkout-Vorbereitung
 **Vorgänger:** [`Plattform-Spezifikation.md`](../../home-app/doc/Plattform-Spezifikation.md) Kapitel 12
@@ -34,6 +34,7 @@ unter `apps/tag-app/src/rendering/`.
 | Bereich | Ergebnis |
 | --- | --- |
 | Zugang | Wer darf was ohne Anmeldung sehen; wie führt der Weg in die angemeldete App (PKCE-Handoff, Rückweg nach der Anmeldung) |
+| Scanlist | Geräteseitige Liste der gespeicherten Scans (`/scanlist`): Sortierung nach Datum, optionale Gruppierung nach Features, Öffnen nur mit gültigem Token, PIN-Reentry ohne neuen Scan |
 | Navigation | Feste Seitenleiste links auf dem Desktop, Drawer auf dem Gerät; Menüpunkte `Meine Tags`, `TAG erstellen`, `Tarife`, `Zahlungen`, `Einstellungen`, `Benachrichtigungen`, `Hilfe` |
 | Meine Tags | Gruppen nach Zustand, Suche, Sortierung, Filter, Kachel, Zustände, Mobilverhalten |
 | TAG erstellen | Vier-Schritt-Assistent: **Typ → Details → Tarif → Prüfen**, je TAG-Art unterschiedliche Detailfelder |
@@ -78,8 +79,9 @@ unter `apps/tag-app/src/rendering/`.
 | **TAG-Speicher** | Belegter Speicher des TAGs (Medien in R2) gegen die Grenze der Stufe plus Erweiterungen |
 | **Test-Slot** | Genau ein Free-TAG pro Konto darf gleichzeitig `active` sein |
 | **Entwurf** (`draft`) | TAG-Datensatz ohne abgeschlossene Zahlung; nicht öffentlich, jederzeit löschbar |
-| **Cache-TAG** | Ein im Browser des Geräts gescannter TAG, der (noch) keinem Konto gehört – Phase 2 |
-| **Übernahme** | Ein Cache-TAG wird in das Konto übertragen (Claim/Transfer), Phase 2 |
+| **Scanlist** | Geräteseitige Liste der gespeicherten Scans (`/scanlist`, 3.6) – nur Metadaten, keine Inhalte, keine Tokens |
+| **Cache-TAG / Scanlist-Eintrag** | Ein im Browser des Geräts gescannter TAG, der (noch) keinem Konto gehört; in v1 in der Scanlist sichtbar, Übernahme (G2) folgt Phase 2 |
+| **Übernahme** | Ein Scanlist-Eintrag wird in das Konto übertragen (Claim/Transfer), Phase 2 |
 | **Beleg** | `payment_intents` + `payment_events` eines Kaufs, in Staging mit Kennzeichen `SIMULATION` |
 
 
@@ -104,28 +106,31 @@ Besitzer braucht.
 
 ### 3.2 Ohne Anmeldung (Gast) – Stufenplan
 
-Der Gast-Modus ist bewusst **zweistufig**, damit v1 klein bleibt:
+Der Gast-Modus ist bewusst **gestuft**: v1 enthält G0 (keine Verwaltung ohne Anmeldung) und die
+Scanlist G1; Übernahme (G2) und lokale TAG-Erstellung (G3) folgen später.
 
 | Stufe | Umfang | Status |
 | --- | --- | --- |
 | **G0 (v1)** | Keine Verwaltung ohne Anmeldung. `/tags*` leitet auf die Anmeldung um und kehrt danach an die gewünschte Stelle zurück. Öffentliche TAG-Ansicht `/tag/{tagId}` funktioniert ohne Konto (bestehendes Rendering). **Eigene TAGs** sieht der Besitzer angemeldet ohne Scan über `/tags/{tagId}/preview` (Rendering-Spez §2.2). | **v1** |
-| **G1 (Phase 2)** | Lokale Liste der **im Browser gescannten TAGs** (Cache-TAGs) mit den öffentlichen Daten, die der Scan ohnehin geliefert hat. Klar gekennzeichnet als „nur auf diesem Gerät". Kein Erstellen, kein Bearbeiten, kein Bezahlen. | geplant |
-| **G2 (Phase 2)** | **Übernahme** einzelner Cache-TAGs in das angemeldete Konto (explizit per Knopfdruck, mit Bestätigung und Ergebnisliste) | geplant |
+| **G1 (v1) – Scanlist** | Geräteseitige Liste **aller gespeicherten Scans** unter `/scanlist` (3.6): Metadaten je Scan, sortierbar nach Datum, optional gruppiert nach Features. Öffnen nur mit gültigem Access-Token; für PIN-TAGs nach PIN-Eingabe ohne neuen Scan. Kein Erstellen, kein Bearbeiten, kein Bezahlen. | **v1** |
+| **G2 (Phase 2)** | **Übernahme** einzelner Scanlist-Einträge in das angemeldete Konto (explizit per Knopfdruck, mit Bestätigung und Ergebnisliste) | geplant |
 | **G3 (Phase 3)** | „Meine TAGs" aus lokal gespeicherten, selbst erstellten TAGs ohne Konto | zurückgestellt |
 
 **Verbindliche Regeln für G1/G2 (schon jetzt festgelegt, damit nichts falsch wächst):**
 
-1. Ein Cache-TAG liegt in **IndexedDB** (`myqr24.tags`), nie in einem Cookie und nie im
-   Service-Worker-Cache; er verschwindet mit „Gerät vergessen" restlos.
-2. Ein Cache-TAG ist **kein** TAG im Sinne der Verwaltung: keine Stufe, keine Quote, keine
-   Aktionen außer „ansehen" und „in Konto übernehmen".
-3. Ein Gerät kann nur TAGs anbieten, deren öffentliche Sichtbarkeit es beim Scan erhalten hat;
-   private, gesperrte oder abgelaufene TAGs erscheinen nicht in der Liste.
+1. Ein Scanlist-Eintrag (Cache-TAG) liegt in **IndexedDB** (`myqr24.tags`), nie in einem Cookie und
+   nie im Service-Worker-Cache; er verschwindet mit „Gerät vergessen" restlos.
+2. Ein Scanlist-Eintrag ist **kein** TAG im Sinne der Verwaltung: keine Stufe, keine Quote. Erlaubte
+   Aktionen im Gast-Modus sind ausschließlich `ansehen`, `PIN erneut eingeben`, `aus Liste
+   entfernen` und `in Konto übernehmen` (G2) – kein Erstellen, Bearbeiten, Bezahlen.
+3. Ein Gerät kann nur TAGs anbieten, deren Sichtbarkeit es beim Scan erhalten hat. Verweigert der
+   Server den Zugang (`404`, PIN gewechselt, TAG gesperrt oder deaktiviert), bleibt der Eintrag
+   sichtbar, ist aber nicht öffenbar und wird als „Zugang beendet" gekennzeichnet.
 4. **Erstellen ist ohne Anmeldung nie möglich.** Der Knopf `TAG erstellen` ist im Gast-Modus
    sichtbar, führt aber immer zuerst zur Anmeldung (3.4).
 5. Die Übernahme (G2) ist ein **Claim**: sie braucht die Berechtigung des Besitzers (Claim-PIN
    oder bestehender Login am Zielkonto) und ist damit serverseitig entscheidbar, nicht im Client.
-6. Nach erfolgreicher Übernahme wird der Cache-Eintrag gelöscht; ein zweiter Übernahmeversuch
+6. Nach erfolgreicher Übernahme wird der Scanlist-Eintrag gelöscht; ein zweiter Übernahmeversuch
    liefert `already_owned`.
 
 ### 3.3 Was ohne Anmeldung auf keinen Fall passiert
@@ -137,8 +142,9 @@ Der Gast-Modus ist bewusst **zweistufig**, damit v1 klein bleibt:
 | Tarife ansehen | **ja** – öffentlich, cachebar (gleiche Daten wie `home-app`) |
 | Öffentliche TAG-Seite ansehen | ja – bestehendes Rendering |
 | Konto, Zahlungen, Belege | nein |
-| Cache-TAG ansehen | ja (G1) |
-| Cache-TAG übernehmen | ja, aber die Übernahme verlangt Anmeldung (G2) |
+| Scanlist anzeigen (`/scanlist`) | **ja** – nur geräteseitige Metadaten, ohne Anmeldung |
+| TAG aus der Scanlist öffnen | ja – **nur** mit gültigem Access-Token; PIN-TAGs nach PIN-Eingabe ohne neuen Scan (3.6) |
+| Scanlist-Eintrag übernehmen (G2) | ja, aber die Übernahme verlangt Anmeldung (G2) |
 
 Begründung: Erstellen ist ein **Ausgabevorgang** (Vorratsblock, `tag_issuance_counter`,
 `tag_ownership`) und damit ein schreibender, quotengebundener Akt. Ein anonymer Ausgabepfad wäre
@@ -187,10 +193,76 @@ vorbelegtem Tarif; Schritt 1 bleibt über den Schrittweg erreichbar.
 | `sessionStorage` `myqr24.pkce` | `verifier`, `state`, `returnTo` | bis zum Tausch |
 | `localStorage` `myqr24.draft.<art>` | Assistent-Entwurf (Schritt, Felder) | 7 Tage, „Entwurf verwerfen" löscht |
 | `localStorage` `myqr24.ui.tags` | Gruppen auf/zu, Sortierung, Ansicht | bis zum Zurücksetzen |
-| IndexedDB `myqr24.tags` | Cache-TAGs (G1) | bis „Gerät vergessen" |
+| IndexedDB `myqr24.tags` | **Scanlist**-Einträge (Metadaten je Scan, 3.6) | bis Eintrag entfernt oder „Gerät vergessen" |
 
 **Nichts davon** enthält Preise, Stufen, Quoten oder Berechtigungen als Entscheidungsgrundlage –
-nur Anzeigezustand.
+nur Anzeigezustand. Die Scanlist enthält **keine** Inhalte, **keine** Tokens und **keine** PIN-Werte;
+Tokens liegen ausschließlich in `HttpOnly`-Cookies.
+
+### 3.6 Scanlist `/scanlist` (G1)
+
+Die Scanlist ist die **geräteseitige Übersicht aller gespeicherten Scans**. Sie ist keine
+Verwaltung und keine Zugriffsberechtigung: Sie zeigt nur TAGs, die dieses Gerät bereits geöffnet
+hat, und jede Ansicht prüft weiterhin serverseitig das Access-Token.
+
+**Speicher (verbindlich):** IndexedDB `myqr24.tags`, **ein Eintrag je `tagId`** (ein erneuter Scan
+aktualisiert den Eintrag, er dupliziert ihn nicht). Gespeichert werden ausschließlich Metadaten:
+
+| Feld | Bedeutung |
+| --- | --- |
+| `tagId` | gescannter TAG |
+| `displayName`, `presentation` | Anzeige aus `view.tag` |
+| `enabledFeatures[]` | Feature-Gruppierung (`vault`, `lost-found`, `guestbook`, `check-in`) |
+| `art` | TAG-Art, nur wenn die API sie liefert |
+| `mode` | `pin` (nach PIN bestätigt) oder `public` |
+| `scannedAt`, `lastOpenedAt` | ISO-Zeitpunkte für Sortierung und Anzeige |
+| `sessionExpiresAt` | Ende der Access-Session (Anzeige, keine Entscheidung) |
+| `scanStored` | `true`, wenn das Gerät eine Scan-Quittung für den PIN-Reentry besitzt |
+
+**Nicht gespeichert:** Blockinhalte, Items, Medien, Theme, RichText, PIN-Werte und **keine**
+Tokens. Tokens liegen ausschließlich in `HttpOnly`-Cookies (`myqr24_tag_access_<tagId>`,
+`myqr24_tag_scan_<tagId>`); die Scanlist enthält nur Verweise.
+
+**Sortierung und Gruppierung** (URL-Zustand `?sort=&group=`, teilbar und mit funktionierendem
+Zurück-Button):
+
+| Wert | Wirkung |
+| --- | --- |
+| `sort=date` (Default) | `lastOpenedAt` absteigend, Fallback `scannedAt` |
+| `sort=scanned` | `scannedAt` absteigend |
+| `group=feature` | Gruppen in fester Reihenfolge `vault` → `lost-found` → `guestbook` → `check-in`; ein TAG mit mehreren Features erscheint in der Gruppe seines **ersten** Features, die weiteren als Chips |
+| `group=none` (Default) | flache Liste |
+
+**Öffnen:** Ein Eintrag ist genau dann öffenbar, wenn
+
+- `sessionExpiresAt > jetzt` (gültige Access-Session), **oder**
+- `mode = "pin"` **und** `scanStored = true`: dann führt der Eintrag in die PIN-Maske
+  („Zugangscode erneut eingeben", Rendering-Spez §2.6) und stellt nach gültiger PIN ein **neues**
+  Token aus – **ohne** neuen Scan.
+
+Andernfalls ist `Öffnen` deaktiviert und der Eintrag zeigt „Der Zugang ist abgelaufen – TAG erneut
+scannen". Ein Eintrag ohne Zugang wird **nicht** automatisch gelöscht; er bleibt als Erinnerung,
+bis der Nutzer ihn entfernt.
+
+**Aktionen je Eintrag:** `Öffnen` · `PIN erneut eingeben` · `Aus Liste entfernen`.
+`Aus Liste entfernen` löscht den lokalen Eintrag und widerruft Session **und** Scan-Quittung
+serverseitig (`POST /api/v1/tags/{tagId}/access/revoke`). Am Seitenfuß steht
+`Alle Scans von diesem Gerät entfernen` (= „Gerät vergessen", löscht IndexedDB `myqr24.tags` restlos).
+
+**Zustände:**
+
+| Zustand | Anzeige |
+| --- | --- |
+| Laden | Skeletons in Listenform, kein Vollbild-Spinner |
+| Leer | „Noch kein TAG gescannt" + Hinweis, wie ein TAG gescannt wird |
+| Zugang beendet | Eintrag bleibt, Badge „Zugang beendet", `Öffnen` deaktiviert, `PIN erneut eingeben` nur bei `scanStored` |
+| TAG gesperrt (`suspended`) | Eintrag bleibt, Badge „gesperrt", kein Inhalt, kein Support-Detail |
+| Offline / API nicht erreichbar | Liste bleibt lesbar (Metadaten), alle `Öffnen`-Aktionen deaktiviert |
+| Gerät vergessen | Liste leer, IndexedDB `myqr24.tags` gelöscht |
+
+**Abgrenzung:** keine Empfehlung, kein Ranking, keine Zählung im Client, kein Export der Liste,
+keine Anmeldung nötig und keine Anmeldung möglich. Wer die Scanlist sieht, sieht **keine** Inhalte –
+nur Namen und Zeitpunkte. Das ist Absicht (Rendering-Spez §4.5).
 
 
 ---
@@ -241,7 +313,7 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 | --- | --- |
 | Links | Burger (nur Gerät) → öffnet den Drawer |
 | Mitte | Seitentitel der aktuellen Route (nicht in der Seitenleiste doppelt) |
-| Rechts | Umgebungs-Label (`Staging · TAG-App`), Konto-Menü (Anmelden bzw. Avatar) |
+| Rechts | Umgebungs-Label (`Staging · TAG-App`), `Scanlist` (nur wenn mindestens ein Scan gespeichert ist), Konto-Menü (Anmelden bzw. Avatar) |
 | Nicht vorhanden | globale Suche, Benachrichtigungsglocke (beides später; kein Platzhalter) |
 
 ### 4.3 Routen
@@ -249,6 +321,7 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 | Route | Seite | Auth | Quelle |
 | --- | --- | --- | --- |
 | `/` | öffentliche Startseite der App (bestehend: PWA-Installation, Testfälle) | nein | bestehend |
+| `/scanlist` | **Scanlist** (3.6): gespeicherte Scans, sortier- und gruppierbar (`?sort=&group=`) | nein | neu |
 | `/tags` | **Meine Tags** (5) | ja | neu |
 | `/tags/new` | **TAG erstellen**, Assistent (6); `?art=&tier=&step=` | ja | neu |
 | `/tags/{tagId}` | TAG-Übersicht (7.3–7.7) | ja | neu |
@@ -268,6 +341,8 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 Regeln: Alle Verwaltungsrouten sind **SPA-Routen** mit Pages-Fallback (`_redirects`), teilen sich
 die Seitenleiste und tragen den URL-Zustand (`?q=&sort=&status=&art=&region=&free=`).
 Nicht angemeldet → `302 /auth/start?returnTo=<aktueller Pfad inkl. Query>`.
+**Ausnahme:** `/scanlist` ist **öffentlich** und gehört **nicht** zur Verwaltung – sie zeigt
+ausschließlich geräteseitige Metadaten (3.6) und keine Inhalte.
 
 ### 4.4 Zustände, die jede Seite kennt
 
@@ -351,7 +426,7 @@ Zustand, und kommt von hier in jede Detailansicht.
 | Fehler | `Liste konnte nicht geladen werden.` + `Erneut versuchen` |
 | Gesperrt (`suspended`) | Zeile sichtbar, Hauptbutton wird `Details` |
 | Free-Slot belegt | bei `dormant`: `Test-Slot belegt – Aktivieren, sobald frei` |
-| Nur Cache-TAGs (G1) | Hinweisleiste `Diese TAGs liegen nur auf diesem Gerät.` + `In Konto übernehmen` |
+| Keine TAGs im Konto, aber Scans auf dem Gerät | Hinweisleiste `Auf diesem Gerät liegen Scans.` + Link zu `/scanlist` (3.6); Übernahme folgt mit G2 |
 
 ### 5.5 Mobil
 
@@ -619,7 +694,7 @@ Die `Übersicht` nutzt für **alle** Arten dasselbe Raster: **Kennzahlblock link
 | Seite | Inhalt (aus Kapitel 12 übernommen, unverändert gültig) |
 | --- | --- |
 | `Inhalte` | Blöcke (`Kopfbereich`, `Text`, `Galerie`, `Dokumente`, `Link`, `Verlauf`, `Hinweis`, `Kontakt`), Sichtbarkeit, Reihenfolge, Verlauf unveränderlich, Veröffentlichen als neue Revision |
-| `Zugriff` | Owner-PIN setzen/ändern, Besucher-PIN, Freigabe (`Nur geteilte`/`Auch private`, 15 Min.), Liste der letzten Freigaben |
+| `Zugriff` | Owner-PIN setzen/ändern; **Gastzugang (PIN)** mit **Sessiondauer** (1 h / 6 h / 24 h / 7 d / 30 d / 90 d, Default 30 d), Aktionen `Speichern & Gäste abmelden`, `PIN entfernen`; Freigabe (`Nur geteilte`/`Auch private`, 15 Min.), Liste der letzten Freigaben |
 | `Besitz` | `Du besitzt diesen TAG.` + `TAG übergeben`, erzeugte Übergabe-PIN, angenommene Übergabe, Claim ausstehend |
 | `Einstellungen` | Name, Untertitel, Art-Felder, Benachrichtigungen je Ereignis, Gefahrenzone (`TAG löschen` bei `draft` sofort) |
 
@@ -944,6 +1019,25 @@ Neu für die Verwaltung:
 | `GET /api/v1/payments` | Belege (`SIMULATION`-Kennzeichen) | Bearer |
 | `POST /api/v1/claim` | Claim-PIN einlösen (Besitz übernehmen) | Bearer |
 | `POST /api/v1/logout` | IdP-Session und Token beenden | Bearer |
+| `GET /api/v1/tags/{tagId}/access` | Gastzugang lesen: `{ protectionMode, pinConfigured, sessionTtlSeconds }` – **nie** Hash, **nie** PIN | Bearer |
+| `PUT /api/v1/tags/{tagId}/access/pin` | Gast-PIN setzen/ändern **und Sessiondauer** festlegen (`{ pin?, sessionTtlSeconds? }`); PIN-Wechsel widerruft alle PIN-Sessions | Bearer |
+| `DELETE /api/v1/tags/{tagId}/access/pin` | PIN entfernen; widerruft PIN-Sessions **und** Scan-Quittungen | Bearer |
+| `POST /api/v1/tags/{tagId}/access/reauth` | PIN-Reentry aus der Scanlist (`{ pin }`, Scan-Quittung als Cookie) → **neues** Session-Token, kein neuer Scan | Scan-Quittung |
+| `POST /api/v1/tags/{tagId}/access/revoke` | Session und Scan-Quittung dieses Geräts widerrufen (`204`) | Access-Cookie |
+
+**Sitzungen des Gastzugangs (verbindlich):**
+
+- Cookie **je TAG**: `myqr24_tag_access_<tagId>` (`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api`);
+  Laufzeit aus `tag_pin_credentials.session_ttl_seconds` (5 min … 90 Tage, Default 30 Tage). Mehrere
+  Gäste-TAGs auf einem Gerät überschreiben sich dadurch nicht.
+- **PIN-Wechsel** erhöht `pin_version`: alle PIN-Sessions werden sofort ungültig (`404`) und bleiben
+  es – ein **neuer Scan ist nicht nötig**, der Reentry über die Scanlist stellt ein neues Token aus.
+- **Scan-Quittung** `myqr24_tag_scan_<tagId>` (`HttpOnly`, 180 Tage, in D1 nur als Hash) erlaubt den
+  Reentry; sie wird bei PIN-Entfernung, Wechsel des Schutzmodus, `access_version`-Reset und
+  TAG-Löschung widerrufen. Ohne Quittung bleibt der Scan-Weg der einzige Zugang.
+- **Sperre:** 5 Fehlversuche je TAG und Client → 15 Minuten; gilt für den Scan-Weg **und** den Reentry.
+- **Neutralität:** falscher PIN, Sperre, fehlende Quittung und unbekannte `tagId` antworten identisch
+  `404` ohne Body.
 
 **Format (Auszug `GET /api/v1/tags`):**
 
@@ -986,6 +1080,10 @@ System of Record ein – sie nutzt die Tabellen aus dem Anhang der Plattform-Spe
 | `tag_stats`, `tag_views_daily` | Kennzahlen der Übersicht |
 | `payment_intents`, `payment_events` | Belege, Simulation, Idempotenz |
 | `tag_content`, `tag_content_items` | Inhalte (bestehend) |
+| `tag_content_element_items` | Zuordnung Item ↔ Element **mit Beitragenden** (`contributor_kind`, `contributor_session_id`, `contributor_label`) und `moderation_state` (bestehend, erweitert) |
+| `tag_pin_credentials` | Gast-PIN (`pin_hash`, `pin_version`) **und** `session_ttl_seconds` (vom Owner bestimmt) |
+| `tag_access_sessions` | Access-Sessions je TAG (`scope`, `access_version`, `pin_version`, `expires_at`, `revoked_at`) |
+| `tag_scan_receipts` | Scan-Quittungen für den PIN-Reentry (`token_hash`, `access_version`, `expires_at`, `revoked_at`, `last_used_at`) |
 | `lost_found_reports` | Meldungen (bestehend) |
 | `notification_outbox`, `push_subscriptions` | Benachrichtigungen (bestehend) |
 
@@ -993,7 +1091,8 @@ Neue KV-Dokumente (Konfiguration, keine Zustände): `price-tiers`, `feature-conf
 `issuance-blocks` – alle bereits in der Matrix definiert. **Kein** KV-Eintrag pro TAG.
 
 Clientseitig (nur Anzeigezustand): `myqr24.session`, `myqr24.pkce`, `myqr24.draft.<art>`,
-`myqr24.ui.tags`, IndexedDB `myqr24.tags` (G1).
+`myqr24.ui.tags`, IndexedDB `myqr24.tags` (Scanlist, 3.6 – **nur Metadaten**, keine Inhalte,
+keine Tokens).
 
 ---
 
@@ -1012,6 +1111,10 @@ Clientseitig (nur Anzeigezustand): `myqr24.session`, `myqr24.pkce`, `myqr24.draf
 | Caching | `no-store` für alle Verwaltungsantworten; Tarife öffentlich mit kurzer TTL |
 | Audit | `ownership_events`, `payment_events`, `management_outbox` – keine Inhalte, keine Preise im Audit |
 | Datensparsamkeit | `tag_views_daily` zählt Zugriffe, keine Personen; Push-Subscriptions bleiben in der Edge |
+| Scanlist | Nur Metadaten in IndexedDB `myqr24.tags`; **keine** Inhalte, Tokens oder PINs; keine Berechtigung, kein Export; `Gerät vergessen` löscht restlos |
+| PIN-Sessions | Cookie **je TAG** (`HttpOnly`), `pin_version` und `access_version` im Datensatz; PIN-Wechsel entwertet alle PIN-Sessions sofort; Sperre 5 Versuche / 15 Minuten gilt auch beim Reentry |
+| Scan-Quittung | Zufallstoken nur im `HttpOnly`-Cookie, in D1 nur `token_hash`; Widerruf bei PIN-Entfernung, Wechsel des Schutzmodus, `access_version`-Reset und TAG-Löschung |
+| Reentry-Neutralität | Falscher PIN, Sperre, fehlende Quittung und unbekannte `tagId` sind ununterscheidbar `404` |
 
 ---
 
@@ -1047,7 +1150,7 @@ Seitenleiste; sie wandert in die Fußzeile.
 | **T5 – Detail** | Kopf, Unter-Navigation, Übersichten je Art, `GET /api/v1/tags/{id}/dashboard` | TAG-Detail vollständig | T3, T4 |
 | **T6 – Checkout** | `purchase`, `/staging/checkout`, Zustände `draft`/`pending`, `/zahlungen` | kostenpflichtiger TAG live | T4, Zahlungsmodell (vorhanden) |
 | **T7 – Feinschliff** | Benachrichtigungen, `/einstellungen`, Barrierefreiheit, Lasttest, Doku | abnahmefähig | T1–T6 |
-| **T8 – Gast (Phase 2)** | Cache-TAGs (G1), Übernahme (G2) | ohne Konto sehen, mit Konto übernehmen | T3, T6 |
+| **T8 – Gast** | Scanlist (G1, **v1**) und Übernahme (G2, Phase 2) | ohne Konto sehen, mit Konto übernehmen | T3, T6 |
 
 Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T7.
 
@@ -1080,7 +1183,6 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-21 | Unter-Navigation blendet nicht zutreffende Punkte aus (`Freigaben` unter Premium) | UI-Test |
 | AC-TAG-22 | Alle Kennzahlen kommen aus **einer** Dashboard-Antwort | Netzwerk-Test |
 | AC-TAG-23 | Speicherbalken färbt ab 80 % und markiert 100 %, Zahl immer als Text | UI-Test |
-
 | AC-TAG-24 | Klick auf einen Tarif in `/tarife` führt angemeldet zu `/tags/new` mit vorbelegter Stufe | E2E |
 | AC-TAG-25 | Klick auf einen Tarif auf der Startseite (nicht angemeldet) führt nach der Anmeldung auf Schritt 2 des Assistenten | E2E |
 | AC-TAG-26 | Startseite und TAG-App zeigen für dasselbe `configVersion` identische Stufen, Preise, Laufzeiten und Feature-Texte | Vertragstest |
@@ -1097,7 +1199,13 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-37 | 1.000 TAGs im Konto: Liste p95 < 300 ms, Pagination 20 | Lasttest |
 | AC-TAG-38 | Tastaturbedienung: Seitenleiste, Assistent, Filter und Gruppen ohne Maus | manuell + a11y |
 | AC-TAG-39 | Mobile Ansicht ohne horizontales Scrollen, Touch-Ziele ≥ 44 px | manuell |
-| AC-TAG-40 | Cache-TAGs (Phase 2) sind sichtbar als „nur auf diesem Gerät" markiert und nicht bearbeitbar | E2E (T8) |
+| AC-TAG-40 | Gespeicherte Scans erscheinen unter `/scanlist` als „nur auf diesem Gerät", ohne Inhalte und ohne Tokens, und sind nicht bearbeitbar | E2E |
+| AC-TAG-41 | `/scanlist` sortiert nach Datum (`lastOpenedAt` absteigend, Fallback `scannedAt`) und gruppiert nach Features in fester Reihenfolge (`vault` → `lost-found` → `guestbook` → `check-in`; erstes Feature gewinnt) | UI-Test |
+| AC-TAG-42 | Ein Scan ohne gültiges Token ist nicht öffenbar und zeigt „Zugang abgelaufen"; der Eintrag bleibt sichtbar | UI-Test |
+| AC-TAG-43 | Nach PIN-Wechsel führt `PIN erneut eingeben` aus `/scanlist` **ohne neuen Scan** zu einem neuen Token und zur Ansicht | E2E |
+| AC-TAG-44 | 5 falsche PIN-Eingaben sperren den Zugang 15 Minuten – auch beim Reentry – mit neutraler Meldung | API + E2E |
+| AC-TAG-45 | `Aus Liste entfernen` löscht den Eintrag lokal und widerruft Session **und** Scan-Quittung serverseitig | E2E |
+| AC-TAG-46 | Die Scanlist enthält ausschließlich Metadaten (keine Blockinhalte, Medien, PINs oder Tokens); `Gerät vergessen` leert IndexedDB `myqr24.tags` restlos | Unit + manuell |
 
 ---
 
@@ -1113,7 +1221,8 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | **D-55** | Free-Aufbewahrung bei geringem Speicher | 14 / 30 / **60 Tage** | **60 Tage** als Obergrenze, 14 Tage Standard | Matrix |
 | **D-56** | TAG löschen | sofort / nur `draft` sofort, sonst Frist | **nur `draft` sofort**, sonst 14 Tage Frist mit Bestätigung | T5 |
 | **D-57** | Seitenleiste im Gast-Modus | ausblenden / sichtbar mit Anmelde-Redirect | **sichtbar** (Orientierung), Aktionen führen zur Anmeldung | T1 |
-| **D-58** | Cache-TAGs (G1) | v1 / Phase 2 | **Phase 2** (T8), v1 ohne Cache-Anzeige | T8 |
+| **D-58** | Scanlist (G1) | v1 / Phase 2 | **v1**: `/scanlist` mit Metadaten, Sortierung nach Datum, optionaler Feature-Gruppierung; Öffnen nur mit gültigem Token | 3.6 |
+| **D-68** | Gruppierung der Scanlist | Datum / Feature / TAG-Art | **Datum als Default, Feature-Gruppen optional** (`?group=feature`), TAG-Art nur als Chip | 3.6 |
 
 
 ---
@@ -1124,6 +1233,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | --- | --- | --- |
 | 1.0 | 2026-12-12 | Erste Fassung: Kapitel 12 der Startseiten-Spezifikation übernommen und auf die TAG-App übertragen; Seitenleiste, Gast-Stufenplan (G0–G3), Vier-Schritt-Assistent je TAG-Art, TAG-Detail mit **TAG-Speicher**, gemeinsame Tarifdarstellung (Modell + CSS + zwei Renderer), Checkout-Sicht, Laufzeit-/Löschregeln, API- und Datenmodell, Akzeptanzkriterien AC-TAG-01…40, Entscheidungen D-50…D-58 |
 | 1.1 | 2026-12-12 | **Besitzer-Vorschau ohne Scan:** eigene TAGs dürfen mit der Benutzer-Session über `/tags/{tagId}/preview` angezeigt werden (Route 4.3, Aktion 7.1, Zugang 3.1); fremde TAGs und nicht angemeldete Besucher brauchen weiterhin den Scan-Weg über den Edge-Router (Rendering-Spez §2) |
+| 1.2 | 2026-12-17 | **Scanlist statt Cache-TAGs (Phase 2):** `/scanlist` als v1-Übersicht aller gespeicherten Scans (nur Metadaten in IndexedDB `myqr24.tags`), Sortierung nach Datum, optionale Gruppierung nach Features; Öffnen nur mit gültigem Access-Token, PIN-Reentry **ohne neuen Scan** (3.6, 3.2, 3.3, 3.5, 4.2, 4.3, 7.8, 11, 12); Gastzugang mit owner-definierter Sessiondauer und sofortigem Session-Widerruf bei PIN-Wechsel; AC-TAG-40 neu gefasst, AC-TAG-41…46 ergänzt; D-58 revidiert, D-68 ergänzt |
 
 ---
 

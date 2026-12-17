@@ -1,9 +1,32 @@
 # Dokumente der TAG-App
 
+- [Tag-App-Spezifikation](./Tag-App-Spezifikation.md) – Verwaltung und Gast-Ansicht (AC-TAG-*)
+- [Tag-Rendering-Spezifikation](./Tag-Rendering-Spezifikation.md) – zwei Zugangswege, Elemente, Sicherheit
+- [Umsetzungsplan](./Umsetzungsplan.md) – Etappen T0–T9, Umsetzungsstand, Deployment
+- [Deploy-Skript](../scripts/deploy-tag-app.ps1) – Gates, Migration, Worker + Pages, Smoke
+- [Konfiguration](../config) – `price-tiers`, `feature-config`, `addons` (KV-Seed)
+
+## Deployment (Staging)
+
+```pwsh
+# Vorpruefung, Gates, Herunterladen der Konfiguration und Deploy in einem Schritt
+pwsh -NoProfile -File apps/tag-app/scripts/deploy-tag-app.ps1 -Target staging -SeedConfig
+
+# Nur pruefen (kein Upload)
+pwsh -NoProfile -File apps/tag-app/scripts/deploy-tag-app.ps1 -Target staging -DryRun
+```
+
+Das Skript bricht vor jedem Upload ab, wenn Typpruefung, Build oder Tests rot sind,
+wenn die Worker-Bindings nicht aufloesbar sind oder die SPA ohne `_redirects` gebaut
+wurde. `-Migrate` wendet fehlende Migrationen an; die Markertabelle `tag_ownership`
+verhindert ein doppeltes Ausfuehren der nicht-idempotenten Migration 0002. Danach
+prueft `scripts/smoke-admin.mjs` die Staging-Domain (`npm run smoke:admin`).
+
+
 | Dokument | Inhalt |
 | --- | --- |
-| [`Tag-App-Spezifikation.md`](Tag-App-Spezifikation.md) | **TAG-Verwaltung**: Zugang, Seitenleiste, Meine Tags, TAG-Assistent, TAG-Detail, Tarife, Checkout, Laufzeit, API, Akzeptanzkriterien |
-| [`Tag-Rendering-Spezifikation.md`](Tag-Rendering-Spezifikation.md) | **TAG-Rendering** (öffentliche Ansicht `/tag/{tagId}`): Scan-Weg, Datenvertrag, Sichtbarkeit, Sicherheit, Raster/Theme, Elemente, RichText, Medien, Zustände, PWA-Cache, Barrierefreiheit |
+| [`Tag-App-Spezifikation.md`](Tag-App-Spezifikation.md) | **TAG-Verwaltung**: Zugang, Seitenleiste, Meine Tags, **Scanlist `/scanlist`**, TAG-Assistent, TAG-Detail, Tarife, Checkout, Laufzeit, API, Akzeptanzkriterien |
+| [`Tag-Rendering-Spezifikation.md`](Tag-Rendering-Spezifikation.md) | **TAG-Rendering** (öffentliche Ansicht `/tag/{tagId}`): Scan-Weg, Besitzer-Weg, gespeicherter Scan und PIN-Reentry, Datenvertrag, Sichtbarkeit, Sicherheit, Raster/Theme, Elemente, RichText, Medien inkl. Varianten `small`/`medium` und Galerie-Upload, Zustände, PWA-Cache, Barrierefreiheit |
 | [`Umsetzungsplan.md`](Umsetzungsplan.md) | **Umsetzung** der Verwaltung: Etappen T0–T9, Migration 0002, API-Verträge, Struktur-Panels im TAG-Detail, Testplan, Staging-Runbook |
 | [`assets/`](assets) | Vorlagen (Screenshots) für Seitenleiste, Assistent und Tarifdarstellung |
 
