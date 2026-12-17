@@ -60,14 +60,20 @@ Kauf → Simulation) live nachgewiesen.
 6. **Tag-ID-Erzeugung vorläufig lokal** (6 Zeichen base36 mit Kollisionsprüfung in D1), weil der Codec-Worker nicht angebunden ist (E-13). Format und Eindeutigkeit stimmen, die Feistel-Kodierung folgt später.
 7. **Migration per `d1 execute --file`** statt `migrations apply`: Der interaktive Bestätigungsschritt von `wrangler` ist in dieser Umgebung nicht bedienbar; die Migration ist einmalig und dokumentiert.
 
-**Nachtrag 2026-12-17 (Spezifikation vor Umsetzung):** Scanlist `/scanlist` (v1 statt Phase 2),
+**Nachtrag 2026-12-17 (Spezifikation und Umsetzung):** Scanlist `/scanlist` (v1 statt Phase 2),
 Gastzugang mit **owner-definierter Sessiondauer**, sofortiger Session-Widerruf bei PIN-Wechsel,
 **PIN-Reentry** über eine Scan-Quittung ohne neuen Scan sowie Medienvarianten `small`/`medium` und
 der Galerie-Upload mit Gäste-Moderation sind spezifiziert (Tag-App-Spez §3.6, Rendering-Spez §2.6
-und §8.4, jeweils Version 1.2). Umsetzung folgt in **T10** (Migration 0004: PIN-Session-Policy und
-`tag_scan_receipts`, Session-/Receipt-Endpunkte), **T11** (Scanlist `/scanlist`, Reentry,
-Owner-Karte „Gastzugang (PIN)") und **T12** (Migration 0003: Beitragenden/Moderation, Varianten,
-Galerie-Upload). Noch nicht deployt.
+und §8.4, jeweils Version 1.2) **und umgesetzt**:
+
+| Etappe | Inhalt | Status |
+| --- | --- | --- |
+| **T10** | Migration **0004** (`session_ttl_seconds`, `pin_version`, `tag_scan_receipts`), Cookie je TAG, `pin_version`-Prüfung, Scan-Quittung, `access/reauth`, `access/revoke`, Owner-Endpunkte `access/pin` | **erledigt** (Tests grün) |
+| **T11** | Scanlist `/scanlist` (IndexedDB `myqr24.tags`, Sortierung/Gruppierung), PIN-Reentry in der TAG-Ansicht, Owner-Karte „Gastzugang (PIN)“ (`/tags/{tagId}/access`) | **erledigt** (Tests grün) |
+| **T12** | Migration **0003** (`contributor_*`, `moderation_state`), servergelieferte `actions`, Varianten `small`/`medium` inkl. `?variant=`, Gäste-Upload mit `afterUpload`, Moderation, Galerie-Upload im Client (Canvas-Varianten) | **erledigt** (Tests grün) |
+
+**Noch offen:** Deployment (Migrationen 0003/0004 und Worker/Pages) und der Abnahme-Durchlauf auf
+Staging. Der Produktions-Build (`npm run build`) und alle Unit-/API-Tests laufen lokal grün.
 
 
 

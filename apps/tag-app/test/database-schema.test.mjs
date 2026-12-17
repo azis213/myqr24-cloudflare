@@ -6,13 +6,15 @@ import { describe, expect, it } from "vitest";
 const schema = readFileSync(fileURLToPath(new URL("../database/main.sql", import.meta.url)), "utf8");
 const initialMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0001_initial_schema.sql", import.meta.url)), "utf8");
 const adminMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0002_admin_verwaltung.sql", import.meta.url)), "utf8");
+const contributionMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0003_guest_contributions.sql", import.meta.url)), "utf8");
+const pinSessionMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0004_pin_session_policy.sql", import.meta.url)), "utf8");
 
 const EXPECTED_TABLES = [
   "global_content", "payment_events", "payment_intents", "tag_access_sessions", "tag_addons",
   "tag_content", "tag_content_element_items", "tag_content_elements", "tag_content_items",
   "tag_content_media_variants", "tag_entitlements", "tag_issuance", "tag_issuance_counter",
   "tag_ownership", "tag_pin_credentials", "tag_pin_throttles", "tag_quota_usage",
-  "tag_range_content", "tag_routing", "tag_stats", "tag_test_slots",
+  "tag_range_content", "tag_routing", "tag_scan_receipts", "tag_stats", "tag_test_slots",
 ];
 
 function openDatabase(sql = initialMigration) {
@@ -23,9 +25,17 @@ function openDatabase(sql = initialMigration) {
 
 /** Tabellen und Indizes samt normalisiertem DDL, um zwei Schemata zu vergleichen. */
 function describeSchema(db) {
-  // `ALTER TABLE … RENAME` schreibt den Tabellennamen in Anführungszeichen in
-  // `sqlite_master`. Das ist derselbe Vertrag, deshalb wird hier normalisiert.
-  const normalize = (sql) => String(sql ?? "").replaceAll('"', "").replace(/\s+/g, " ").trim();
+  // `ALTER TABLE … RENAME` schreibt den Tabellennamen in Anführungszeichen, und
+  // `ADD COLUMN` hängt die Spalte vor die Tabellen-Constraints (mit anderem
+  // Leerraum als in `main.sql`). Für den Vergleich bleibt die Struktur maßgeblich.
+  const normalize = (sql) =>
+    String(sql ?? "")
+      .replaceAll('"', "")
+      .replace(/\s+/g, " ")
+      .replace(/\s+,/g, ",")
+      .replace(/\(\s+/g, "(")
+      .replace(/\s+\)/g, ")")
+      .trim();
   return db
     .prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND sql IS NOT NULL ORDER BY type, name")
     .all()
@@ -40,18 +50,22 @@ function tableNames(db) {
 }
 
 describe("TAG Application D1 schema", () => {
-  it("keeps 0001 unverändert und main.sql als Summe 0001 + 0002", () => {
-    // 0001 ist unveränderlich; main.sql beschreibt den Zielzustand nach 0002.
+  it("keeps 0001 unverändert und main.sql als Summe 0001 + 0002 + 0003 + 0004", () => {
+    // 0001 ist unveränderlich; main.sql beschreibt den Zielzustand nach 0004.
     expect(initialMigration).toContain("CREATE TABLE IF NOT EXISTS tag_routing");
     expect(initialMigration).not.toContain("tag_ownership");
     expect(schema).toContain("CREATE TABLE IF NOT EXISTS tag_ownership");
     expect(adminMigration).toContain("CREATE TABLE IF NOT EXISTS tag_ownership");
+    expect(contributionMigration).toContain("ALTER TABLE tag_content_element_items");
+    expect(pinSessionMigration).toContain("CREATE TABLE IF NOT EXISTS tag_scan_receipts");
   });
 
-  it("applies 0001 and 0002 to the same schema as main.sql", () => {
+  it("applies 0001 bis 0004 to the same schema as main.sql", () => {
     const migrated = openDatabase();
     try {
       migrated.exec(adminMigration);
+      migrated.exec(contributionMigration);
+      migrated.exec(pinSessionMigration);
       const fresh = openDatabase(schema);
       try {
         expect(describeSchema(migrated)).toEqual(describeSchema(fresh));
@@ -226,6 +240,50 @@ describe("TAG Application D1 schema", () => {
       expect(db.prepare("SELECT COUNT(*) AS count FROM tag_entitlements").get()).toEqual({ count: 0 });
       expect(db.prepare("SELECT COUNT(*) AS count FROM payment_intents").get()).toEqual({ count: 0 });
       expect(db.prepare("SELECT COUNT(*) AS count FROM payment_events").get()).toEqual({ count: 0 });
+      expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("adds guest contribution columns and the PIN session policy with safe defaults", () => {
+    const db = openDatabase(schema);
+    try {
+      db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at)
+        VALUES ('tag-contrib', 'active', 'internal', 'public', 1, 1, 'now')`);
+      db.exec(`INSERT INTO tag_content (tag_numeric_id, tag_base36_id, content_revision, schema_version, content_file, content_sha256, content_bytes, content_type, published_at, updated_at)
+        VALUES (1, 'tag-contrib', 1, 1, 'tag-rev1.json', 'hash', 1, 'application/json', 'now', 'now')`);
+      db.exec(`INSERT INTO tag_content_elements (tag_numeric_id, content_element_id, content_element_type, display_order, visibility)
+        VALUES (1, 'cel_gallery', 'gallery', 0, 'public')`);
+      db.exec(`INSERT INTO tag_content_items (content_id, content_item_type, scope, owner_tag_numeric_id, owner_tag_base36_id, original_filename, filename_key, status, created_at, updated_at)
+        VALUES (1, 'image', 'tag', 1, 'tag-contrib', 'bild.jpg', 'bild.jpg', 'ready', 'now', 'now')`);
+
+      // Bestandszeilen bekommen Beitragenden „owner" und Freigabe „approved".
+      db.exec("INSERT INTO tag_content_element_items (tag_numeric_id, content_element_id, content_id, item_scope, display_order, visibility) VALUES (1, 'cel_gallery', 1, 'tag', 0, 'public')");
+      expect(db.prepare("SELECT contributor_kind, contributor_session_id, contributor_label, moderation_state FROM tag_content_element_items").get()).toEqual({
+        contributor_kind: "owner",
+        contributor_session_id: null,
+        contributor_label: null,
+        moderation_state: "approved",
+      });
+      expect(() => db.exec("UPDATE tag_content_element_items SET moderation_state = 'unknown'")).toThrow();
+      expect(() => db.exec("UPDATE tag_content_element_items SET contributor_label = '12345678901234567890123456789012345678901'")).toThrow();
+
+      // PIN-Session-Policy: Default 30 Tage, Grenzen 300 s … 90 Tage.
+      db.exec("INSERT INTO tag_pin_credentials (tag_id, pin_hash, pin_version, updated_at) VALUES ('tag-contrib', 'hash', 1, 'now')");
+      expect(db.prepare("SELECT session_ttl_seconds FROM tag_pin_credentials").get()).toEqual({ session_ttl_seconds: 2_592_000 });
+      expect(() => db.exec("UPDATE tag_pin_credentials SET session_ttl_seconds = 299")).toThrow();
+      expect(() => db.exec("UPDATE tag_pin_credentials SET session_ttl_seconds = 7776001")).toThrow();
+
+      db.exec("INSERT INTO tag_access_sessions (id, tag_id, token_hash, access_version, scope, expires_at, created_at) VALUES ('session-1', 'tag-contrib', 'hash-1', 1, 'pin', '2027-01-01T00:00:00Z', 'now')");
+      expect(db.prepare("SELECT pin_version FROM tag_access_sessions").get()).toEqual({ pin_version: 0 });
+
+      // Scan-Quittungen: ein Hash darf nur einmal existieren.
+      db.exec("INSERT INTO tag_scan_receipts (id, tag_id, token_hash, access_version, created_at, expires_at) VALUES ('r1', 'tag-contrib', 'receipt-hash', 1, 'now', '2027-06-01T00:00:00Z')");
+      expect(() => db.exec("INSERT INTO tag_scan_receipts (id, tag_id, token_hash, access_version, created_at, expires_at) VALUES ('r2', 'tag-contrib', 'receipt-hash', 1, 'now', '2027-06-01T00:00:00Z')")).toThrow();
+
+      // Eine gelöschte Session entfernt keinen Beitrag (SET NULL).
+      db.exec("DELETE FROM tag_access_sessions WHERE id = 'session-1'");
       expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     } finally {
       db.close();

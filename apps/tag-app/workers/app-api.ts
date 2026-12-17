@@ -1,9 +1,12 @@
 import { Hono } from "hono";
 import { parseContentId } from "./content-id";
 import { globalItemVariantKey, tagContentFileKey, tagItemVariantKey } from "./content-paths";
-import { deleteContentItem, loadItemsByElement, readContentItem, readElementItems, uploadContentItem } from "./tag-content/items";
+import { deleteContentItem, loadItemsByElement, moderateContentItem, readContentItem, readElementItems, uploadContentItem, type UploadCredential } from "./tag-content/items";
 import { ELEMENT_DISPLAY_MODE, PRINCIPALS, type Principal } from "./tag-content/limits";
-import { verifyPinHash } from "./pin-hash";
+import { elementActions, slotCapacity } from "./tag-content/actions";
+import { hashPin, verifyPinHash } from "./pin-hash";
+import { resolveAccountSession } from "./account-session";
+import { requireOwner } from "./admin/auth";
 import {
   API_KEY_PRINCIPALS,
   IS_VISIBILITY,
@@ -25,7 +28,17 @@ import { handleTagTestAdminRequest } from "./tag-test-admin";
 const TAG_ID = /^(?:[0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})$/;
 const VARIANT = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const BOOTSTRAP_TTL_SECONDS = 60;
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+/** Sitzungsdauer des öffentlichen Zugangs (ohne PIN). PIN-Sitzungen folgen dem Owner. */
+const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+const MIN_SESSION_TTL_SECONDS = 300;
+const MAX_SESSION_TTL_SECONDS = 60 * 60 * 24 * 90;
+/** Erlaubte Stufen für die Owner-Einstellung (1 h … 90 Tage). */
+const SESSION_TTL_STEPS = [3600, 21600, 86400, 604800, 2592000, 7776000] as const;
+/** Scan-Quittung: erlaubt den PIN-Reentry ohne neuen Scan (Spezifikation 1.2, §2.6). */
+const SCAN_RECEIPT_TTL_SECONDS = 60 * 60 * 24 * 180;
+const LEGACY_ACCESS_COOKIE = "myqr24_tag_access";
+const ACCESS_COOKIE_PREFIX = "myqr24_tag_access_";
+const SCAN_RECEIPT_COOKIE_PREFIX = "myqr24_tag_scan_";
 const MAX_FAILED_PIN_ATTEMPTS = 5;
 const PIN_LOCK_SECONDS = 15 * 60;
 
@@ -73,6 +86,22 @@ interface AccessSession {
   scope: "public" | "pin" | "login";
   expires_at: string;
   revoked_at: string | null;
+  /** PIN-Stand bei Ausstellung; ein PIN-Wechsel entwertet die Sitzung sofort. */
+  pin_version: number;
+}
+
+interface ScanReceiptRow {
+  id: string;
+  tag_id: string;
+  access_version: number;
+  expires_at: string;
+  revoked_at: string | null;
+}
+
+interface PinCredentialRow {
+  pin_hash: string;
+  pin_version: number;
+  session_ttl_seconds: number;
 }
 
 interface ContentRow {
@@ -142,6 +171,65 @@ function neutral(status = 404): Response {
     status,
     headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" },
   });
+}
+
+/* ------------------------------------------------------- Cookies je TAG */
+
+function accessCookieName(tagId: string): string {
+  return `${ACCESS_COOKIE_PREFIX}${tagId}`;
+}
+
+function receiptCookieName(tagId: string): string {
+  return `${SCAN_RECEIPT_COOKIE_PREFIX}${tagId}`;
+}
+
+function cookieValue(request: Request, name: string): string | undefined {
+  const header = request.headers.get("cookie");
+  if (!header) return undefined;
+  for (const part of header.split(";")) {
+    const index = part.indexOf("=");
+    if (index < 0) continue;
+    if (part.slice(0, index).trim() === name) return part.slice(index + 1).trim();
+  }
+  return undefined;
+}
+
+function sessionCookie(tagId: string, token: string, ttlSeconds: number): string {
+  return `${accessCookieName(tagId)}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=${ttlSeconds}`;
+}
+
+function receiptCookie(tagId: string, token: string, ttlSeconds: number): string {
+  return `${receiptCookieName(tagId)}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=${ttlSeconds}`;
+}
+
+function expiredCookie(name: string): string {
+  return `${name}=; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=0`;
+}
+
+function cookieHeaders(cookies: string[], contentType?: string): Headers {
+  const headers = new Headers({ "cache-control": "no-store", "x-content-type-options": "nosniff" });
+  if (contentType) headers.set("content-type", contentType);
+  for (const cookie of cookies) headers.append("set-cookie", cookie);
+  return headers;
+}
+
+/** Antwort mit mehreren `Set-Cookie`-Headern (Session und Scan-Quittung). */
+function jsonWithCookies(body: Record<string, unknown>, status: number, cookies: string[]): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: cookieHeaders(cookies, "application/json; charset=utf-8"),
+  });
+}
+
+/** Owner-Vorgabe auf den erlaubten Bereich begrenzen; Unplausibles fällt auf den Default. */
+function clampSessionTtl(value: unknown): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= MIN_SESSION_TTL_SECONDS && value <= MAX_SESSION_TTL_SECONDS
+    ? value
+    : DEFAULT_SESSION_TTL_SECONDS;
+}
+
+function isAllowedTtl(value: number): boolean {
+  return (SESSION_TTL_STEPS as readonly number[]).includes(value);
 }
 
 const app = new Hono<{ Bindings: AppApiEnv }>();
@@ -224,24 +312,117 @@ async function verifyBootstrap(env: AppApiEnv, tagId: string, mode: ProtectionMo
   return timingSafeEqual(await hmac(env.APP_BOOTSTRAP_SECRET_S01, payload), signature);
 }
 
+/**
+ * Löst die Access-Session eines Requests auf.
+ *
+ * Ein Cookie je TAG (`myqr24_tag_access_<tagId>`); der alte Name
+ * `myqr24_tag_access` bleibt lesbar, damit bestehende Sitzungen weiterlaufen.
+ * Bei `scope=pin` muss zusätzlich die `pin_version` stimmen: Ein PIN-Wechsel
+ * entwertet die Sitzung sofort, ohne die `access_version` (globale Sperre) zu ändern.
+ */
 async function sessionFromRequest(request: Request, env: AppApiEnv, tagId: string): Promise<AccessSession | null> {
-  const token = request.headers.get("cookie")?.match(/(?:^|;\s*)myqr24_tag_access=([^;]+)/)?.[1];
+  const token = cookieValue(request, accessCookieName(tagId)) ?? cookieValue(request, LEGACY_ACCESS_COOKIE);
   if (!token) return null;
   const tokenHash = await sha256(token);
-  const session = await env.APP_DB.prepare("SELECT id, tag_id, access_version, scope, expires_at, revoked_at FROM tag_access_sessions WHERE token_hash = ?1 AND tag_id = ?2 LIMIT 1")
-    .bind(tokenHash, tagId).first<AccessSession>();
+  const session = await env.APP_DB.prepare(
+    "SELECT session.id, session.tag_id, session.access_version, session.scope, session.expires_at, session.revoked_at, session.pin_version, COALESCE(pin.pin_version, 0) AS current_pin_version FROM tag_access_sessions AS session LEFT JOIN tag_pin_credentials AS pin ON pin.tag_id = session.tag_id WHERE session.token_hash = ?1 AND session.tag_id = ?2 LIMIT 1",
+  ).bind(tokenHash, tagId).first<AccessSession & { current_pin_version: number }>();
   if (!session || session.revoked_at !== null || Date.parse(session.expires_at) <= Date.now()) return null;
+  if (session.scope === "pin" && (session.pin_version ?? 0) !== (session.current_pin_version ?? 0)) return null;
   const route = await routing(env, tagId);
   if (!route || route.status !== "active" || route.access_version !== session.access_version) return null;
   return session;
 }
 
-async function issueSession(env: AppApiEnv, record: RoutingRecord, scope: AccessSession["scope"]): Promise<string> {
+async function currentPinVersion(env: AppApiEnv, tagId: string): Promise<number> {
+  const row = await env.APP_DB.prepare("SELECT pin_version FROM tag_pin_credentials WHERE tag_id = ?1 LIMIT 1")
+    .bind(tagId).first<{ pin_version: number }>();
+  return typeof row?.pin_version === "number" ? row.pin_version : 0;
+}
+
+interface IssuedSession {
+  token: string;
+  expiresAt: string;
+  sessionId: string;
+}
+
+async function issueSession(
+  env: AppApiEnv,
+  record: RoutingRecord,
+  scope: AccessSession["scope"],
+  ttlSeconds: number,
+): Promise<IssuedSession> {
   const token = randomToken();
-  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString();
-  await env.APP_DB.prepare("INSERT INTO tag_access_sessions (id, tag_id, token_hash, access_version, scope, expires_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")
-    .bind(crypto.randomUUID(), record.tag_id, await sha256(token), record.access_version, scope, expiresAt, new Date().toISOString()).run();
-  return token;
+  const sessionId = crypto.randomUUID();
+  const pinVersion = scope === "pin" ? await currentPinVersion(env, record.tag_id) : 0;
+  const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
+  await env.APP_DB.prepare(
+    "INSERT INTO tag_access_sessions (id, tag_id, token_hash, access_version, scope, expires_at, created_at, pin_version) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+  ).bind(sessionId, record.tag_id, await sha256(token), record.access_version, scope, expiresAt, new Date().toISOString(), pinVersion).run();
+  return { token, expiresAt, sessionId };
+}
+
+/* --------------------------------------------------------- Scan-Quittung */
+
+/**
+ * Stellt eine Scan-Quittung aus: Sie beweist, dass dieses Gerät den TAG gescannt
+ * und die PIN einmal korrekt eingegeben hat. Gespeichert wird nur der Hash; das
+ * Token liegt ausschließlich im `HttpOnly`-Cookie.
+ */
+async function issueScanReceipt(
+  env: AppApiEnv,
+  tagId: string,
+  accessVersion: number,
+): Promise<{ token: string; expiresAt: string }> {
+  const now = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + SCAN_RECEIPT_TTL_SECONDS * 1000).toISOString();
+  const token = randomToken();
+  await env.APP_DB.prepare("DELETE FROM tag_scan_receipts WHERE tag_id = ?1 AND (expires_at <= ?2 OR revoked_at IS NOT NULL)")
+    .bind(tagId, now).run();
+  await env.APP_DB.prepare(
+    "INSERT INTO tag_scan_receipts (id, tag_id, token_hash, access_version, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+  ).bind(crypto.randomUUID(), tagId, await sha256(token), accessVersion, now, expiresAt).run();
+  return { token, expiresAt };
+}
+
+async function scanReceipt(
+  request: Request,
+  env: AppApiEnv,
+  tagId: string,
+): Promise<{ row: ScanReceiptRow; token: string } | null> {
+  const token = cookieValue(request, receiptCookieName(tagId));
+  if (!token) return null;
+  const row = await env.APP_DB.prepare(
+    "SELECT id, tag_id, access_version, expires_at, revoked_at FROM tag_scan_receipts WHERE tag_id = ?1 AND token_hash = ?2 LIMIT 1",
+  ).bind(tagId, await sha256(token)).first<ScanReceiptRow>();
+  if (!row || row.revoked_at !== null || Date.parse(row.expires_at) <= Date.now()) return null;
+  return { row, token };
+}
+
+/** Rotiert das Token bei jedem Reentry; die Restlaufzeit bleibt erhalten. */
+async function rotateScanReceipt(
+  env: AppApiEnv,
+  receiptId: string,
+  expiresAt: string,
+): Promise<{ token: string; expiresAt: string }> {
+  const token = randomToken();
+  await env.APP_DB.prepare("UPDATE tag_scan_receipts SET token_hash = ?1, last_used_at = ?2 WHERE id = ?3")
+    .bind(await sha256(token), new Date().toISOString(), receiptId).run();
+  return { token, expiresAt };
+}
+
+async function revokePinSessions(env: AppApiEnv, tagId: string): Promise<void> {
+  await env.APP_DB.prepare("UPDATE tag_access_sessions SET revoked_at = ?1 WHERE tag_id = ?2 AND scope = 'pin' AND revoked_at IS NULL")
+    .bind(new Date().toISOString(), tagId).run();
+}
+
+async function revokeScanReceipts(env: AppApiEnv, tagId: string): Promise<void> {
+  await env.APP_DB.prepare("UPDATE tag_scan_receipts SET revoked_at = ?1 WHERE tag_id = ?2 AND revoked_at IS NULL")
+    .bind(new Date().toISOString(), tagId).run();
+}
+
+function sessionPayload(tagId: string, scope: AccessSession["scope"], issued: IssuedSession, ttlSeconds: number) {
+  return { tagId, scope, expiresAt: issued.expiresAt, ttlSeconds };
 }
 
 async function content(
@@ -319,13 +500,15 @@ async function content(
 interface ReadCredential {
   principal: Principal;
   allowed: Principal[];
+  /** ID der Access-Session (nur Cookie-Weg); Basis für „eigene Beiträge". */
+  sessionId?: string;
 }
 
 const ELEMENT_ID = /^cel_[A-Za-z0-9_-]{1,120}$/;
 
-function failJson(status: number, code: string, message: string): Response {
+function failJson(status: number, code: string, message: string, field?: string): Response {
   return Response.json(
-    { error: { code, message } },
+    { error: { code, message, ...(field ? { field } : {}) } },
     { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } },
   );
 }
@@ -338,17 +521,66 @@ async function readCredential(request: Request, env: AppApiEnv, tagId: string): 
   const authorization = request.headers.get("authorization");
   if (authorization) {
     const key = env.TAG_CONTENT_API_KEY_S01;
-    if (!key) return null;
-    const match = /^Bearer\s+(.+)$/i.exec(authorization.trim());
-    if (!match || !timingSafeEqual(match[1].trim(), key)) return null;
-    return { principal: "owner", allowed: API_KEY_PRINCIPALS };
+    const match = key ? /^Bearer\s+(.+)$/i.exec(authorization.trim()) : null;
+    if (match && timingSafeEqual(match[1].trim(), key ?? "")) {
+      return { principal: "owner", allowed: API_KEY_PRINCIPALS };
+    }
+    // Kein gültiger Server-Key: ggf. ist es eine Benutzer-Session (Besitzer-Weg).
   }
   const session = await sessionFromRequest(request, env, tagId);
-  if (!session) return null;
-  return {
-    principal: principalFromScope(session.scope),
-    allowed: allowedPrincipalsForScope(session.scope),
-  };
+  if (session) {
+    return {
+      principal: principalFromScope(session.scope),
+      allowed: allowedPrincipalsForScope(session.scope),
+      sessionId: session.id,
+    };
+  }
+  // Besitzer-Weg (Spezifikation §2.2): Benutzer-Session **und** Eigentum, ohne Scan-Cookie.
+  const identity = await resolveAccountSession(request, env);
+  if (!identity) return null;
+  const owned = await env.APP_DB.prepare(
+    "SELECT 1 AS owned FROM tag_ownership WHERE tag_id = ?1 AND account_sub = ?2 AND revoked_at IS NULL LIMIT 1",
+  ).bind(tagId, identity.sub).first<{ owned: number }>();
+  if (!owned) return null;
+  return { principal: "owner", allowed: API_KEY_PRINCIPALS };
+}
+
+/**
+ * Schreib-Credential für Upload und Löschen: Server-Key oder Besitzer-Session →
+ * `owner`, PIN-Cookie → `guest` mit Session-ID. Ohne passendes Credential
+ * antwortet der Aufruf neutral (`404`).
+ */
+async function writeCredential(request: Request, env: AppApiEnv, tagId: string): Promise<UploadCredential | Response> {
+  const authorization = request.headers.get("authorization");
+  if (authorization) {
+    const key = env.TAG_CONTENT_API_KEY_S01;
+    const match = key ? /^Bearer\s+(.+)$/i.exec(authorization.trim()) : null;
+    if (match && timingSafeEqual(match[1].trim(), key ?? "")) return { principal: "owner" };
+  }
+  const session = await sessionFromRequest(request, env, tagId);
+  if (session) {
+    if (session.scope === "public") return neutral();
+    const label = request.headers.get("x-contributor-label")?.trim().slice(0, 40);
+    return {
+      principal: "guest",
+      contributorSessionId: session.id,
+      ...(label ? { contributorLabel: label } : {}),
+    };
+  }
+  const identity = await resolveAccountSession(request, env);
+  if (identity) {
+    const owned = await env.APP_DB.prepare(
+      "SELECT 1 AS owned FROM tag_ownership WHERE tag_id = ?1 AND account_sub = ?2 AND revoked_at IS NULL LIMIT 1",
+    ).bind(tagId, identity.sub).first<{ owned: number }>();
+    if (owned) return { principal: "owner" };
+  }
+  return neutral();
+}
+
+/** Freie Item-Kapazität eines Elements für `actions.upload.allowed`. */
+function remainingCapacity(payload: unknown, used: number): number {
+  const capacity = slotCapacity(payload);
+  return capacity > 0 ? Math.max(0, capacity - used) : Number.POSITIVE_INFINITY;
 }
 
 interface ContentFlags {
@@ -441,8 +673,12 @@ app.post("/api/v1/tags/:tagId/access/public", async (c) => {
   if (!body || typeof body.mode !== "string" || typeof body.nonce !== "string" || typeof body.exp !== "number" || typeof body.sig !== "string" || typeof body.accessVersion !== "number" || typeof body.revision !== "number") return neutral(400);
   const record = await routing(c.env, tagId);
   if (!record || record.status !== "active" || record.protection_mode !== "public" || record.access_version !== body.accessVersion || record.content_revision !== body.revision || !await verifyBootstrap(c.env, record.tag_id, "public", record.access_version, record.content_revision, body.nonce, body.exp, body.sig)) return neutral();
-  const token = await issueSession(c.env, record, "public");
-  return json({ status: "authorized", mode: "public" }, 200, { "set-cookie": `myqr24_tag_access=${token}; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=${SESSION_TTL_SECONDS}` });
+  const issued = await issueSession(c.env, record, "public", DEFAULT_SESSION_TTL_SECONDS);
+  return jsonWithCookies(
+    { status: "authorized", mode: "public", session: sessionPayload(tagId, "public", issued, DEFAULT_SESSION_TTL_SECONDS) },
+    200,
+    [sessionCookie(tagId, issued.token, DEFAULT_SESSION_TTL_SECONDS)],
+  );
 });
 
 app.post("/api/verify-pin", async (c) => {
@@ -451,7 +687,7 @@ app.post("/api/verify-pin", async (c) => {
   const record = await routing(c.env, body.tagId);
   const client = clientKey(c.req.raw);
   if (!record || record.status !== "active" || record.protection_mode !== "pin_required" || record.access_version !== body.accessVersion || record.content_revision !== body.revision || !await verifyBootstrap(c.env, record.tag_id, "pin_required", record.access_version, record.content_revision, body.nonce, body.exp, body.sig) || await isLocked(c.env, record.tag_id, client)) return neutral();
-  const pinRecord = await c.env.APP_DB.prepare("SELECT pin_hash FROM tag_pin_credentials WHERE tag_id = ?1 LIMIT 1").bind(record.tag_id).first<{ pin_hash: string }>();
+  const pinRecord = await c.env.APP_DB.prepare("SELECT pin_hash, pin_version, session_ttl_seconds FROM tag_pin_credentials WHERE tag_id = ?1 LIMIT 1").bind(record.tag_id).first<PinCredentialRow>();
   // PBKDF2-HMAC-SHA-256 (Web Crypto): Argon2id via hash-wasm ist in Workers
   // nicht lauffaehig, weil WebAssembly nicht zur Laufzeit kompiliert werden darf.
   if (!pinRecord || !await verifyPinHash(record.tag_id, body.pin, c.env.APP_PIN_PEPPER_S01, pinRecord.pin_hash)) {
@@ -459,8 +695,193 @@ app.post("/api/verify-pin", async (c) => {
     return neutral();
   }
   await clearPinFailures(c.env, record.tag_id, client);
-  const token = await issueSession(c.env, record, "pin");
-  return json({ status: "authorized", mode: "pin" }, 200, { "set-cookie": `myqr24_tag_access=${token}; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=${SESSION_TTL_SECONDS}` });
+  const ttlSeconds = clampSessionTtl(pinRecord.session_ttl_seconds);
+  const issued = await issueSession(c.env, record, "pin", ttlSeconds);
+  // Erst der Scan stellt die Quittung aus: Nur ein Gerät, das die PIN einmal
+  // korrekt eingegeben hat, darf später ohne neuen Scan erneut entsperren.
+  const receipt = await issueScanReceipt(c.env, record.tag_id, record.access_version);
+  return jsonWithCookies(
+    { status: "authorized", mode: "pin", scanStored: true, session: sessionPayload(record.tag_id, "pin", issued, ttlSeconds) },
+    200,
+    [sessionCookie(record.tag_id, issued.token, ttlSeconds), receiptCookie(record.tag_id, receipt.token, SCAN_RECEIPT_TTL_SECONDS)],
+  );
+});
+
+/**
+ * `POST /api/v1/tags/{tagId}/access/reauth` – PIN-Reentry aus der Scanlist.
+ *
+ * Credential ist allein die Scan-Quittung (kein Bootstrap). Der PIN-Wechsel
+ * entwertet Sitzungen, nicht die Quittung; deshalb funktioniert dieser Weg auch
+ * nach einer PIN-Änderung ohne neuen Scan. Sperre und Neutralität wie beim Scan.
+ */
+app.post("/api/v1/tags/:tagId/access/reauth", async (c) => {
+  const tagId = c.req.param("tagId");
+  if (!TAG_ID.test(tagId)) return neutral();
+  const body = await requestBody(c.req.raw);
+  if (!body || typeof body.pin !== "string" || body.pin.length < 1 || body.pin.length > 20) return neutral(400);
+  const receipt = await scanReceipt(c.req.raw, c.env, tagId);
+  if (!receipt) return neutral();
+  const record = await routing(c.env, tagId);
+  if (!record
+    || record.status !== "active"
+    || record.protection_mode !== "pin_required"
+    || receipt.row.access_version !== record.access_version) return neutral();
+  const client = clientKey(c.req.raw);
+  if (await isLocked(c.env, tagId, client)) return neutral();
+  const pinRecord = await c.env.APP_DB.prepare("SELECT pin_hash, pin_version, session_ttl_seconds FROM tag_pin_credentials WHERE tag_id = ?1 LIMIT 1").bind(tagId).first<PinCredentialRow>();
+  if (!pinRecord || !await verifyPinHash(tagId, body.pin, c.env.APP_PIN_PEPPER_S01, pinRecord.pin_hash)) {
+    await failedPin(c.env, tagId, client);
+    return neutral();
+  }
+  await clearPinFailures(c.env, tagId, client);
+  const ttlSeconds = clampSessionTtl(pinRecord.session_ttl_seconds);
+  const issued = await issueSession(c.env, record, "pin", ttlSeconds);
+  const rotated = await rotateScanReceipt(c.env, receipt.row.id, receipt.row.expires_at);
+  return jsonWithCookies(
+    { status: "authorized", mode: "pin", scanStored: true, session: sessionPayload(tagId, "pin", issued, ttlSeconds) },
+    200,
+    [sessionCookie(tagId, issued.token, ttlSeconds), receiptCookie(tagId, rotated.token, SCAN_RECEIPT_TTL_SECONDS)],
+  );
+});
+
+/** `POST /api/v1/tags/{tagId}/access/revoke` – Gerät abmelden (Session + Quittung). */
+app.post("/api/v1/tags/:tagId/access/revoke", async (c) => {
+  const tagId = c.req.param("tagId");
+  if (!TAG_ID.test(tagId)) return neutral();
+  const now = new Date().toISOString();
+  const session = await sessionFromRequest(c.req.raw, c.env, tagId);
+  if (session) {
+    await c.env.APP_DB.prepare("UPDATE tag_access_sessions SET revoked_at = ?1 WHERE id = ?2")
+      .bind(now, session.id).run();
+  }
+  const receipt = await scanReceipt(c.req.raw, c.env, tagId);
+  if (receipt) {
+    await c.env.APP_DB.prepare("UPDATE tag_scan_receipts SET revoked_at = ?1 WHERE id = ?2")
+      .bind(now, receipt.row.id).run();
+  }
+  return new Response(null, {
+    status: 204,
+    headers: cookieHeaders([
+      expiredCookie(accessCookieName(tagId)),
+      expiredCookie(LEGACY_ACCESS_COOKIE),
+      expiredCookie(receiptCookieName(tagId)),
+    ]),
+  });
+});
+
+/* --------------------------------------------------- Gastzugang (Owner) */
+
+interface PinSettingsRow {
+  pin_version: number;
+  session_ttl_seconds: number;
+}
+
+async function pinSettings(env: AppApiEnv, tagId: string): Promise<PinSettingsRow | null> {
+  return env.APP_DB.prepare("SELECT pin_version, session_ttl_seconds FROM tag_pin_credentials WHERE tag_id = ?1 LIMIT 1")
+    .bind(tagId).first<PinSettingsRow>();
+}
+
+/** `GET /api/v1/tags/{tagId}/access` – PIN-Status und Sitzungsdauer (nie der Hash). */
+app.get("/api/v1/tags/:tagId/access", async (c) => {
+  const tagId = c.req.param("tagId");
+  const auth = await requireOwner(c.req.raw, c.env, tagId);
+  if (!auth.ok) return auth.response;
+  const record = await routing(c.env, tagId);
+  if (!record) return neutral();
+  const settings = await pinSettings(c.env, tagId);
+  return json({
+    tagId,
+    protectionMode: record.protection_mode,
+    pinConfigured: settings !== null,
+    sessionTtlSeconds: settings ? clampSessionTtl(settings.session_ttl_seconds) : DEFAULT_SESSION_TTL_SECONDS,
+  });
+});
+
+/**
+ * `PUT /api/v1/tags/{tagId}/access/pin` – PIN setzen/ändern und/oder die
+ * Sitzungsdauer bestimmen. Ein PIN-Wechsel erhöht `pin_version` und widerruft
+ * alle PIN-Sitzungen; reine TTL-Änderungen lassen bestehende Sitzungen laufen.
+ */
+app.put("/api/v1/tags/:tagId/access/pin", async (c) => {
+  const tagId = c.req.param("tagId");
+  const auth = await requireOwner(c.req.raw, c.env, tagId);
+  if (!auth.ok) return auth.response;
+  const body = await requestBody(c.req.raw);
+  if (!body) return failJson(400, "invalid_request", "Body muss ein JSON-Objekt sein.");
+  const pin = typeof body.pin === "string" ? body.pin.trim() : undefined;
+  if (pin !== undefined && !/^[0-9]{4,20}$/.test(pin)) {
+    return failJson(400, "invalid_request", "Die PIN braucht 4 bis 20 Ziffern.", "pin");
+  }
+  let ttlSeconds: number | undefined;
+  if (body.sessionTtlSeconds !== undefined) {
+    const value = body.sessionTtlSeconds;
+    if (typeof value !== "number" || !isAllowedTtl(value)) {
+      return failJson(400, "invalid_request", "sessionTtlSeconds muss eine erlaubte Stufe sein (1 h, 6 h, 24 h, 7 d, 30 d, 90 d).", "sessionTtlSeconds");
+    }
+    ttlSeconds = value;
+  }
+  if (pin === undefined && ttlSeconds === undefined) {
+    return failJson(400, "invalid_request", "pin oder sessionTtlSeconds erforderlich.");
+  }
+  const record = await routing(c.env, tagId);
+  if (!record) return neutral();
+  if (pin !== undefined && record.protection_mode !== "pin_required") {
+    return failJson(409, "protection_mode_not_pin", "Ein PIN ist nur bei protectionMode pin_required zulässig.");
+  }
+  const now = new Date().toISOString();
+  if (pin !== undefined) {
+    const pinHash = await hashPin(tagId, pin, c.env.APP_PIN_PEPPER_S01);
+    await c.env.APP_DB.prepare(
+      "INSERT INTO tag_pin_credentials (tag_id, pin_hash, pin_version, updated_at, session_ttl_seconds) VALUES (?1, ?2, 1, ?3, ?4) ON CONFLICT(tag_id) DO UPDATE SET pin_hash = excluded.pin_hash, pin_version = tag_pin_credentials.pin_version + 1, updated_at = excluded.updated_at, session_ttl_seconds = excluded.session_ttl_seconds",
+    ).bind(tagId, pinHash, now, ttlSeconds ?? DEFAULT_SESSION_TTL_SECONDS).run();
+    await revokePinSessions(c.env, tagId);
+  } else if (ttlSeconds !== undefined) {
+    await c.env.APP_DB.prepare("UPDATE tag_pin_credentials SET session_ttl_seconds = ?1, updated_at = ?2 WHERE tag_id = ?3")
+      .bind(ttlSeconds, now, tagId).run();
+  }
+  const settings = await pinSettings(c.env, tagId);
+  return json({
+    status: "saved",
+    tagId,
+    protectionMode: record.protection_mode,
+    pinConfigured: settings !== null,
+    sessionTtlSeconds: settings ? clampSessionTtl(settings.session_ttl_seconds) : DEFAULT_SESSION_TTL_SECONDS,
+    sessionsRevoked: pin !== undefined,
+  });
+});
+
+/** `DELETE /api/v1/tags/{tagId}/access/pin` – PIN entfernen und alle Nachweise widerrufen. */
+app.delete("/api/v1/tags/:tagId/access/pin", async (c) => {
+  const tagId = c.req.param("tagId");
+  const auth = await requireOwner(c.req.raw, c.env, tagId);
+  if (!auth.ok) return auth.response;
+  await c.env.APP_DB.prepare("DELETE FROM tag_pin_credentials WHERE tag_id = ?1").bind(tagId).run();
+  await revokePinSessions(c.env, tagId);
+  await revokeScanReceipts(c.env, tagId);
+  // Ohne PIN ist kein PIN-Schutz möglich: der TAG fällt auf „öffentlich" zurück.
+  await c.env.APP_DB.prepare("UPDATE tag_routing SET protection_mode = 'public', updated_at = ?1 WHERE tag_id = ?2 AND protection_mode = 'pin_required'")
+    .bind(new Date().toISOString(), tagId).run();
+  return json({ status: "deleted", tagId, protectionMode: "public", pinConfigured: false, sessionsRevoked: true });
+});
+
+/**
+ * `GET /api/v1/tags/{tagId}/access/session` – Status der Geräte-Session ohne
+ * Bootstrap: Hat dieses Gerät eine gültige Session, eine Scan-Quittung oder
+ * beides? Grundlage für „Öffnen ohne PIN" in der Scanlist.
+ */
+app.get("/api/v1/tags/:tagId/access/session", async (c) => {
+  const tagId = c.req.param("tagId");
+  if (!TAG_ID.test(tagId)) return neutral();
+  const session = await sessionFromRequest(c.req.raw, c.env, tagId);
+  const receipt = await scanReceipt(c.req.raw, c.env, tagId);
+  if (!session && !receipt) return neutral();
+  return json({
+    tagId,
+    authenticated: session !== null,
+    scope: session?.scope ?? null,
+    expiresAt: session?.expires_at ?? null,
+    scanStored: receipt !== null,
+  });
 });
 
 app.put("/api/v1/tags/:tagId/content", async (c) => {
@@ -549,11 +970,34 @@ app.get("/api/v1/tags/:tagId/content/template", async (c) => {
 });
 
 app.post("/api/v1/tags/:tagId/elements/:elementId/items", async (c) => {
-  return uploadContentItem(c.req.raw, c.env, c.req.param("tagId"), c.req.param("elementId"));
+  const tagId = c.req.param("tagId");
+  if (!TAG_ID.test(tagId)) return neutral();
+  const credential = await writeCredential(c.req.raw, c.env, tagId);
+  if (credential instanceof Response) return credential;
+  return uploadContentItem(c.req.raw, c.env, tagId, c.req.param("elementId"), credential);
 });
 
 app.delete("/api/v1/tags/:tagId/items/:contentId", async (c) => {
-  return deleteContentItem(c.req.raw, c.env, c.req.param("tagId"), c.req.param("contentId"));
+  const tagId = c.req.param("tagId");
+  if (!TAG_ID.test(tagId)) return neutral();
+  const credential = await writeCredential(c.req.raw, c.env, tagId);
+  if (credential instanceof Response) return credential;
+  return deleteContentItem(c.req.raw, c.env, tagId, c.req.param("contentId"), {
+    principal: credential.principal,
+    ...(credential.contributorSessionId ? { contributorSessionId: credential.contributorSessionId } : {}),
+  });
+});
+
+/** Freigeben oder ablehnen (nur Owner, Spezifikation §8.4). */
+app.post("/api/v1/tags/:tagId/items/:contentId/moderate", async (c) => {
+  const tagId = c.req.param("tagId");
+  if (!TAG_ID.test(tagId)) return neutral();
+  const credential = await readCredential(c.req.raw, c.env, tagId);
+  if (!credential || credential.principal !== "owner") return neutral();
+  const body = await requestBody(c.req.raw);
+  if (!body || (body.decision !== "approve" && body.decision !== "reject")) return neutral(400);
+  const visibility = body.visibility === "public" ? "public" : body.visibility === "shared" ? "shared" : undefined;
+  return moderateContentItem(c.env, tagId, c.req.param("contentId"), body.decision, visibility);
 });
 
 app.get("/api/v1/tags/:tagId/content", async (c) => {
@@ -586,11 +1030,15 @@ app.get("/api/v1/tags/:tagId/content", async (c) => {
   let itemSignature = "";
   if (flags.elements) {
     if (flags.items) {
-      const byElement = await loadItemsByElement(c.env, tagId, loaded.tagNumericId, principal);
-      body.elements = loaded.elements.map((element) => ({
-        ...element,
-        items: byElement.get(element.id) ?? [],
-      }));
+      const byElement = await loadItemsByElement(c.env, tagId, loaded.tagNumericId, principal, credential.sessionId);
+      body.elements = loaded.elements.map((element) => {
+        const items = byElement.get(element.id) ?? [];
+        return {
+          ...element,
+          actions: elementActions(element.payload, principal, remainingCapacity(element.payload, items.length)),
+          items,
+        };
+      });
       itemSignature = loaded.elements
         .map((element) => `${element.id}:${(byElement.get(element.id) ?? [])
           .map((item) => `${item.contentId}.${item.visibility}.${item.displayOrder}.${item.createdAt}`)
@@ -621,7 +1069,7 @@ app.get("/api/v1/tags/:tagId/elements/:elementId/items", async (c) => {
   const record = await routing(c.env, tagId);
   if (!record || record.status !== "active") return neutral();
 
-  const result = await readElementItems(c.env, tagId, elementId, resolved);
+  const result = await readElementItems(c.env, tagId, elementId, resolved, credential.sessionId);
   if (!result) return neutral();
 
   const signature = result.items
@@ -639,7 +1087,17 @@ app.get("/api/v1/tags/:tagId/items/:contentId/media", async (c) => {
   if (!TAG_ID.test(tagId)) return neutral();
   const session = await sessionFromRequest(c.req.raw, c.env, tagId);
   if (!session) return neutral();
-  return readContentItem(c.req.raw, c.env, tagId, c.req.param("contentId"), session.scope);
+  const requested = c.req.query("variant");
+  if (requested !== undefined && requested !== "small" && requested !== "medium") return neutral();
+  return readContentItem(
+    c.req.raw,
+    c.env,
+    tagId,
+    c.req.param("contentId"),
+    session.scope,
+    session.id,
+    requested === "small" || requested === "medium" ? requested : undefined,
+  );
 });
 
 app.post("/api/get-image-url", async (c) => {

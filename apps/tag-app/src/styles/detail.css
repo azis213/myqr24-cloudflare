@@ -313,3 +313,53 @@
 .structure-storage .tag-row-storage {
   margin-top: 0.35rem;
 }
+
+/* --------------------------------------------------- Gastzugang (Zugriff) */
+
+.access-status {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  margin: 0 0 1rem;
+}
+
+.access-status dt {
+  color: #66766a;
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.access-status dd {
+  margin: 0;
+  font-weight: 750;
+}
+
+.access-form {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 26rem;
+}
+
+.access-form label {
+  color: #34463b;
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.access-form input,
+.access-form select {
+  min-height: 2.6rem;
+  padding: 0 0.6rem;
+  border: 1px solid #cfdad2;
+  border-radius: 0.6rem;
+  background: #ffffff;
+}
+
+.access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.3rem;
+}

@@ -119,9 +119,17 @@ verworfen: die Worker-Runtime verbietet `WebAssembly.compile` zur Laufzeit.
 Body setzt Hash und `protection_mode = pin_required`; `GET
 /api/test-admin/status` meldet `pinConfigured`. Beides nur bei
 `TAG_TEST_ADMIN_ENVIRONMENT = staging` und gültigem `TAG_TEST_ADMIN_KEY`.
-Wichtig: Der Staging-Wert von `TAG_TEST_ADMIN_KEY` ist **nicht** der lokale
-Seed-Wert, der HTTP-Weg funktioniert daher nur mit dem tatsächlich gesetzten
-Secret.
+Hinweis (verifiziert 2026-12-17): Der Staging-Wert von `TAG_TEST_ADMIN_KEY_S01`
+wird über `test/20-test-staging/import-tag-app-staging-secrets.ps1` aus
+`APP_LOCAL_SEED_KEY` in `apps/tag-app/.dev.vars` gesetzt – der lokale Wert
+funktioniert daher für Staging-Aufrufe. Secret niemals ausgeben.
+
+**Bekannter Test-PIN:** `nk6tfgiery` → **`246813`** (Staging, `pin_version 3`
+seit der Rotation am 2026-12-17). Ein PIN-Wechsel erhöht `pin_version` und
+entwertet alle PIN-Sessions sofort; Geräte mit gespeicherter Scan-Quittung
+können sich über `/scanlist` ohne neuen Scan erneut freischalten. Beim Setzen
+über den Test-Admin `accessVersion`, `contentRevision` und `schemaVersion`
+unbedingt unverändert mitschicken.
 
 **Fallback, wenn der Admin-Key unbekannt ist:** Hash mit demselben Verfahren und
 dem echten Pepper lokal berechnen (Node-Web-Crypto) und die Zeile per

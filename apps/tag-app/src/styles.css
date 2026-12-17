@@ -912,3 +912,218 @@ a {
     right: auto;
   }
 }
+
+/* -------------------------------------------------------------- Scanlist */
+
+.app-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.app-nav-link {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid #d3ddd5;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #14372b;
+  font-size: 0.78rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.app-nav-link:hover {
+  background: #f2f6f2;
+}
+
+.scanlist-page {
+  width: min(100% - 2rem, 52rem);
+  margin: 0 auto 3rem;
+}
+
+.scanlist-head {
+  margin: 1.5rem 0 1rem;
+}
+
+.scanlist-hint {
+  max-width: 44rem;
+  color: #4a5a50;
+}
+
+.scanlist-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.scanlist-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: #34463b;
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.scanlist-controls select {
+  min-height: 2.6rem;
+  padding: 0 0.6rem;
+  border: 1px solid #cfdad2;
+  border-radius: 0.6rem;
+  background: #ffffff;
+}
+
+.scan-list {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scan-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid #e0e7e0;
+  border-radius: 0.9rem;
+  background: #ffffff;
+}
+
+.scan-item h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1.05rem;
+}
+
+.scan-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.4rem;
+  color: #4a5a50;
+  font-size: 0.8rem;
+}
+
+.scan-badge {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: #eef1eb;
+  font-size: 0.7rem;
+  font-weight: 750;
+}
+
+.scan-item-status {
+  margin: 0;
+  color: #3d4f44;
+  font-size: 0.85rem;
+}
+
+.scan-item-url {
+  margin: 0 0 0.35rem;
+  color: #4a5a50;
+  font-size: 0.78rem;
+}
+
+.scan-item-url code {
+  word-break: break-all;
+}
+
+.scan-item-url a {
+  color: #14372b;
+  font-weight: 750;
+  text-decoration: underline;
+}
+
+.scan-item-date {
+  margin: 0.25rem 0 0;
+  color: #6a7a70;
+  font-size: 0.75rem;
+}
+
+.scan-item-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.scan-groups {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.scan-group h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 1rem;
+}
+
+.scan-group-count {
+  color: #66766a;
+  font-size: 0.75rem;
+  font-weight: 750;
+}
+
+.scanlist-foot {
+  margin-top: 1.5rem;
+}
+
+@media (min-width: 40rem) {
+  .scan-item-actions {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+/* ------------------------------------------------------- Galerie-Upload */
+
+.gallery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.gallery-hint {
+  margin: 0;
+  color: #5a6a5f;
+  font-size: 0.78rem;
+}
+
+.gallery-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: #fdf3d7;
+  color: #6b4e00;
+  font-size: 0.68rem;
+  font-weight: 750;
+}
+
+.gallery-item.is-pending img {
+  opacity: 0.7;
+}
+
+.gallery-item-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-left: 0.4rem;
+}
+
+.gallery-item-actions button {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid #cfdad2;
+  border-radius: 0.5rem;
+  background: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 750;
+  cursor: pointer;
+}

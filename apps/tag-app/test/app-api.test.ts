@@ -52,6 +52,15 @@ function fakeEnvironment(protectionMode: "public" | "pin_required" = "pin_requir
         title: "Testgalerie",
         items: { mode: "dynamic", slotIds: ["images"] },
         slots: [{ slotId: "images", accepts: ["image"], min: 0, max: 48, required: false }],
+        actions: {
+          upload: {
+            enabled: true,
+            principals: ["owner", "guest"],
+            acceptedTypes: ["image"],
+            afterUpload: "ready",
+            guestScope: "ownOnly",
+          },
+        },
       },
     }],
   };
@@ -185,6 +194,10 @@ function fakeEnvironment(protectionMode: "public" | "pin_required" = "pin_requir
         ? { mode: "dynamic", slotIds: ["image"] }
         : { mode: "none" };
       entry.payload.slots = [{ slotId: "image", accepts: ["image"], min: 0, max: 12, required: false }];
+    },
+    withoutUploadRule: () => {
+      const entry = tagDocument.elements[0] as { payload: Record<string, unknown> };
+      delete entry.payload.actions;
     },
     signerRequests: () => signerRequests,
   };
@@ -388,14 +401,13 @@ describe("tag access API", () => {
     expect(deletedObject.status).toBe(404);
   });
 
-  it("accepts multipart original and extensible named image variants as one item", async () => {
+  it("accepts multipart original and the small/medium variants as one item", async () => {
     const state = fakeEnvironment();
     const form = new FormData();
     const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 1]);
     form.append("original", new Blob([png], { type: "image/png" }), "summer.png");
     form.append("small", new Blob([png], { type: "image/png" }), "summer-small.png");
     form.append("medium", new Blob([png], { type: "image/png" }), "summer-medium.png");
-    form.append("thumbnail-v2", new Blob([png], { type: "image/png" }), "summer-thumbnail.png");
 
     const uploaded = await handleAppApiRequest(new Request("https://app.test/api/v1/tags/ab12cd/elements/cel_gallery/items", {
       method: "POST",
@@ -404,17 +416,17 @@ describe("tag access API", () => {
     }), state.env);
 
     expect(uploaded.status).toBe(201);
-    const result = await uploaded.json<{ contentId: string; filename: string; variants: Array<{ variant: string; filename: string }> }>();
+    const result = await uploaded.json<{ contentId: string; filename: string; moderationState: string; variants: Array<{ variant: string; filename: string }> }>();
     expect(result.filename).toBe("summer.png");
-    expect(result.variants.map(({ variant }) => variant)).toEqual(["small", "medium", "thumbnail-v2"]);
-    expect(state.r2Objects.size).toBe(4);
+    expect(result.moderationState).toBe("approved");
+    expect(result.variants.map(({ variant }) => variant)).toEqual(["small", "medium"]);
+    expect(state.r2Objects.size).toBe(3);
     expect(state.uploadedVariants).toEqual([
       { content_id: Number(result.contentId), variant: "small" },
       { content_id: Number(result.contentId), variant: "medium" },
-      { content_id: Number(result.contentId), variant: "thumbnail-v2" },
     ]);
     expect([...state.r2Objects.keys()]).toContain(`content/v1/tags/623187229/items/${result.contentId}/summer.png`);
-    for (const variant of ["small", "medium", "thumbnail-v2"]) {
+    for (const variant of ["small", "medium"]) {
       expect([...state.r2Objects.keys()]).toContain(`content/v1/tags/623187229/items/${result.contentId}/variants/${variant}`);
     }
 
@@ -422,9 +434,32 @@ describe("tag access API", () => {
       method: "DELETE", headers: { authorization: "Bearer content-api-test-key" },
     }), state.env);
     expect(deleted.status).toBe(200);
-    for (const variant of ["small", "medium", "thumbnail-v2"]) {
+    for (const variant of ["small", "medium"]) {
       expect(state.deletedR2Keys).toContain(`content/v1/tags/623187229/items/${result.contentId}/variants/${variant}`);
     }
+  });
+
+  it("weist unbekannte Varianten ab und lädt ohne Upload-Regel nichts hoch", async () => {
+    const state = fakeEnvironment();
+    const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 1]);
+    const form = new FormData();
+    form.append("original", new Blob([png], { type: "image/png" }), "bild.png");
+    form.append("thumbnail-v2", new Blob([png], { type: "image/png" }), "thumb.png");
+
+    const response = await handleAppApiRequest(new Request("https://app.test/api/v1/tags/ab12cd/elements/cel_gallery/items", {
+      method: "POST", headers: { authorization: "Bearer content-api-test-key" }, body: form,
+    }), state.env);
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("invalid_variant");
+
+    state.withoutUploadRule();
+    const blocked = await handleAppApiRequest(new Request("https://app.test/api/v1/tags/ab12cd/elements/cel_gallery/items", {
+      method: "POST",
+      headers: { authorization: "Bearer content-api-test-key" },
+      body: (() => { const plain = new FormData(); plain.append("original", new Blob([png], { type: "image/png" }), "bild.png"); return plain; })(),
+    }), state.env);
+    expect(blocked.status).toBe(403);
+    expect(((await blocked.json()) as { error: { code: string } }).error.code).toBe("upload_not_allowed");
   });
 
   it("rejects multipart uploads without original, with invalid variant keys, or with non-image files", async () => {

@@ -211,6 +211,7 @@ aktualisiert den Eintrag, er dupliziert ihn nicht). Gespeichert werden ausschlie
 | Feld | Bedeutung |
 | --- | --- |
 | `tagId` | gescannter TAG |
+| `scanUrl` | **kanonischer Scan-Link** (`https://s.myqr24.com/t/<tagId>`, in Produktion `https://p.myqr24.com/t/<tagId>`) – erneut aufrufbar, enthält kein Geheimnis |
 | `displayName`, `presentation` | Anzeige aus `view.tag` |
 | `enabledFeatures[]` | Feature-Gruppierung (`vault`, `lost-found`, `guestbook`, `check-in`) |
 | `art` | TAG-Art, nur wenn die API sie liefert |
@@ -233,18 +234,27 @@ Zurück-Button):
 | `group=feature` | Gruppen in fester Reihenfolge `vault` → `lost-found` → `guestbook` → `check-in`; ein TAG mit mehreren Features erscheint in der Gruppe seines **ersten** Features, die weiteren als Chips |
 | `group=none` (Default) | flache Liste |
 
-**Öffnen:** Ein Eintrag ist genau dann öffenbar, wenn
+**Scan-Link:** Jeder Eintrag speichert den kanonischen Scan-Link des TAGs. Er wird als **aktiver
+Link** angezeigt (`s.myqr24.com/t/<tagId>`). Der Link enthält kein Geheimnis (die TAG-ID steht auf
+dem TAG); gespeichert werden nur Links der konfigurierten Scan-Origins (Staging/Production/lokaler
+Edge), fremde Hosts oder Pfade werden verworfen.
 
-- `sessionExpiresAt > jetzt` (gültige Access-Session), **oder**
-- `mode = "pin"` **und** `scanStored = true`: dann führt der Eintrag in die PIN-Maske
-  („Zugangscode erneut eingeben", Rendering-Spez §2.6) und stellt nach gültiger PIN ein **neues**
-  Token aus – **ohne** neuen Scan.
+**Öffnen (Reihenfolge, verbindlich):**
+
+1. **Gültige Access-Session** (`sessionExpiresAt > jetzt`): `Öffnen` nutzt den internen Weg
+   `/tag/<tagId>` mit dem vorhandenen Cookie – **kein erneuter PIN**.
+2. **Scan-Quittung** (`mode = "pin"` und `scanStored = true`): PIN-Maske „Zugangscode erneut
+   eingeben" (Rendering-Spez §2.6); nach gültiger PIN neues Token – **ohne** neuen Scan.
+3. **Scan-Link**: `Öffnen` startet den Link; der Edge-Router stellt eine **frische** Signatur aus.
+   Ein PIN-TAG verlangt danach weiterhin den Zugangscode.
+4. Andernfalls ist der Eintrag nicht öffenbar („TAG erneut scannen").
 
 Andernfalls ist `Öffnen` deaktiviert und der Eintrag zeigt „Der Zugang ist abgelaufen – TAG erneut
 scannen". Ein Eintrag ohne Zugang wird **nicht** automatisch gelöscht; er bleibt als Erinnerung,
 bis der Nutzer ihn entfernt.
 
-**Aktionen je Eintrag:** `Öffnen` · `PIN erneut eingeben` · `Aus Liste entfernen`.
+**Aktionen je Eintrag:** `Öffnen` (Session ohne PIN oder Scan-Link) · `PIN eingeben` (nur bei
+vorhandener Scan-Quittung) · `Aus Liste entfernen`.
 `Aus Liste entfernen` löscht den lokalen Eintrag und widerruft Session **und** Scan-Quittung
 serverseitig (`POST /api/v1/tags/{tagId}/access/revoke`). Am Seitenfuß steht
 `Alle Scans von diesem Gerät entfernen` (= „Gerät vergessen", löscht IndexedDB `myqr24.tags` restlos).
@@ -1024,6 +1034,7 @@ Neu für die Verwaltung:
 | `DELETE /api/v1/tags/{tagId}/access/pin` | PIN entfernen; widerruft PIN-Sessions **und** Scan-Quittungen | Bearer |
 | `POST /api/v1/tags/{tagId}/access/reauth` | PIN-Reentry aus der Scanlist (`{ pin }`, Scan-Quittung als Cookie) → **neues** Session-Token, kein neuer Scan | Scan-Quittung |
 | `POST /api/v1/tags/{tagId}/access/revoke` | Session und Scan-Quittung dieses Geräts widerrufen (`204`) | Access-Cookie |
+| `GET /api/v1/tags/{tagId}/access/session` | Status der Geräte-Session: `{ authenticated, scope, expiresAt, scanStored }` – Grundlage für „Öffnen ohne PIN" | Access-Cookie / Scan-Quittung |
 
 **Sitzungen des Gastzugangs (verbindlich):**
 
@@ -1206,6 +1217,8 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-44 | 5 falsche PIN-Eingaben sperren den Zugang 15 Minuten – auch beim Reentry – mit neutraler Meldung | API + E2E |
 | AC-TAG-45 | `Aus Liste entfernen` löscht den Eintrag lokal und widerruft Session **und** Scan-Quittung serverseitig | E2E |
 | AC-TAG-46 | Die Scanlist enthält ausschließlich Metadaten (keine Blockinhalte, Medien, PINs oder Tokens); `Gerät vergessen` leert IndexedDB `myqr24.tags` restlos | Unit + manuell |
+| AC-TAG-47 | Jeder Eintrag speichert den Scan-Link und zeigt ihn als aktiven Link; `Öffnen` ruft ihn auf und der Edge-Router stellt eine frische Signatur aus (PIN-TAGs verlangen danach weiterhin den Code) | E2E |
+| AC-TAG-48 | Bei gültiger Session öffnet die Scanlist den TAG **ohne erneuten PIN** (interner Weg, vorhandenes Cookie); der Status zeigt „Öffnen ohne PIN" | E2E |
 
 ---
 
@@ -1234,6 +1247,8 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.0 | 2026-12-12 | Erste Fassung: Kapitel 12 der Startseiten-Spezifikation übernommen und auf die TAG-App übertragen; Seitenleiste, Gast-Stufenplan (G0–G3), Vier-Schritt-Assistent je TAG-Art, TAG-Detail mit **TAG-Speicher**, gemeinsame Tarifdarstellung (Modell + CSS + zwei Renderer), Checkout-Sicht, Laufzeit-/Löschregeln, API- und Datenmodell, Akzeptanzkriterien AC-TAG-01…40, Entscheidungen D-50…D-58 |
 | 1.1 | 2026-12-12 | **Besitzer-Vorschau ohne Scan:** eigene TAGs dürfen mit der Benutzer-Session über `/tags/{tagId}/preview` angezeigt werden (Route 4.3, Aktion 7.1, Zugang 3.1); fremde TAGs und nicht angemeldete Besucher brauchen weiterhin den Scan-Weg über den Edge-Router (Rendering-Spez §2) |
 | 1.2 | 2026-12-17 | **Scanlist statt Cache-TAGs (Phase 2):** `/scanlist` als v1-Übersicht aller gespeicherten Scans (nur Metadaten in IndexedDB `myqr24.tags`), Sortierung nach Datum, optionale Gruppierung nach Features; Öffnen nur mit gültigem Access-Token, PIN-Reentry **ohne neuen Scan** (3.6, 3.2, 3.3, 3.5, 4.2, 4.3, 7.8, 11, 12); Gastzugang mit owner-definierter Sessiondauer und sofortigem Session-Widerruf bei PIN-Wechsel; AC-TAG-40 neu gefasst, AC-TAG-41…46 ergänzt; D-58 revidiert, D-68 ergänzt |
+| 1.3 | 2026-12-17 | **Scan-Link in der Scanlist:** Jeder Eintrag speichert den kanonischen Scan-Link (`https://…/t/<tagId>`); `Öffnen` ruft ihn auf und der Edge-Router stellt eine frische Signatur aus (kein Ersatz für die PIN; nur konfigurierte Scan-Origins werden gespeichert). 3.6, AC-TAG-47 |
+| 1.4 | 2026-12-17 | **Scan-Link aktiv und Öffnen ohne PIN:** Der Link wird als aktiver Link angezeigt; `Öffnen` nutzt bei gültiger Session den internen Weg (kein erneuter PIN), sonst Scan-Quittung oder Scan-Link. Neuer Status-Endpunkt `GET …/access/session` (3.6, 11, AC-TAG-47/48) |
 
 ---
 

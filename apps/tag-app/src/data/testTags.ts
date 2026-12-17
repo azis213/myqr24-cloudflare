@@ -28,9 +28,9 @@ export const stagingTestTags: TestTagEntry[] = [
   },
   {
     tagId: "nk6tfgiery",
-    label: "Testtag mit Revision 2",
-    protection: "public",
-    expectation: "Wie oben, zusaetzlich Revision 2 im Kopf des Panels.",
+    label: "Testtag mit Revision 2 (PIN)",
+    protection: "pin_required",
+    expectation: "/t/nk6tfgiery verlangt den PIN (Test-PIN siehe test/20-test-staging/README.md); danach erscheint der Inhalt mit Revision 2.",
   },
   {
     tagId: "56cvus01p4",

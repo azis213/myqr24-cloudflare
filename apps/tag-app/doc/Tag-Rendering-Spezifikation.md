@@ -154,6 +154,9 @@ Der Weg ist kürzer und kommt ohne Signatur aus.
 - **Gespeicherter Scan (Fall 8/9):** Ein auf dem Gerät hinterlegter Scan ersetzt den Bootstrap
   **nicht** – er ersetzt nur den erneuten Scan-Vorgang. Der Server prüft weiterhin das Access-Cookie
   (und beim Reentry die Scan-Quittung); die Scanlist selbst ist **keine** Berechtigung.
+- **Gültige Session gewinnt:** Liegt für den TAG ein gültiges Access-Cookie vor, wird der Inhalt
+  **ohne PIN-Maske** geladen – auch wenn der Bootstrap `pin_required` meldet. Die PIN-Maske erscheint
+  nur, wenn der Inhaltsaufruf `404` liefert (Rendering-Spez §2.6 Regel 10).
 - Fall 5 ist Absicht: Wer scannt, will die Ansicht sehen, die ein Besucher sieht – der Besitzer
   bekommt zusätzlich den Weg in die Verwaltung angeboten.
 
@@ -219,6 +222,8 @@ PIN einmal korrekt eingegeben.*
 | 6 | Sperre wie im Scan-Weg: 5 Fehlversuche je TAG und Client → 15 Minuten (`tag_pin_throttles`); der Reentry umgeht die Sperre nicht. |
 | 7 | Antworten bleiben neutral: falscher PIN, Sperre, fehlende/abgelaufene Quittung und unbekannte `tagId` sind identisch `404` ohne Body. |
 | 8 | Kein Token in JavaScript: Die Quittung liegt ausschließlich im `HttpOnly`-Cookie; die Scanlist speichert nur `tagId`, Zeitpunkte und ein `scanStored`-Flag. |
+| 9 | **Scan-Link:** Die Scanlist speichert zusätzlich den kanonischen Scan-Link (`https://<scan>/t/<tagId>`) und zeigt ihn als aktiven Link. `Öffnen` startet damit einen **neuen Scan-Vorgang** (frische Signatur, aktuelles `av`/`rv`); bei PIN-TAGs bleibt der Zugangscode erforderlich. Ist für den TAG noch eine gültige Session vorhanden, wird **sie** verwendet (kein erneuter PIN, Regel 10). Der Link ist kein Geheimnis und ersetzt weder PIN noch Quittung. |
+| 10 | **Session vor PIN-Maske:** Meldet der Bootstrap `pin_required`, versucht die App zuerst den Inhaltsaufruf mit dem vorhandenen Access-Cookie. Erfolg → Ansicht ohne PIN-Dialog; `404` → PIN-Maske. Der Status-Endpunkt `GET /api/v1/tags/{tagId}/access/session` liefert dafür `{ authenticated, scope, expiresAt, scanStored }` ohne Signatur. |
 
 
 ---
@@ -782,6 +787,8 @@ Zähler im Client.
 | AC-RND-44 | Die Galerie lädt `small` in der Kachel, `medium` in der Großansicht; das Original wird nur für den Download verwendet | UI-Test |
 | AC-RND-45 | Der Upload-Button erscheint nur bei servergelieferter Capability; Gäste-Uploads respektieren `afterUpload` (quarantine/ready) | Unit + API |
 | AC-RND-46 | Unbekannte Varianten (`?variant=gross`) antworten `404`; es gibt keinen stillen Fallback auf das Original | API |
+| AC-RND-47 | `Öffnen` aus der Scanlist nutzt bei gültiger Session den internen Weg; sonst den gespeicherten Scan-Link, der eine frische Signatur liefert – ohne Session gibt es keinen Inhalt | E2E |
+| AC-RND-48 | Meldet der Bootstrap `pin_required` und liegt ein gültiges Access-Cookie vor, erscheint **kein** PIN-Dialog; ohne gültige Session erscheint die Maske | E2E |
 
 
 ---
@@ -813,6 +820,8 @@ Zähler im Client.
 | 1.0 | 2026-12-12 | Erste Fassung: Weg vom Scan zur Ansicht, Datenvertrag und Sichtbarkeit, Sicherheit (HTML/URL/Style/PIN/`no-store`), Raster und Theme, Elementkatalog, RichText, Medien inklusive Download-Regel, Zustände, PWA-Cache-Grenzen, Barrierefreiheit, Performance-Budgets, Akzeptanzkriterien AC-RND-01…30, Entscheidungen D-59…D-65 |
 | 1.1 | 2026-12-12 | **Zweiter Zugangsweg:** Kapitel 2 unterscheidet jetzt **Scan-Weg** (Edge-Router + Signatur, unverändert) und **Besitzer-Weg** (Benutzer-Session, ohne Signatur, Eigentumsprüfung serverseitig); Auswahlregeln (2.3), Vorrang des Scan-Wegs, Vorschau-Route `/tags/{tagId}/preview`, erweiterte Sichtbarkeitsregeln (3.3), Sitzungsvergleich (2.5), Medien-Credential (8.1), neue Zustände (9), AC-RND-31…38, D-66/D-67 |
 | 1.2 | 2026-12-17 | **Gespeicherter Scan, Pin-Reentry und Medienvarianten:** Cookie je TAG (`myqr24_tag_access_<tagId>`), owner-definierte Sessiondauer, sofortiger Widerruf aller PIN-Sessions bei PIN-Wechsel (`pin_version`); neue **Scan-Quittung** (`myqr24_tag_scan_<tagId>`) und `POST …/access/reauth` für die PIN-Eingabe ohne neuen Scan (2.3 Fall 8/9, 2.5, **2.6**, 4.4, 9); Bildvarianten `small`/`medium`/`original` (8.1), Galerie-Upload über servergelieferte `actions` inkl. Gäste-Moderation (**8.4**); AC-RND-03/26 präzisiert, AC-RND-39…46 ergänzt; D-63 revidiert, D-69…D-72 ergänzt |
+| 1.3 | 2026-12-17 | **Scan-Link als zweiter Weg aus der Scanlist:** Die Scanlist speichert den kanonischen Scan-Link; `Öffnen` startet einen neuen Scan-Vorgang (frische Signatur, PIN bleibt Pflicht) – 2.6 Regel 9, AC-RND-47 |
+| 1.4 | 2026-12-17 | **Session vor PIN-Maske:** Bei gültigem Access-Cookie lädt die Ansicht ohne PIN-Dialog, auch bei `pin_required`-Bootstrap (2.3, Regel 10); die Scanlist zeigt den Scan-Link als aktiven Link und öffnet ohne PIN, solange die Session gilt (AC-RND-47/48) |
 
 ---
 

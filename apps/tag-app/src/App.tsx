@@ -14,6 +14,7 @@ import { PlaceholderPage } from "./pages/admin/PlaceholderPage";
 import { TagsPage } from "./pages/tags/TagsPage";
 import { NewTagWizard } from "./pages/tags/new/NewTagWizard";
 import { TagDetailPage } from "./pages/tags/detail/TagDetailPage";
+import { TagAccessPage } from "./pages/tags/detail/access/TagAccessPage";
 import { NotificationsPage } from "./pages/notifications/NotificationsPage";
 import { PaymentsPage } from "./pages/payments/PaymentsPage";
 import { SettingsPage } from "./pages/settings/SettingsPage";
@@ -27,9 +28,14 @@ import {
   authorizePublic,
   bootstrapFromLocation,
   clearBootstrapParameters,
+  reenterWithPin,
   verifyPin,
   type TagBootstrap,
+  type TagSessionInfo,
 } from "./services/tagAccessService";
+import { ScanListPage } from "./pages/scanlist/ScanListPage";
+import { getScan } from "./features/tagAccess/scanStore";
+import { rememberScan } from "./features/tagAccess/rememberScan";
 import { documentFromPublicTagView, loadTagRenderDocument, usesFixtureData } from "./services/tagContentView";
 
 type AccessMode = "offen" | "public" | "pin";
@@ -46,6 +52,7 @@ function AppHeader() {
         <span>myQR24</span>
       </Link>
       <nav className="app-nav" aria-label="Hauptnavigation">
+        <Link className="app-nav-link" to="/scanlist">Scanlist</Link>
         <span className="environment-label">Staging · TAG-App</span>
       </nav>
     </header>
@@ -65,6 +72,7 @@ function TagPage() {
   const [pin, setPin] = useState("");
   const [pinSubmitting, setPinSubmitting] = useState(false);
   const [accessMode, setAccessMode] = useState<AccessMode>("offen");
+  const [reentry, setReentry] = useState(false);
   const [requests, setRequests] = useState<StatusRequest[]>([]);
 
   const record = useCallback((request: StatusRequest) => {
@@ -79,6 +87,7 @@ function TagPage() {
     setPinRequired(false);
     setPin("");
     setAccessMode("offen");
+    setReentry(false);
     setRequests([]);
 
     const scan = bootstrapFromLocation(normalizedId);
@@ -99,8 +108,40 @@ function TagPage() {
     }
 
     if (!scan) {
-      setError(UNAVAILABLE);
-      setLoading(false);
+      // Kein Bootstrap: Der Inhalt wird mit dem vorhandenen Access-Cookie versucht
+      // (Session gewinnt, kein erneuter PIN). Erst danach greift der Scanlist-Weg.
+      void (async () => {
+        const stored = await getScan(normalizedId).catch(() => undefined);
+        try {
+          const loaded = await loadTagRenderDocument(normalizedId);
+          if (!current) return;
+          setDocument(loaded);
+          setAccessMode(stored?.mode === "public" ? "public" : "pin");
+          setBootstrap(null);
+          await rememberScan({
+            info: {
+              tagId: normalizedId,
+              scope: stored?.mode === "public" ? "public" : "pin",
+              expiresAt: stored?.sessionExpiresAt ?? "",
+              ttlSeconds: 0,
+            },
+            document: loaded,
+            mode: stored?.mode ?? "pin",
+            scanStored: stored?.scanStored === true,
+          });
+        } catch {
+          if (!current) return;
+          if (stored?.mode === "pin" && stored.scanStored) {
+            // PIN gewechselt oder Session abgelaufen: Reentry ohne neuen Scan.
+            setReentry(true);
+            setPinRequired(true);
+          } else {
+            setError(UNAVAILABLE);
+          }
+        } finally {
+          if (current) setLoading(false);
+        }
+      })();
       return () => {
         current = false;
       };
@@ -116,8 +157,33 @@ function TagPage() {
     }
 
     if (scan.mode === "pin_required") {
-      setPinRequired(true);
-      setLoading(false);
+      // Eine gültige Session hat Vorrang: kein erneuter PIN, wenn das Access-Cookie
+      // noch gilt (Rendering-Spez §2.3). Erst wenn das fehlschlägt, kommt die Maske.
+      void (async () => {
+        const stored = await getScan(normalizedId).catch(() => undefined);
+        try {
+          const loaded = await loadTagRenderDocument(normalizedId);
+          if (!current) return;
+          setDocument(loaded);
+          setAccessMode("pin");
+          clearBootstrapParameters();
+          await rememberScan({
+            info: {
+              tagId: normalizedId,
+              scope: "pin",
+              expiresAt: stored?.sessionExpiresAt ?? "",
+              ttlSeconds: 0,
+            },
+            document: loaded,
+            mode: "pin",
+            scanStored: stored?.scanStored === true,
+          });
+        } catch {
+          if (current) setPinRequired(true);
+        } finally {
+          if (current) setLoading(false);
+        }
+      })();
       return () => {
         current = false;
       };
@@ -127,9 +193,10 @@ function TagPage() {
     const contentUrl = `/api/v1/tags/${encodeURIComponent(normalizedId)}/content?elements=true&items=true`;
 
     void (async () => {
+      let session: TagSessionInfo | undefined;
       try {
         try {
-          await authorizePublic(normalizedId, scan);
+          session = await authorizePublic(normalizedId, scan);
           record({ label: "Öffentlicher Zugang", method: "POST", url: accessUrl, status: "200" });
         } catch (reason) {
           record({ label: "Öffentlicher Zugang", method: "POST", url: accessUrl, status: "fehlgeschlagen" });
@@ -143,6 +210,9 @@ function TagPage() {
           setDocument(loaded);
           setAccessMode("public");
           clearBootstrapParameters();
+          if (session) {
+            await rememberScan({ info: session, document: loaded, mode: "public", scanStored: false });
+          }
         } catch (reason) {
           record({ label: "TAG-Inhalt", method: "GET", url: contentUrl, status: "fehlgeschlagen" });
           throw reason;
@@ -162,22 +232,27 @@ function TagPage() {
   async function submitPin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = pin.trim();
-    if (!bootstrap || !value) return;
+    if (!value) return;
+    if (!bootstrap && !reentry) return;
     setPinSubmitting(true);
     setError(undefined);
 
     try {
-      await verifyPin(normalizedId, value, bootstrap);
-      record({ label: "PIN-Prüfung", method: "POST", url: "/api/verify-pin", status: "200" });
+      const info = bootstrap
+        ? await verifyPin(normalizedId, value, bootstrap)
+        : await reenterWithPin(normalizedId, value);
+      record({ label: "PIN-Prüfung", method: "POST", url: bootstrap ? "/api/verify-pin" : `/api/v1/tags/${encodeURIComponent(normalizedId)}/access/reauth`, status: "200" });
       const loaded = await loadTagRenderDocument(normalizedId);
       record({ label: "TAG-Inhalt", method: "GET", url: `/api/v1/tags/${encodeURIComponent(normalizedId)}/content?elements=true&items=true`, status: "200" });
       setDocument(loaded);
       setAccessMode("pin");
       setPinRequired(false);
+      setReentry(false);
       setPin("");
       clearBootstrapParameters();
+      await rememberScan({ info, document: loaded, mode: "pin", scanStored: true });
     } catch {
-      record({ label: "PIN-Prüfung", method: "POST", url: "/api/verify-pin", status: "fehlgeschlagen" });
+      record({ label: "PIN-Prüfung", method: "POST", url: bootstrap ? "/api/verify-pin" : `/api/v1/tags/${encodeURIComponent(normalizedId)}/access/reauth`, status: "fehlgeschlagen" });
       setError("Der Zugangscode ist ungültig, gesperrt oder das TAG nicht verfügbar.");
     } finally {
       setPinSubmitting(false);
@@ -206,8 +281,12 @@ function TagPage() {
       <main className="tag-page">
         <section className="status-page pin-panel">
           <p className="eyebrow">Geschütztes TAG</p>
-          <h1>Zugangscode erforderlich</h1>
-          <p>Der Inhalt wird erst nach serverseitiger Prüfung des TAG-PIN geladen. Ein Login ist nicht erforderlich.</p>
+          <h1>{reentry ? "Zugangscode erneut eingeben" : "Zugangscode erforderlich"}</h1>
+          <p>
+            {reentry
+              ? "Dein gespeicherter Scan ist noch vorhanden. Gib die aktuelle PIN ein – ein neuer Scan ist nicht nötig."
+              : "Der Inhalt wird erst nach serverseitiger Prüfung des TAG-PIN geladen. Ein Login ist nicht erforderlich."}
+          </p>
           <form onSubmit={submitPin}>
             <label htmlFor="tag-pin">Zugangscode</label>
             <input
@@ -283,6 +362,14 @@ export function App() {
           </PublicLayout>
         }
       />
+      <Route
+        path="/scanlist"
+        element={
+          <PublicLayout install={install}>
+            <ScanListPage />
+          </PublicLayout>
+        }
+      />
 
       {/* Anmeldung: eigener, Rahmen-freier Zwischenschritt. */}
       <Route path="/auth/start" element={<AuthStartPage />} />
@@ -323,6 +410,14 @@ export function App() {
               eyebrow="Vorschau"
               title="Vorschau als Besitzer"
             />
+          </AdminPage>
+        }
+      />
+      <Route
+        path="/tags/:tagId/access"
+        element={
+          <AdminPage title="Zugriff">
+            <TagAccessPage />
           </AdminPage>
         }
       />

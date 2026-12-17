@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { TagRenderDocument } from "./types";
+import type { TagRenderDocument, TagRenderItem } from "./types";
 import { buildRenderElements, renderLayout, summarizeRenderDocument } from "./document";
 import { breakpointForWidth, effectiveColumns, effectiveSpan, gridItemStyle, layoutGap, placementOrder } from "./layout";
 import { TagElementRenderer } from "./TagElementRenderer";
 import { TagRenderFrame } from "./TagRenderFrame";
+import { TagRenderContext } from "./TagRenderContext";
+import { loadElementItems } from "../services/tagContentView";
 
 const DEFAULT_WIDTH = 1280;
 
@@ -45,7 +47,18 @@ export interface TagContentRendererProps {
  */
 export function TagContentRenderer({ document, statusSlot, className }: TagContentRendererProps) {
   const { ref, width } = useContainerWidth<HTMLDivElement>();
-  const elements = useMemo(() => buildRenderElements(document), [document]);
+  // Nur das betroffene Element wird nach Upload/Moderation ersetzt (kein Reload).
+  const [itemsByElement, setItemsByElement] = useState<Record<string, TagRenderItem[]>>({});
+  const elements = useMemo(
+    () => buildRenderElements(document).map((element) =>
+      itemsByElement[element.elementId] ? { ...element, items: itemsByElement[element.elementId] } : element),
+    [document, itemsByElement],
+  );
+  const refreshItems = useCallback(async (elementId: string) => {
+    const { items } = await loadElementItems(document.tagId, elementId);
+    setItemsByElement((previous) => ({ ...previous, [elementId]: items }));
+  }, [document.tagId]);
+  const contextValue = useMemo(() => ({ tagId: document.tagId, refreshItems }), [document.tagId, refreshItems]);
   const summary = useMemo(() => summarizeRenderDocument(document, elements), [document, elements]);
   const layout = renderLayout(document);
   const breakpoint = breakpointForWidth(width);
@@ -54,33 +67,35 @@ export function TagContentRenderer({ document, statusSlot, className }: TagConte
 
   return (
     <TagRenderFrame document={document} summary={summary} layout={layout} statusSlot={statusSlot}>
-      <div
-        className={className ? `tag-panel-grid ${className}` : "tag-panel-grid"}
-        data-breakpoint={breakpoint}
-        data-columns={visibleColumns}
-        ref={ref}
-        style={{ gridTemplateColumns: `repeat(${visibleColumns}, minmax(0, 1fr))`, gap: `${layoutGap(layout?.gap)}px` }}
-      >
-        {elements.map((element, index) => (
-          <div
-            className="tag-panel-grid-item"
-            data-element-id={element.elementId}
-            data-element-type={element.elementType}
-            key={element.elementId}
-            style={gridItemStyle(
-              effectiveSpan(element.placement, visibleColumns, breakpoint, columns),
-              element.placement?.align,
-              element.placement?.minWidth,
-              placementOrder(element.placement, breakpoint) ?? index,
-            )}
-          >
-            <TagElementRenderer element={element} />
-          </div>
-        ))}
-        {elements.length === 0 && (
-          <p className="empty-state">Für dieses TAG sind noch keine öffentlichen Inhalte veröffentlicht.</p>
-        )}
-      </div>
+      <TagRenderContext.Provider value={contextValue}>
+        <div
+          className={className ? `tag-panel-grid ${className}` : "tag-panel-grid"}
+          data-breakpoint={breakpoint}
+          data-columns={visibleColumns}
+          ref={ref}
+          style={{ gridTemplateColumns: `repeat(${visibleColumns}, minmax(0, 1fr))`, gap: `${layoutGap(layout?.gap)}px` }}
+        >
+          {elements.map((element, index) => (
+            <div
+              className="tag-panel-grid-item"
+              data-element-id={element.elementId}
+              data-element-type={element.elementType}
+              key={element.elementId}
+              style={gridItemStyle(
+                effectiveSpan(element.placement, visibleColumns, breakpoint, columns),
+                element.placement?.align,
+                element.placement?.minWidth,
+                placementOrder(element.placement, breakpoint) ?? index,
+              )}
+            >
+              <TagElementRenderer element={element} />
+            </div>
+          ))}
+          {elements.length === 0 && (
+            <p className="empty-state">Für dieses TAG sind noch keine öffentlichen Inhalte veröffentlicht.</p>
+          )}
+        </div>
+      </TagRenderContext.Provider>
     </TagRenderFrame>
   );
 }

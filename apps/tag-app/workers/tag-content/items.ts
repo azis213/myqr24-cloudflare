@@ -6,13 +6,18 @@ import {
   tagItemVariantKey,
 } from "../content-paths";
 import { ELEMENT_DISPLAY_MODE, type ElementType, type Principal } from "./limits";
+import { canUpload, elementActions, slotCapacity, type ElementActions } from "./actions";
 import { isVisibleToPrincipal, type Visibility } from "./principal";
 
 const TAG_ID = /^(?:[0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})$/;
 const ELEMENT_ID = /^cel_[A-Za-z0-9_-]{1,120}$/;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
-const MAX_MULTIPART_BYTES = MAX_UPLOAD_BYTES + 1024 * 1024;
+const MAX_VARIANT_BYTES = 3 * 1024 * 1024;
+const MAX_SMALL_VARIANT_BYTES = 512 * 1024;
+const MAX_MULTIPART_BYTES = 32 * 1024 * 1024;
 const MAX_VARIANTS_PER_ITEM = 16;
+/** Erlaubte Bildvarianten des Clients (Spezifikation §8.1/§8.4). */
+const VARIANTS = new Set(["small", "medium"]);
 const NO_STORE = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const MIME_BY_EXTENSION: Record<string, { itemType: "image" | "document"; contentType: string }> = {
   jpg: { itemType: "image", contentType: "image/jpeg" },
@@ -57,23 +62,6 @@ function response(body: Record<string, unknown>, status = 200): Response {
 
 function failure(status: number, code: string, message: string): Response {
   return response({ error: { code, message } }, status);
-}
-
-function timingSafeEqual(left: string, right: string): boolean {
-  if (left.length !== right.length) return false;
-  let diff = 0;
-  for (let i = 0; i < left.length; i++) diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
-  return diff === 0;
-}
-
-function apiKeyDenied(request: Request, env: ContentItemsEnv): Response | null {
-  if (!env.TAG_CONTENT_API_KEY_S01) return failure(503, "content_api_disabled", "Content-Item-API ist nicht konfiguriert.");
-  const authorization = request.headers.get("authorization") ?? "";
-  const match = /^Bearer\s+(.+)$/i.exec(authorization.trim());
-  if (!match || !timingSafeEqual(match[1].trim(), env.TAG_CONTENT_API_KEY_S01)) {
-    return failure(401, "unauthorized", "Nicht autorisiert.");
-  }
-  return null;
 }
 
 function validFilename(value: string | null): { filename: string; filenameKey: string; extension: string } | null {
@@ -205,8 +193,8 @@ async function uploadFiles(request: Request): Promise<UploadFile[] | Response> {
   let originalSeen = false;
   let totalFileBytes = 0;
   for (const [field, value] of form.entries()) {
-    if (field !== "original" && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(field)) {
-      return failure(400, "invalid_variant", "Variantenschlüssel ist ungültig.");
+    if (field !== "original" && !VARIANTS.has(field)) {
+      return failure(400, "invalid_variant", "Erlaubt sind nur die Varianten small und medium.");
     }
     if (field === "original") {
       if (originalSeen) return failure(400, "duplicate_original", "Es darf genau eine Originaldatei geben.");
@@ -233,9 +221,13 @@ async function uploadFiles(request: Request): Promise<UploadFile[] | Response> {
       return failure(400, "invalid_multipart", "Datei konnte nicht gelesen werden.");
     }
     totalFileBytes += bytes.byteLength;
+    const limit = field === "small" ? MAX_SMALL_VARIANT_BYTES : field === "medium" ? MAX_VARIANT_BYTES : MAX_UPLOAD_BYTES;
     if (bytes.byteLength === 0) return failure(400, "empty_file", "Leere Dateien sind nicht erlaubt.");
-    if (bytes.byteLength > MAX_UPLOAD_BYTES || totalFileBytes > MAX_UPLOAD_BYTES) {
-      return failure(413, "payload_too_large", "Die gesamte Upload-Größe darf 25 MiB nicht überschreiten.");
+    if (bytes.byteLength > limit) {
+      return failure(413, "payload_too_large", `Die Datei für ${field} überschreitet das Größenlimit.`);
+    }
+    if (totalFileBytes > MAX_MULTIPART_BYTES) {
+      return failure(413, "payload_too_large", "Die gesamte Upload-Größe darf 32 MiB nicht überschreiten.");
     }
     if (!matchesSignature(bytes, detected.contentType)) return failure(415, "invalid_file_content", "Dateiinhalt passt nicht zum Bildformat.");
     files.push({ field, filename: filename.filename, contentType: detected.contentType, bytes, file: filename });
@@ -263,6 +255,7 @@ interface ElementDefinition {
   itemsMode: "none" | "dynamic";
   slotIds: string[];
   maxItems: number;
+  payload: Record<string, unknown>;
 }
 
 /**
@@ -321,6 +314,7 @@ async function loadElementDefinition(
     itemsMode: items.mode === "dynamic" ? "dynamic" : "none",
     slotIds,
     maxItems,
+    payload,
   };
 }
 
@@ -330,15 +324,23 @@ async function tagForUpload(env: ContentItemsEnv, tagId: string): Promise<TagRow
   ).bind(tagId).first<TagRow>();
 }
 
-/** `POST /api/v1/tags/{tagId}/elements/{elementId}/items` (API-key protected). */
+/** Wer lädt hoch? Wird von der API aus dem Credential abgeleitet. */
+export interface UploadCredential {
+  principal: "owner" | "guest";
+  /** PIN-Session des Geräts (nur Gäste); Grundlage für `guestScope: ownOnly`. */
+  contributorSessionId?: string;
+  /** Freiwilliger Anzeigename des Beitragenden (≤ 40 Zeichen). */
+  contributorLabel?: string;
+}
+
+/** `POST /api/v1/tags/{tagId}/elements/{elementId}/items` (Owner oder PIN-Session). */
 export async function uploadContentItem(
   request: Request,
   env: ContentItemsEnv,
   tagId: string,
   elementId: string,
+  credential: UploadCredential,
 ): Promise<Response> {
-  const denied = apiKeyDenied(request, env);
-  if (denied) return denied;
   if (!TAG_ID.test(tagId) || !ELEMENT_ID.test(elementId)) return failure(400, "invalid_request", "TAG- oder Element-ID ist ungültig.");
 
   const parsedFiles = await uploadFiles(request);
@@ -382,14 +384,34 @@ export async function uploadContentItem(
   if (definition.maxItems > 0 && itemCount >= definition.maxItems) {
     return failure(409, "slot_full", `Element nimmt höchstens ${definition.maxItems} Items auf.`);
   }
+  const remaining = definition.maxItems > 0 ? definition.maxItems - itemCount : Number.POSITIVE_INFINITY;
+  const rule = canUpload(definition.payload, credential.principal, remaining);
+  if (!rule || !rule.acceptedTypes.includes(mediaType.itemType)) {
+    return failure(403, "upload_not_allowed", "Dieses Element nimmt von dir keine Uploads auf.");
+  }
+  const contributorSessionId = credential.principal === "guest" ? credential.contributorSessionId ?? null : null;
+  if (credential.principal === "guest") {
+    if (!contributorSessionId) return failure(403, "upload_not_allowed", "Für Gäste-Uploads fehlt die PIN-Session.");
+    if (rule.maxItemsPerPrincipal) {
+      const own = await env.APP_DB.prepare(
+        "SELECT COUNT(*) AS used FROM tag_content_element_items WHERE tag_numeric_id = ?1 AND content_element_id = ?2 AND contributor_session_id = ?3",
+      ).bind(tag.tag_numeric_id, elementId, contributorSessionId).first<{ used: number }>();
+      if ((Number(own?.used) || 0) >= rule.maxItemsPerPrincipal) {
+        return failure(409, "principal_limit_reached", `Pro Person sind höchstens ${rule.maxItemsPerPrincipal} Beiträge erlaubt.`);
+      }
+    }
+  }
+  const contributorLabel = credential.contributorLabel?.trim().slice(0, 40) || null;
   const displayMode = ELEMENT_DISPLAY_MODE[definition.elementType] ?? "all";
   /**
-   * Einzelanzeige: Das neue Item wird sichtbar (Element-Sichtbarkeit), die
-   * bisherigen Kandidaten werden im selben Batch auf `ownerOnly` gesetzt. So
-   * wirkt ein Upload wie „ersetzen", ohne Daten zu löschen; der Owner kann die
-   * Sichtbarkeit später umschalten.
+   * Gäste-Uploads folgen `afterUpload`: `quarantine` → nur der Owner sieht den
+   * Beitrag (`ownerOnly` + `pending`), `ready` → `shared` (PIN-Gäste sehen ihn).
+   * Owner-Uploads übernehmen die Sichtbarkeit des Elements (bisheriges Verhalten).
    */
-  const assignmentVisibility = elementVisibility.visibility;
+  const assignmentVisibility = credential.principal === "guest"
+    ? (rule.afterUpload === "quarantine" ? "ownerOnly" : "shared")
+    : elementVisibility.visibility;
+  const moderationState = credential.principal === "guest" && rule.afterUpload === "quarantine" ? "pending" : "approved";
 
   const now = new Date().toISOString();
   let contentId = 0;
@@ -428,8 +450,8 @@ export async function uploadContentItem(
     }
     const statements = [
       env.APP_DB.prepare("UPDATE tag_content_items SET status = 'ready', updated_at = ?1 WHERE content_id = ?2 AND status = 'pending'").bind(new Date().toISOString(), contentId),
-      env.APP_DB.prepare("INSERT INTO tag_content_element_items (tag_numeric_id, content_element_id, content_id, item_scope, filename_key, display_order, visibility) VALUES (?1, ?2, ?3, 'tag', ?4, ?5, ?6)")
-        .bind(tag.tag_numeric_id, elementId, contentId, original.file!.filenameKey, Math.max(0, element.max_display_order + 1), assignmentVisibility),
+      env.APP_DB.prepare("INSERT INTO tag_content_element_items (tag_numeric_id, content_element_id, content_id, item_scope, filename_key, display_order, visibility, contributor_kind, contributor_session_id, contributor_label, moderation_state) VALUES (?1, ?2, ?3, 'tag', ?4, ?5, ?6, ?7, ?8, ?9, ?10)")
+        .bind(tag.tag_numeric_id, elementId, contentId, original.file!.filenameKey, Math.max(0, element.max_display_order + 1), assignmentVisibility, credential.principal, contributorSessionId, contributorLabel, moderationState),
     ];
     if (displayMode === "single" && itemCount > 0) {
       statements.push(
@@ -468,6 +490,8 @@ export async function uploadContentItem(
     contentType: original.contentType,
     contentBytes: original.bytes.byteLength,
     visibility: assignmentVisibility,
+    contributorKind: credential.principal,
+    moderationState,
     variants: variants.map((variant) => ({ variant: variant.field, filename: variant.filename, contentType: variant.contentType, contentBytes: variant.bytes.byteLength })),
   }, 201);
 }
@@ -479,18 +503,37 @@ export async function readContentItem(
   tagId: string,
   contentIdText: string,
   sessionScope: "public" | "pin" | "login",
+  sessionId?: string,
+  variant?: "small" | "medium",
 ): Promise<Response> {
   const contentId = parseContentId(contentIdText);
   if (!TAG_ID.test(tagId) || contentId === null) return new Response("Not Found", { status: 404, headers: NO_STORE });
   const row = await env.APP_DB.prepare(
-    "SELECT item.content_id, item.owner_tag_numeric_id, item.content_item_type, item.original_filename, item.status, element.visibility AS element_visibility, assignment.visibility AS assignment_visibility, element.content_element_id, item.scope FROM tag_content AS tc JOIN tag_content_element_items AS assignment ON assignment.tag_numeric_id = tc.tag_numeric_id AND assignment.content_id = ?2 JOIN tag_content_elements AS element ON element.tag_numeric_id = assignment.tag_numeric_id AND element.content_element_id = assignment.content_element_id JOIN tag_content_items AS item ON item.content_id = assignment.content_id AND item.owner_tag_numeric_id = tc.tag_numeric_id WHERE tc.tag_base36_id = ?1 AND item.status = 'ready' AND item.revoked_at IS NULL AND item.scope = 'tag' LIMIT 1",
-  ).bind(tagId, contentId).first<ItemRow & { element_visibility: ElementRow["visibility"]; assignment_visibility: ElementRow["visibility"] }>();
-  if (!row || !Number.isSafeInteger(row.owner_tag_numeric_id) || !isVisible(row.element_visibility, sessionScope) || !isVisible(row.assignment_visibility, sessionScope)) {
+    "SELECT item.content_id, item.owner_tag_numeric_id, item.content_item_type, item.original_filename, item.status, element.visibility AS element_visibility, assignment.visibility AS assignment_visibility, assignment.contributor_session_id, element.content_element_id, item.scope FROM tag_content AS tc JOIN tag_content_element_items AS assignment ON assignment.tag_numeric_id = tc.tag_numeric_id AND assignment.content_id = ?2 JOIN tag_content_elements AS element ON element.tag_numeric_id = assignment.tag_numeric_id AND element.content_element_id = assignment.content_element_id JOIN tag_content_items AS item ON item.content_id = assignment.content_id AND item.owner_tag_numeric_id = tc.tag_numeric_id WHERE tc.tag_base36_id = ?1 AND item.status = 'ready' AND item.revoked_at IS NULL AND item.scope = 'tag' LIMIT 1",
+  ).bind(tagId, contentId).first<ItemRow & {
+    element_visibility: ElementRow["visibility"];
+    assignment_visibility: ElementRow["visibility"];
+    contributor_session_id: string | null;
+  }>();
+  const ownContribution = typeof sessionId === "string" && row?.contributor_session_id === sessionId;
+  if (!row
+    || !Number.isSafeInteger(row.owner_tag_numeric_id)
+    || (!ownContribution && (!isVisible(row.element_visibility, sessionScope) || !isVisible(row.assignment_visibility, sessionScope)))) {
     return new Response("Not Found", { status: 404, headers: NO_STORE });
   }
   let key: string;
+  let variantContentType: string | undefined;
   try {
-    key = tagItemOriginalKey(row.owner_tag_numeric_id, row.content_id, row.original_filename);
+    if (variant) {
+      const variantRow = await env.APP_DB.prepare(
+        "SELECT content_type FROM tag_content_media_variants WHERE content_id = ?1 AND variant = ?2 LIMIT 1",
+      ).bind(contentId, variant).first<{ content_type: string }>();
+      if (!variantRow) return new Response("Not Found", { status: 404, headers: NO_STORE });
+      key = tagItemVariantKey(row.owner_tag_numeric_id, row.content_id, variant);
+      variantContentType = variantRow.content_type;
+    } else {
+      key = tagItemOriginalKey(row.owner_tag_numeric_id, row.content_id, row.original_filename);
+    }
   } catch {
     return new Response("Not Found", { status: 404, headers: NO_STORE });
   }
@@ -498,7 +541,7 @@ export async function readContentItem(
   if (!object) return new Response("Not Found", { status: 404, headers: NO_STORE });
   const headers = new Headers({
     ...NO_STORE,
-    "content-type": safeContentType(object.httpMetadata?.contentType),
+    "content-type": safeContentType(variantContentType ?? object.httpMetadata?.contentType),
     "content-disposition": contentDisposition(row.content_item_type, row.original_filename),
     "content-length": String(object.size),
     "accept-ranges": "none",
@@ -527,20 +570,25 @@ function contentDisposition(itemType: "image" | "document", filename: string): s
   return `${itemType === "image" ? "inline" : "attachment"}; filename="${safeAscii}"; filename*=UTF-8''${encoded}`;
 }
 
-/** `DELETE /api/v1/tags/{tagId}/items/{contentId}` (API-key protected; images only). */
+/** Wer löscht? Owner (alle) oder die erzeugende PIN-Session (nur eigene). */
+export interface DeleteCredential {
+  principal: "owner" | "guest";
+  contributorSessionId?: string;
+}
+
+/** `DELETE /api/v1/tags/{tagId}/items/{contentId}` (Owner oder eigene Gäste-Beiträge). */
 export async function deleteContentItem(
   request: Request,
   env: ContentItemsEnv,
   tagId: string,
   contentIdText: string,
+  credential: DeleteCredential,
 ): Promise<Response> {
-  const denied = apiKeyDenied(request, env);
-  if (denied) return denied;
   const contentId = parseContentId(contentIdText);
   if (!TAG_ID.test(tagId) || contentId === null) return failure(400, "invalid_request", "TAG- oder Content-ID ist ungültig.");
   const item = await env.APP_DB.prepare(
-    "SELECT content_id, owner_tag_numeric_id, original_filename, status FROM tag_content_items WHERE content_id = ?1 AND scope = 'tag' AND content_item_type = 'image' AND owner_tag_base36_id = ?2 LIMIT 1",
-  ).bind(contentId, tagId).first<{ content_id: number; owner_tag_numeric_id: number; original_filename: string; status: string }>();
+    "SELECT content_id, owner_tag_numeric_id, original_filename, status, contributor_session_id FROM tag_content_items WHERE content_id = ?1 AND scope = 'tag' AND content_item_type = 'image' AND owner_tag_base36_id = ?2 LIMIT 1",
+  ).bind(contentId, tagId).first<{ content_id: number; owner_tag_numeric_id: number; original_filename: string; status: string; contributor_session_id: string | null }>();
   if (!item) {
     const retry = await env.APP_DB.prepare(
       "SELECT content_id FROM tag_content_items WHERE content_id = ?1 AND scope = 'tag' AND content_item_type = 'image' AND owner_tag_base36_id = ?2 LIMIT 1",
@@ -548,6 +596,10 @@ export async function deleteContentItem(
     return retry
       ? failure(500, "delete_pending", "D1-Bereinigung kann sicher wiederholt werden.")
       : failure(404, "item_not_found", "Content-Item ist nicht verfügbar.");
+  }
+  if (credential.principal === "guest"
+    && (!credential.contributorSessionId || item.contributor_session_id !== credential.contributorSessionId)) {
+    return failure(404, "item_not_found", "Content-Item ist nicht verfügbar.");
   }
   if (!Number.isSafeInteger(item.owner_tag_numeric_id)) return failure(500, "internal", "Content-Item ist inkonsistent.");
   let key: string;
@@ -585,9 +637,42 @@ export async function deleteContentItem(
   }
   return response({ status: "deleted", tagId, contentId: String(contentId) });
 }
-/** Anzeige-Link auf die Originaldatei eines Items (gleiche Origin wie die PWA). */
-export function mediaUrlFor(tagId: string, contentId: number | string): string {
-  return `/api/v1/tags/${encodeURIComponent(tagId)}/items/${encodeURIComponent(String(contentId))}/media`;
+/**
+ * `POST /api/v1/tags/{tagId}/items/{contentId}/moderate` (Owner): Freigabe oder
+ * Ablehnung eines Gäste-Beitrags. Freigabe setzt `approved` + `shared` (oder
+ * ausdrücklich `public`), Ablehnung `rejected` + `ownerOnly`.
+ */
+export async function moderateContentItem(
+  env: ContentItemsEnv,
+  tagId: string,
+  contentIdText: string,
+  decision: "approve" | "reject",
+  visibility?: "public" | "shared",
+): Promise<Response> {
+  const contentId = parseContentId(contentIdText);
+  if (!TAG_ID.test(tagId) || contentId === null) return failure(400, "invalid_request", "TAG- oder Content-ID ist ungültig.");
+  const row = await env.APP_DB.prepare(
+    "SELECT assignment.tag_numeric_id FROM tag_content AS tc JOIN tag_content_element_items AS assignment ON assignment.tag_numeric_id = tc.tag_numeric_id AND assignment.content_id = ?2 JOIN tag_content_items AS item ON item.content_id = assignment.content_id WHERE tc.tag_base36_id = ?1 AND item.scope = 'tag' LIMIT 1",
+  ).bind(tagId, contentId).first<{ tag_numeric_id: number }>();
+  if (!row || !Number.isSafeInteger(row.tag_numeric_id)) return failure(404, "item_not_found", "Content-Item ist nicht verfügbar.");
+
+  const nextVisibility = decision === "approve" ? (visibility === "public" ? "public" : "shared") : "ownerOnly";
+  await env.APP_DB.prepare(
+    "UPDATE tag_content_element_items SET moderation_state = ?1, visibility = ?2 WHERE tag_numeric_id = ?3 AND content_id = ?4",
+  ).bind(decision === "approve" ? "approved" : "rejected", nextVisibility, row.tag_numeric_id, contentId).run();
+
+  return response({
+    status: decision === "approve" ? "approved" : "rejected",
+    tagId,
+    contentId: String(contentId),
+    visibility: nextVisibility,
+  });
+}
+
+/** Anzeige-Link auf ein Item (gleiche Origin wie die PWA); optional eine Variante. */
+export function mediaUrlFor(tagId: string, contentId: number | string, variant?: "small" | "medium"): string {
+  const base = `/api/v1/tags/${encodeURIComponent(tagId)}/items/${encodeURIComponent(String(contentId))}/media`;
+  return variant ? `${base}?variant=${variant}` : base;
 }
 
 export interface ContentItemLink {
@@ -600,6 +685,10 @@ export interface ContentItemLink {
   createdAt: string;
   visibility: Visibility;
   mediaUrl: string;
+  /** Vorhandene Medienvarianten (Spezifikation §8.1); fehlende bleiben weg. */
+  variants?: { small?: string; medium?: string };
+  /** Beitragender des Items (Gästebeiträge, §8.4). */
+  contributor?: { isOwn: boolean; label?: string; state: "pending" | "approved" | "rejected" };
 }
 
 interface ItemListRow {
@@ -612,28 +701,56 @@ interface ItemListRow {
   display_order: number;
   visibility: Visibility;
   created_at: string;
+  contributor_session_id: string | null;
+  contributor_label: string | null;
+  moderation_state: "pending" | "approved" | "rejected";
+}
+
+interface VariantRow {
+  content_id: number;
+  variant: string;
 }
 
 /**
  * Lädt alle sichtbaren Items eines TAGs in **einer** Query und gruppiert sie je
- * Element. Die Sichtbarkeit (`public`/`shared`/`private`/`ownerOnly`) wird gegen
- * den effektiven Prinzipal geprüft.
+ * Element. Die Sichtbarkeit wird gegen den effektiven Prinzipal geprüft.
+ *
+ * Ausnahme (Spezifikation §3.3): Die **erzeugende PIN-Session** sieht ihre
+ * eigenen ausstehenden Beiträge (`moderation_state = 'pending'`), auch wenn die
+ * Zuordnung `ownerOnly` ist. Die Ausnahme hängt an `contributor_session_id` und
+ * wird nur hier serverseitig ausgewertet.
  */
 export async function loadItemsByElement(
   env: ContentItemsEnv,
   tagId: string,
   tagNumericId: number,
   principal: Principal,
+  sessionId?: string,
 ): Promise<Map<string, ContentItemLink[]>> {
   const rows = await env.APP_DB.prepare(
-    "SELECT assignment.content_element_id, item.content_id, item.content_item_type, item.title, item.alt_text, item.original_filename, assignment.display_order, assignment.visibility, item.created_at FROM tag_content_element_items AS assignment JOIN tag_content_items AS item ON item.content_id = assignment.content_id WHERE assignment.tag_numeric_id = ?1 AND item.status = 'ready' AND item.revoked_at IS NULL ORDER BY assignment.content_element_id, assignment.display_order, item.created_at, item.content_id",
+    "SELECT assignment.content_element_id, item.content_id, item.content_item_type, item.title, item.alt_text, item.original_filename, assignment.display_order, assignment.visibility, item.created_at, assignment.contributor_session_id, assignment.contributor_label, assignment.moderation_state FROM tag_content_element_items AS assignment JOIN tag_content_items AS item ON item.content_id = assignment.content_id WHERE assignment.tag_numeric_id = ?1 AND item.status = 'ready' AND item.revoked_at IS NULL ORDER BY assignment.content_element_id, assignment.display_order, item.created_at, item.content_id",
   ).bind(tagNumericId).all<ItemListRow>();
+
+  const variantRows = await env.APP_DB.prepare(
+    "SELECT variant.content_id, variant.variant FROM tag_content_media_variants AS variant JOIN tag_content_element_items AS assignment ON assignment.content_id = variant.content_id WHERE assignment.tag_numeric_id = ?1 AND variant.variant IN ('small', 'medium')",
+  ).bind(tagNumericId).all<VariantRow>();
+  const variantsByItem = new Map<number, { small?: string; medium?: string }>();
+  for (const row of variantRows.results ?? []) {
+    if (row.variant !== "small" && row.variant !== "medium") continue;
+    const entry = variantsByItem.get(row.content_id) ?? {};
+    entry[row.variant] = mediaUrlFor(tagId, row.content_id, row.variant);
+    variantsByItem.set(row.content_id, entry);
+  }
 
   const byElement = new Map<string, ContentItemLink[]>();
   for (const row of rows.results ?? []) {
     if (!Number.isSafeInteger(row.content_id)) continue;
-    if (!isVisibleToPrincipal(row.visibility, principal)) continue;
+    const isOwn = typeof sessionId === "string" && row.contributor_session_id === sessionId;
+    const visible = isVisibleToPrincipal(row.visibility, principal) || (isOwn && row.moderation_state !== "rejected");
+    if (!visible) continue;
+
     const list = byElement.get(row.content_element_id) ?? [];
+    const variants = variantsByItem.get(row.content_id);
     list.push({
       contentId: String(row.content_id),
       type: row.content_item_type,
@@ -644,6 +761,16 @@ export async function loadItemsByElement(
       createdAt: row.created_at,
       visibility: row.visibility,
       mediaUrl: mediaUrlFor(tagId, row.content_id),
+      ...(variants ? { variants } : {}),
+      ...(row.contributor_session_id !== null || row.contributor_label !== null
+        ? {
+            contributor: {
+              isOwn,
+              ...(row.contributor_label ? { label: row.contributor_label } : {}),
+              state: row.moderation_state,
+            },
+          }
+        : {}),
     });
     byElement.set(row.content_element_id, list);
   }
@@ -656,6 +783,8 @@ export interface ElementItemsResult {
   /** `single`: Die PWA zeigt genau ein Item (das neueste sichtbare). */
   displayMode: "single" | "all";
   items: ContentItemLink[];
+  /** Servergelieferte Fähigkeiten (Upload/Delete/Moderate) für den Aufrufer. */
+  actions?: ElementActions;
 }
 
 /**
@@ -668,6 +797,7 @@ export async function readElementItems(
   tagId: string,
   elementId: string,
   principal: Principal,
+  sessionId?: string,
 ): Promise<ElementItemsResult | null> {
   const content = await env.APP_DB.prepare(
     "SELECT tag_numeric_id FROM tag_content WHERE tag_base36_id = ?1 LIMIT 1",
@@ -680,12 +810,17 @@ export async function readElementItems(
   if (!element || !(element.content_element_type in ELEMENT_DISPLAY_MODE)) return null;
   if (!isVisibleToPrincipal(element.visibility, principal)) return null;
 
-  const byElement = await loadItemsByElement(env, tagId, content.tag_numeric_id, principal);
+  const byElement = await loadItemsByElement(env, tagId, content.tag_numeric_id, principal, sessionId);
   const elementType = element.content_element_type as ElementType;
+  const items = byElement.get(elementId) ?? [];
+  const definition = await loadElementDefinition(env, tagId, content.tag_numeric_id, elementId);
+  const capacity = definition ? slotCapacity(definition.payload) : 0;
+  const remaining = capacity > 0 ? Math.max(0, capacity - items.length) : Number.POSITIVE_INFINITY;
   return {
     elementId,
     elementType,
     displayMode: ELEMENT_DISPLAY_MODE[elementType] ?? "all",
-    items: byElement.get(elementId) ?? [],
+    items,
+    ...(definition ? { actions: elementActions(definition.payload, principal, remaining) } : {}),
   };
 }

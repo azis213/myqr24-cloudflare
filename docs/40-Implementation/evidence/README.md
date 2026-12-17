@@ -179,7 +179,7 @@ Der Betriebsbefund vom 2026-10-02 („Scan-Redirect zeigt auf die frühere Test-
 | `POST /api/v1/tags/g3brcxowbb/access/public` | `200` + `Set-Cookie` |
 | `GET /api/v1/tags/g3brcxowbb/content?elements=true&items=true` | `200`, 3 Elemente (`image`, `gallery`, `document`) mit 1 Item, `schema=myqr24-tag-content-v2` |
 | `/tag/g3brcxowbb` mit Bootstrap | `200` mit `myQR24 TAG` |
-| PIN-Fall `nk6tfgiery` | falscher PIN `404` neutral, `246813` `200` + Cookie, Content `200` (9 422 B) |
+| PIN-Fall `nk6tfgiery` | falscher PIN `404` neutral, `246813` `200` + Cookie `myqr24_tag_access_nk6tfgiery` + Scan-Quittung, Content `200` (9 836 B), `pin_version 3` |
 
 **Betriebsregel:** Staging deployt ausschließlich Production (`--branch staging`); ein Preview-Deployment wird nicht benötigt. Ein `200` auf `/assets/index-*.js` ist kein Beweis, weil unbekannte Assets den SPA-Fallback `200 text/html` erhalten — der Read-back muss den `Content-Type` prüfen. `test/20-test-staging/deploy-pages-staging.ps1` erzwingt beides.
 

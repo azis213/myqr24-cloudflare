@@ -137,6 +137,22 @@ export interface TagRenderItem {
   createdAt?: string;
   visibility?: RenderVisibility | string;
   mediaUrl?: string;
+  /** Vorhandene Medienvarianten; `small` für Kacheln, `medium` für die Großansicht. */
+  variants?: { small?: string; medium?: string };
+  /** Beitragender (Gästebeiträge): eigenes Item, Freigabestatus. */
+  contributor?: { isOwn: boolean; label?: string; state: "pending" | "approved" | "rejected" };
+}
+
+/** Servergelieferte Fähigkeiten eines Elements (Spezifikation §8.4). */
+export interface RenderElementActions {
+  upload?: {
+    allowed: boolean;
+    afterUpload: "quarantine" | "ready";
+    maxItems?: number;
+    maxFileSizeMb?: number;
+  };
+  delete?: { allowed: boolean; ownOnly: boolean };
+  moderate?: { allowed: boolean };
 }
 
 /** Statisches Bild aus dem Element-Payload (keine Upload-Items). */
@@ -181,6 +197,8 @@ export interface ApiTagElement {
   displayMode?: RenderDisplayMode;
   payload?: Record<string, unknown>;
   items?: TagRenderItem[];
+  /** Vom Server berechnete Fähigkeiten (Upload/Delete/Moderate). */
+  actions?: RenderElementActions;
 }
 
 export interface ApiVaultBlock {
@@ -235,6 +253,7 @@ export interface TagRenderElement {
   label?: string;
   url?: string;
   imageUrl?: string;
+  actions?: RenderElementActions;
   images: RenderMedia[];
   documents: RenderDocumentLink[];
   maintenance: RenderMaintenanceEntry[];

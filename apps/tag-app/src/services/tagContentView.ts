@@ -1,5 +1,6 @@
 import type { PublicTagView } from "../features/vault/types";
 import type { ApiVaultBlock, TagRenderDocument, TagRenderItem } from "../rendering/types";
+import { sessionToken } from "../session/session";
 
 export class TagContentViewError extends Error {
   constructor(message = "Der TAG-Inhalt konnte nicht geladen werden.") {
@@ -52,10 +53,13 @@ export async function loadTagRenderDocument(tagId: string, options: { viewAs?: s
   const query = new URLSearchParams({ elements: "true", items: "true" });
   if (options.viewAs) query.set("viewAs", options.viewAs);
   const url = `/api/v1/tags/${encodeURIComponent(normalized)}/content?${query.toString()}`;
+  // Benutzer-Session (Besitzer-Weg) als Bearer; das Access-Cookie (Scan-Weg)
+  // fliesst über `credentials: "include"`. Der Server wertet das Cookie zuerst.
+  const token = sessionToken();
   const response = await fetch(url, {
     method: "GET",
     credentials: "include",
-    headers: { accept: "application/json" },
+    headers: { accept: "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
   });
 
   const document = parseTagRenderDocument(await readJson(response, url));
@@ -72,10 +76,55 @@ export async function loadElementItems(tagId: string, elementId: string): Promis
   if (!TAG_ID.test(normalized) || !ELEMENT_ID.test(elementId)) throw new TagContentViewError("Die Element-Referenz ist ungueltig.");
 
   const url = `/api/v1/tags/${encodeURIComponent(normalized)}/elements/${encodeURIComponent(elementId)}/items`;
-  const response = await fetch(url, { method: "GET", credentials: "include", headers: { accept: "application/json" } });
+  const token = sessionToken();
+  const response = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+    headers: { accept: "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+  });
   const value = await readJson(response, url);
   const items = value && typeof value === "object" && !Array.isArray(value) ? (value as { items?: unknown }).items : undefined;
   return { elementId, items: Array.isArray(items) ? (items as TagRenderItem[]) : [] };
+}
+
+/** Ergebnis einer leichten Serverprüfung für einen Scanlist-Eintrag. */
+export interface TagContentProbe {
+  status: number;
+  displayName?: string;
+  presentation?: string;
+  enabledFeatures?: string[];
+}
+
+/**
+ * Prüft mit einem minimalen Aufruf, ob die gespeicherte Session eines Scans noch
+ * gilt, und liefert gleich die Anzeige-Metadaten. `status: 0` bedeutet Netzfehler
+ * (die Scanlist bleibt dann lesbar, das Öffnen bleibt Sache der Ansicht).
+ */
+export async function probeTagContent(tagId: string): Promise<TagContentProbe> {
+  const normalized = tagId.toLowerCase();
+  if (!TAG_ID.test(normalized)) return { status: 400 };
+  const token = sessionToken();
+  try {
+    const response = await fetch(`/api/v1/tags/${encodeURIComponent(normalized)}/content`, {
+      method: "GET",
+      credentials: "include",
+      headers: { accept: "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    });
+    if (!response.ok) return { status: response.status };
+    const value = (await response.json()) as unknown;
+    const view = value && typeof value === "object" ? (value as { view?: unknown }).view : undefined;
+    const tag = view && typeof view === "object" ? (view as { tag?: unknown }).tag : undefined;
+    const record = tag && typeof tag === "object" ? (tag as Record<string, unknown>) : {};
+    const features = view && typeof view === "object" ? (view as { enabledFeatures?: unknown }).enabledFeatures : undefined;
+    return {
+      status: 200,
+      ...(typeof record.displayName === "string" ? { displayName: record.displayName } : {}),
+      ...(typeof record.presentation === "string" ? { presentation: record.presentation } : {}),
+      ...(Array.isArray(features) ? { enabledFeatures: features.filter((feature): feature is string => typeof feature === "string") } : {}),
+    };
+  } catch {
+    return { status: 0 };
+  }
 }
 
 /**

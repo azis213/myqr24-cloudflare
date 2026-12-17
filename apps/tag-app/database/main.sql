@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS tag_access_sessions (
   expires_at TEXT NOT NULL,
   revoked_at TEXT NULL,
   created_at TEXT NOT NULL,
-  last_seen_at TEXT NULL
+  last_seen_at TEXT NULL,
+  pin_version INTEGER NOT NULL DEFAULT 0 CHECK (pin_version >= 0)
 );
 
 -- table: tag_content
@@ -56,6 +57,10 @@ CREATE TABLE IF NOT EXISTS "tag_content_element_items" (
   visibility TEXT NOT NULL CHECK (
     visibility IN ('public', 'shared', 'private', 'ownerOnly')
   ),
+  contributor_kind TEXT NOT NULL DEFAULT 'owner' CHECK (contributor_kind IN ('owner', 'guest')),
+  contributor_session_id TEXT NULL REFERENCES tag_access_sessions(id) ON DELETE SET NULL,
+  contributor_label TEXT NULL CHECK (contributor_label IS NULL OR length(contributor_label) <= 40),
+  moderation_state TEXT NOT NULL DEFAULT 'approved' CHECK (moderation_state IN ('pending', 'approved', 'rejected')),
   PRIMARY KEY (tag_numeric_id, content_element_id, content_id),
   FOREIGN KEY (tag_numeric_id, content_element_id)
     REFERENCES tag_content_elements(tag_numeric_id, content_element_id)
@@ -127,7 +132,8 @@ CREATE TABLE IF NOT EXISTS tag_pin_credentials (
   tag_id TEXT PRIMARY KEY REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
   pin_hash TEXT NOT NULL,
   pin_version INTEGER NOT NULL CHECK (pin_version >= 1),
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  session_ttl_seconds INTEGER NOT NULL DEFAULT 2592000 CHECK (session_ttl_seconds BETWEEN 300 AND 7776000)
 );
 
 -- table: tag_pin_throttles
@@ -138,6 +144,20 @@ CREATE TABLE IF NOT EXISTS tag_pin_throttles (
   locked_until TEXT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (tag_id, client_key)
+);
+
+-- table: tag_scan_receipts
+-- Scan-Quittung für den PIN-Reentry (Spezifikation 1.2, §2.6). Gespeichert wird nur
+-- der Hash; das Token liegt ausschließlich im HttpOnly-Cookie.
+CREATE TABLE IF NOT EXISTS tag_scan_receipts (
+  id TEXT PRIMARY KEY,
+  tag_id TEXT NOT NULL REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  access_version INTEGER NOT NULL CHECK (access_version >= 1),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT NULL,
+  last_used_at TEXT NULL
 );
 
 -- table: tag_range_content
@@ -312,6 +332,18 @@ CREATE TABLE IF NOT EXISTS payment_events (
 -- index: tag_access_sessions_lookup_idx
 CREATE INDEX IF NOT EXISTS tag_access_sessions_lookup_idx
   ON tag_access_sessions (tag_id, token_hash, expires_at);
+
+-- index: tag_access_sessions_tag_scope_idx
+CREATE INDEX IF NOT EXISTS tag_access_sessions_tag_scope_idx
+  ON tag_access_sessions (tag_id, scope, revoked_at);
+
+-- index: tag_content_element_items_contributor_idx
+CREATE INDEX IF NOT EXISTS tag_content_element_items_contributor_idx
+  ON tag_content_element_items (tag_numeric_id, contributor_session_id, content_element_id);
+
+-- index: tag_scan_receipts_lookup_idx
+CREATE INDEX IF NOT EXISTS tag_scan_receipts_lookup_idx
+  ON tag_scan_receipts (tag_id, token_hash);
 
 -- index: tag_content_element_items_content_idx
 CREATE INDEX IF NOT EXISTS tag_content_element_items_content_idx
