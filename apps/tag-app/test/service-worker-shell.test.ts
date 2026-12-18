@@ -26,7 +26,7 @@ describe("service-worker.js App-Shell", () => {
     });
 
     it("enthaelt nicht die grosse Quelldatei qr-icon.png", () => {
-        // 1,2 MB im Precache gefaehrden die Installation auf mobiler Verbindung;
+        // Die grosse Quelldatei im Precache gefaehrdet die Installation auf mobiler Verbindung;
         // fuer Favicon und Installation genuegen 192 und 512.
         expect(appShellBlock()).not.toContain('"/qr-icon.png"');
     });

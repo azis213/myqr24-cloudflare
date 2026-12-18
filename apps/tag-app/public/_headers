@@ -17,7 +17,7 @@
   Service-Worker-Allowed: /
 
 # Icons aendern sich nur mit einem Deploy. `qr-icon.png` ist die Quelldatei
-# (1254x1254) und wird nicht mehr vorab gecacht, bleibt aber abrufbar.
+# (1024x1024) und wird nicht vorab gecacht, bleibt aber abrufbar.
 /qr-icon.png
   Cache-Control: public, max-age=604800
 

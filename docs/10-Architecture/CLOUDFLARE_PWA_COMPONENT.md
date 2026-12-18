@@ -351,7 +351,7 @@ Er darf nicht cachen:
 Zwei Betriebsregeln ergänzen die reine Allow-/Deny-Liste:
 
 - **App-Shell einzeln cachen.** `cache.addAll` ist alles-oder-nichts: Eine einzige Datei, die im Timeout nicht antwortet, lässt die Installation des Service Workers scheitern — und damit die PWA als nicht installierbar gelten. Jede Shell-Ressource wird deshalb mit `cache.add` und einem lokal abgefangenen Fehler abgelegt.
-- **Keine großen Quelldateien in die Shell.** `qr-icon.png` (1254×1254, 1,2 MB) bleibt als Ableitungsquelle im Deployment, gehört aber nicht in den Precache; für Favicon und Installation genügen 192×192 und 512×512.
+- **Keine großen Quelldateien in die Shell.** `qr-icon.png` (1024×1024, ~123 KB) bleibt als Ableitungsquelle im Deployment, gehört aber nicht in den Precache; für Favicon und Installation genügen 192×192 und 512×512.
 
 ### 8.3 Installierbarkeit im Betrieb: WebAPK-Reste
 

@@ -35,9 +35,10 @@ Dieses Dokument ist die **einzige Quelle** für:
 | 1 | **Free**          | 0 €             | Feature-abhängig <br />(3 – 30 Tage) | nur Upgrade   | **10**   |             5 MB |
 | 2 | **Starter**       | 5 €             | 24 Monate                              | +12 Monate    | 2              |            20 MB |
 | 3 | **Standard**      | 10 €            | 24 Monate                              | +12 Monate    | 5              |     1 GB / Monat |
-| 4 | **Comfort**       | 20 €            | 24 Monate                              | +36 Monate    | 25             |                  |
+| 4 | **Comfort**       | 20 €            | 24 Monate                              | +36 Monate    | 25             |    10 GB / Monat |
 | 5 | **Premium**       | 40 €            | 24 Monate                              | +36 Monate    | 50             |                  |
 | 6 | **All Inclusive** | 90 €            | 24 Monate                              | +36 Monate    | 200            |                  |
+| 7 | **Time Based**    | 20 €            | 1 Monat                                | 1 Monat       | 100000         |   100 GB / Monat |
 
 - Einmalzahlung, **kein Abo**. Verlängerung ist ein eigener Vorgang.
 - Preise in EUR; MwSt.-Behandlung juristisch klären.

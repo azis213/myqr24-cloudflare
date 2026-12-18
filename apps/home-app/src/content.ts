@@ -7,7 +7,29 @@
  * `Preis-und-Feature-Matrix.md` und `Plattform-Spezifikation.md`.
  */
 
-export const NAV = [
+export interface NavItem {
+  label: string;
+  href: string;
+}
+
+export interface Tier {
+  id: string;
+  name: string;
+  price: number;
+  term: string;
+  tagLimit: string;
+  features: string[];
+  recommended: boolean;
+}
+
+export interface Preset {
+  id: string;
+  title: string;
+  text: string;
+  test: string;
+}
+
+export const NAV: NavItem[] = [
   { label: "Funktionen", href: "/de/funktionen" },
   { label: "Regionen", href: "/de/regionen" },
   { label: "Preise", href: "/de/preise" },
@@ -15,7 +37,7 @@ export const NAV = [
   { label: "Hilfe", href: "/de/hilfe" },
 ];
 
-export const TIERS = [
+export const TIERS: Tier[] = [
   {
     id: "free",
     name: "Free",
@@ -97,14 +119,14 @@ export const TIERS = [
   },
 ];
 
-export const FREE_FACTS = [
+export const FREE_FACTS: string[] = [
   "10 Free-TAGs pro Konto",
   "genau ein aktiver Test-Slot",
   "kein Download im Test",
   "nach dem Test 14 Tage Zeit zum Kauf",
 ];
 
-export const PRESETS = [
+export const PRESETS: Preset[] = [
   {
     id: "dynamic-link",
     title: "Dynamic Link",
@@ -131,14 +153,36 @@ export const PRESETS = [
   },
 ];
 
-export const STEPS = [
+export interface Step {
+  n: number;
+  title: string;
+  text: string;
+}
+
+export interface Capability {
+  title: string;
+  text: string;
+}
+
+export interface Region {
+  code: string;
+  label: string;
+  text: string;
+}
+
+export interface Addon {
+  name: string;
+  text: string;
+}
+
+export const STEPS: Step[] = [
   { n: 1, title: "TAG anlegen", text: "Konto erstellen, TAG anlegen – du bekommst eine TAG-ID und den QR-Code." },
   { n: 2, title: "Aufkleben", text: "QR-Code drucken und aufkleben – oder einen fertigen TAG per Claim-PIN übernehmen." },
   { n: 3, title: "Inhalt festlegen", text: "Ziel, Fundmeldung, Fotos oder Verlauf – du entscheidest, was der Scan zeigt." },
   { n: 4, title: "Scannen", text: "Wer scannt, sieht den aktuellen Stand. Änderungen wirken sofort, ohne neuen Aufkleber." },
 ];
 
-export const CAPABILITIES = [
+export const CAPABILITIES: Capability[] = [
   { title: "Dynamic Link", text: "Ein Ziel pro TAG, jederzeit änderbar. 30 Wechsel pro Tag ab Starter." },
   { title: "Lost & Found", text: "Fundmeldung ohne Preisgabe privater Daten. 50 Meldungen pro Tag ab Starter." },
   { title: "Content Vault", text: "Textblöcke, Bilder und Dokumente mit Sichtbarkeit je Block." },
@@ -147,7 +191,7 @@ export const CAPABILITIES = [
   { title: "Gästebuch & Chat", text: "Beiträge und Rückfragen am TAG, moderierbar und ohne Konto für Gäste." },
 ];
 
-export const REGIONS = [
+export const REGIONS: Region[] = [
   {
     code: "eu",
     label: "Europa",
@@ -160,13 +204,23 @@ export const REGIONS = [
   },
 ];
 
-export const ADDONS = [
+export const ADDONS: Addon[] = [
   { name: "Speicher-Paket", text: "+10 GB für einen TAG, sofort wirksam, gültig bis zum Laufzeitende." },
   { name: "Laufzeit-Verlängerung", text: "+36 Monate, eigenständiger Vorgang ohne Abo." },
   { name: "Event-Boost", text: "+100 Bilder und +5 GB für 7 Tage – gedacht für das Wochenende mit mehr Andrang." },
 ];
 
-export const FAQ = [
+export interface FaqEntry {
+  q: string;
+  a: string;
+}
+
+export interface FooterColumn {
+  title: string;
+  links: NavItem[];
+}
+
+export const FAQ: FaqEntry[] = [
   {
     q: "Braucht der TAG Strom, Batterie oder eine App?",
     a: "Nein. Der TAG ist ein NFC-Chip oder ein QR-Code. Er wird gescannt und öffnet eine normale Webseite – ohne Installation, ohne Konto für Besucher.",
@@ -236,7 +290,7 @@ export const SECTION_COPY = {
   },
 };
 
-export const FOOTER_COLUMNS = [
+export const FOOTER_COLUMNS: FooterColumn[] = [
   {
     title: "Produkt",
     links: [
@@ -263,4 +317,3 @@ export const FOOTER_COLUMNS = [
     ],
   },
 ];
-

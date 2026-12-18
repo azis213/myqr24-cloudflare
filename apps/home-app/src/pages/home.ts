@@ -1,6 +1,6 @@
 /**
  * Startseite `/de/` – Sektionen S1–S14 der Spezifikation.
- * S1 (Header) und S14 (Footer/Sticky) liefert `layout.mjs`.
+ * S1 (Header) und S14 (Footer/Sticky) liefert `layout.ts`.
  */
 import {
   CAPABILITIES,
@@ -8,8 +8,7 @@ import {
   HERO,
   PRESETS,
   SECTION_COPY,
-  STEPS,
-} from "../content.mjs";
+} from "../content.ts";
 import {
   addonGrid,
   authLink,
@@ -21,10 +20,11 @@ import {
   section,
   stepFlow,
   tagCard,
-} from "../layout.mjs";
-import { qrSvg } from "../qr.mjs";
+} from "../layout.ts";
+import { qrSvg } from "../qr.ts";
+import type { Page, Site } from "../types.ts";
 
-const HERO_HTML = (site, qr) => `<section class="hero">
+const HERO_HTML = (site: Site, qr: string): string => `<section class="hero">
   <div class="wrap hero-inner">
     <div class="hero-copy">
       <p class="eyebrow"><span class="eyebrow-index">01</span>${HERO.eyebrow}</p>
@@ -55,12 +55,12 @@ const MAINTENANCE_TABLE = `<table class="spec-table">
   </tbody>
 </table>`;
 
-export const homePage = {
+export const homePage: Page = {
   path: "/de/",
   title: "myQR24 – Ein TAG. Jeder Zweck. Ein Scan.",
   description:
     "NFC- und QR-TAGs mit Inhalten, die sich ändern lassen: Fundmeldung, Anleitung, Wartung oder Fotos. Einmalig zahlen, 24 Monate nutzbar, 10 TAGs kostenlos testen.",
-  async render(site) {
+  async render(site: Site) {
     const qr = await qrSvg(site.exampleTagUrl);
 
     return `${HERO_HTML(site, qr)}

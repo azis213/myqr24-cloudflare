@@ -334,7 +334,7 @@ Die spätere API muss erlaubte Protokolle, öffentliche URLs, Medien-MIME-Typen 
 
 - `manifest.webmanifest` beschreibt Name, Standalone-Anzeigeart, Scope und Icons in 192×192 sowie 512×512 Pixeln.
 - **`id` ist explizit auf `/` gesetzt und darf sich nie ändern.** Ohne `id` leitet Chrome die App-Identität aus `start_url` ab; jede Änderung von `start_url` würde dann eine *neue* App erzeugen (doppeltes Icon, kein Update für bestehende Installationen). Mit `id` ist `start_url` frei wählbar — aktuell `/?source=pwa`, damit ein Start aus der installierten App erkennbar ist.
-- `index.html` verweist auf das Manifest und stellt iOS-Web-App-Metadaten sowie ein Apple-Touch-Icon bereit. Das Favicon ist `qr-icon-192.png`; `qr-icon.png` (1254×1254, 1,2 MB) bleibt als Quelldatei abrufbar, wird aber nicht mehr bei jedem Erstaufruf geladen.
+- `index.html` verweist auf das Manifest und stellt iOS-Web-App-Metadaten sowie ein Apple-Touch-Icon (`apple-touch-icon-180.png`) bereit. Das Favicon ist `qr-icon-192.png` (plus `icon.svg`); `qr-icon.png` (1024×1024, ~123 KB) bleibt als Quelldatei abrufbar, wird aber nicht bei jedem Erstaufruf geladen.
 - `main.tsx` registriert den Service Worker.
 - Die Installationsicons werden aus `public/qr-icon.png` abgeleitet. Es gibt bewusst **kein** `purpose: "maskable"`: Das Motiv reicht bis an die abgerundeten Ecken und läge außerhalb der Safe-Zone; Chrome würde es beschneiden.
 - `public/_headers` setzt für Pages `application/manifest+json` und `Cache-Control: no-cache` (Manifest, Service Worker) sowie eine Woche Cache für die Icons.

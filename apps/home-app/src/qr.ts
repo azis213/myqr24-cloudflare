@@ -6,7 +6,7 @@
  */
 import QRCode from "qrcode";
 
-export async function qrSvg(text) {
+export async function qrSvg(text: string): Promise<string> {
   if (typeof text !== "string" || text === "") {
     return "";
   }

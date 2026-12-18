@@ -1,10 +1,12 @@
 /**
  * Seite „Regionen".
  */
-import { SECTION_COPY } from "../content.mjs";
-import { regionTable, section } from "../layout.mjs";
+import { SECTION_COPY } from "../content.ts";
+import { regionTable, section } from "../layout.ts";
 
-export const regionsPage = {
+import type { Page } from "../types.ts";
+
+export const regionsPage: Page = {
   path: "/de/regionen",
   title: "Regionen – myQR24",
   description:

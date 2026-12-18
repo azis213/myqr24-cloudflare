@@ -163,7 +163,7 @@ apps/home-app/
   src/layout/*            Header, Footer, Cards, Mockups
   src/pages/*             je Seite ein Template
   src/styles/*            tokens.css, base.css, components.css
-  scripts/build.mjs       erzeugt dist/ inkl. sitemap.xml
+  scripts/build.ts        erzeugt dist/ inkl. sitemap.xml
   test/*.test.mjs         HTML-, Link-, A11y-Tests
 ```
 
@@ -278,7 +278,7 @@ Ablauf im Login-Handler (Reihenfolge ist verbindlich):
 | Schriften | `public/fonts/` (Inter, JetBrains Mono, `woff2`, self-hosted) |
 | Design-Tokens | `src/styles/tokens.css` mit den Werten aus Spezifikation 8.2 |
 | Layout | `src/layout/header.ts`, `footer.ts`, `page.ts` (HTML5, Skip-Link, ein `h1`) |
-| Build | `scripts/build.mjs`: liest `content/de/*.md` + Templates, schreibt `dist/`, erzeugt `sitemap.xml`, kopiert `public/` |
+| Build | `scripts/build.ts`: liest `content.ts` + Templates, schreibt `dist/`, erzeugt `sitemap.xml`, kopiert `public/` |
 | Sicherheitsdateien | `_headers` (CSP, Referrer, Permissions, Cache), `_redirects` (`/ /de/ 302`) |
 | Healthcheck | `dist/healthz` bzw. Pages-Funktion `GET /healthz` → `{"status":"ok"}` |
 

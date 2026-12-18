@@ -5,11 +5,11 @@
  * Betreiberangaben kommen aus der Build-Konfiguration (`OPERATOR_*`); fehlen sie,
  * zeigt die Seite das offen an, statt Namen zu erfinden.
  */
-import { authLink, esc, section } from "../layout.mjs";
+import { authLink, esc, section } from "../layout.ts";
 
-function operatorBlock(site) {
+function operatorBlock(site: Site): string {
   const { name, address, email, phone, vatId } = site.operator;
-  const missing = [];
+  const missing: string[] = [];
 
   if (name === "") missing.push("OPERATOR_NAME");
   if (address === "") missing.push("OPERATOR_ADDRESS");
@@ -28,11 +28,13 @@ function operatorBlock(site) {
   </dl>`;
 }
 
-export const imprintPage = {
+import type { Page, Site } from "../types.ts";
+
+export const imprintPage: Page = {
   path: "/de/impressum",
   title: "Impressum – myQR24",
   description: "Anbieterkennzeichnung nach § 5 DDG: Anbieter, Anschrift, Kontakt und Verantwortliche.",
-  render(site) {
+  render(site: Site) {
     return `${section({
       level: 1,
       eyebrow: "Impressum",
@@ -51,12 +53,12 @@ ${section({
   },
 };
 
-export const privacyPage = {
+export const privacyPage: Page = {
   path: "/de/datenschutz",
   title: "Datenschutz – myQR24",
   description:
     "Welche Daten beim Besuch dieser Website und bei der Nutzung eines Kontos anfallen, wo sie liegen und welche Rechte du hast.",
-  render(site) {
+  render(site: Site) {
     return `${section({
       level: 1,
       eyebrow: "Datenschutz",
@@ -95,12 +97,12 @@ ${section({
   },
 };
 
-export const termsPage = {
+export const termsPage: Page = {
   path: "/de/agb",
   title: "AGB – myQR24",
   description:
     "Bedingungen für die Nutzung von myQR24: Stufen und Laufzeiten, Testphase, Übergabe, Verfügbarkeit und Verantwortung für Inhalte.",
-  render(site) {
+  render(site: Site) {
     return `${section({
       level: 1,
       eyebrow: "AGB",

@@ -649,22 +649,24 @@ Fehler-Codes (Auszug): `claim_invalid`, `claim_locked`, `claim_expired`, `transf
 
 ### 8.1 Logo und Icons
 
-Vorhandene Originaldateien (Quelle: `apps/tag-app/dist/`, nicht neu zeichnen):
+Vorhandene Originaldateien (Design-Quelle: `apps/home-app/assets/Desing/MyQR24_APP_ICON.jpeg`; abgeleitet über `public/brand/icon.svg`):
 
 | Datei | Größe | Verwendung |
 | --- | --- | --- |
-| `qr-icon-192.png` | 192 × 192 | Favicon, Kopfzeile (28 px), PWA-Icon klein |
-| `qr-icon-512.png` | 512 × 512 | `apple-touch-icon`, Social-Vorschau-Basis |
-| `qr-icon.png` | 1254 × 1254, 1,2 MB | **nicht** im Seitenaufruf; nur Download/Pressemappe |
-| `icon.svg` | 192 × 192, vektoriell | Logo-Marke in der Kopfzeile und im Footer (bevorzugt), skaliert verlustfrei |
+| `qr-icon-192.png` | 192 × 192 | Favicon, PWA-Icon klein |
+| `qr-icon-512.png` | 512 × 512 | PWA-Icon groß, Social-Vorschau-Basis |
+| `apple-touch-icon-180.png` | 180 × 180 | iOS-Homescreen |
+| `app-icon-1024.png` | 1024 × 1024 | **nicht** im Seitenaufruf; nur Download/Pressemappe |
+| `icon.svg` | 192 × 192, vektoriell | Logo-Marke in Kopfzeile und Footer (bevorzugt), SVG-Favicon |
 
-**Ablage in der home-app:** `apps/home-app/public/brand/` mit identischen Dateinamen (`qr-icon-192.png`, `qr-icon-512.png`, `qr-icon.png`, `icon.svg`), im Build unverändert kopiert.
+**Ablage in der home-app:** `apps/home-app/public/brand/`, im Build unverändert nach `dist/brand/` kopiert (Vite `publicDir`).
 
 Einbindung:
 
 ```html
+<link rel="icon" href="/brand/icon.svg" type="image/svg+xml" />
 <link rel="icon" href="/brand/qr-icon-192.png" sizes="192x192" type="image/png" />
-<link rel="apple-touch-icon" href="/brand/qr-icon-512.png" />
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon-180.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
 ```
 
@@ -1195,12 +1197,12 @@ apps/home-app/
   doc/Plattform-Spezifikation.md
   assets/screenshots/          (Referenzmaterial, nicht deployen)
   content/de/                  (Seiteninhalte, Markdown + Frontmatter)
-  public/brand/                (icon.svg, qr-icon-192.png, qr-icon-512.png, qr-icon.png)
+  public/brand/                (icon.svg, qr-icon-192.png, qr-icon-512.png, apple-touch-icon-180.png, app-icon-1024.png)
   public/fonts/                (Inter, JetBrains Mono)
   src/layout/                  (Header, Footer, Cards, Mockups)
   src/pages/                   (je Seite ein Template)
   src/styles/                  (tokens.css, base.css, components.css)
-  scripts/build.mjs            (dist/ inkl. sitemap.xml, og:image)
+  scripts/build.ts             (dist/ inkl. sitemap.xml, og:image)
   test/                        (HTML-, Link-, A11y-Tests)
 ```
 
@@ -1881,10 +1883,11 @@ CREATE INDEX IF NOT EXISTS notification_log_outbox_idx
 
 | Asset | Quelle | Verwendung |
 | --- | --- | --- |
-| `icon.svg` | `apps/tag-app/dist/icon.svg` | Logo-Marke, Header, Footer, Basis für `og:image` |
-| `qr-icon-192.png` | `apps/tag-app/dist/qr-icon-192.png` | Favicon, Header, Manifest |
-| `qr-icon-512.png` | `apps/tag-app/dist/qr-icon-512.png` | `apple-touch-icon` |
-| `qr-icon.png` | `apps/tag-app/dist/qr-icon.png` | nur Download und Pressemappe |
+| `icon.svg` | `apps/home-app/public/brand/icon.svg` (abgeleitet aus `assets/Desing/MyQR24_APP_ICON.jpeg`) | Logo-Marke, Header, Footer, SVG-Favicon, Basis für `og:image` |
+| `qr-icon-192.png` | `apps/home-app/public/brand/qr-icon-192.png` | Favicon (PNG), Header, Manifest |
+| `qr-icon-512.png` | `apps/home-app/public/brand/qr-icon-512.png` | Manifest (PWA), Social-Vorschau |
+| `apple-touch-icon-180.png` | `apps/home-app/public/brand/apple-touch-icon-180.png` | iOS-Homescreen |
+| `app-icon-1024.png` | `apps/home-app/public/brand/app-icon-1024.png` | nur Download und Pressemappe |
 | Beispiel-QR | Build aus `EXAMPLE_TAG_ID` | Hero-Karte (S2), Claim-Block (S6) |
 
 ## Anhang C – Änderungshistorie

@@ -1,15 +1,17 @@
 /**
  * Seite „Für Organisationen".
  */
-import { SECTION_COPY } from "../content.mjs";
-import { authLink, cardGrid, section } from "../layout.mjs";
+import { SECTION_COPY } from "../content.ts";
+import { authLink, cardGrid, section } from "../layout.ts";
 
-export const organizationsPage = {
+import type { Page, Site } from "../types.ts";
+
+export const organizationsPage: Page = {
   path: "/de/fuer-organisationen",
   title: "Für Organisationen – myQR24",
   description:
     "Mehrere TAGs unter einem Konto, einheitliche Vorlagen und Übersicht: myQR24 für Vereine, Praxen, Hausverwaltungen und Agenturen.",
-  render(site) {
+  render(site: Site) {
     return `${section({
       level: 1,
       eyebrow: "Organisationen",

@@ -1,22 +1,23 @@
 /**
  * Preise, Regionen und Organisationen.
  */
-import { FREE_FACTS, SECTION_COPY, TIERS } from "../content.mjs";
+import { FREE_FACTS, TIERS } from "../content.ts";
 import {
   addonGrid,
   authLink,
-  cardGrid,
   priceDetails,
   priceLadder,
   section,
-} from "../layout.mjs";
+} from "../layout.ts";
 
-export const pricingPage = {
+import type { Page, Site } from "../types.ts";
+
+export const pricingPage: Page = {
   path: "/de/preise",
   title: "Preise – myQR24",
   description:
     "Sechs Stufen von 0 bis 50 €, einmalig statt Abo: Free, Starter, Standard, Comfort, Premium und All Inclusive mit Laufzeit 24 Monate.",
-  render(site) {
+  render(site: Site) {
     return `${section({
       level: 1,
       eyebrow: "Preise",

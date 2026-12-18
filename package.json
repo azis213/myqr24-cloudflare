@@ -14,6 +14,7 @@
     "dev:account": "npm run dev --workspace=@myqr24/account-app",
     "dev:tcc": "npm run dev --workspace=@myqr24/tag-control-center",
     "dev:home": "npm run dev --workspace=@myqr24/home-app",
+    "start:home": "npm run start:local --workspace=@myqr24/home-app",
     "dev:content-designer": "npm --prefix tools/tag-content-designer run dev",
     "build": "npm run build:router && npm run build:app && npm run build:app-api && npm run build:media-signer && npm run build:app-edge && npm run build:home && npm run build:account",
     "build:router": "npm run build --workspace=@myqr24/edge-router",

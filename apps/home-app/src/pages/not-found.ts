@@ -2,13 +2,15 @@
  * 404-Seite. Liegt als `/404.html` im Root, damit Cloudflare Pages sie für
  * unbekannte Pfade ausliefert.
  */
-import { authLink, section } from "../layout.mjs";
+import { authLink, section } from "../layout.ts";
 
-export const notFoundPage = {
+import type { Page, Site } from "../types.ts";
+
+export const notFoundPage: Page = {
   path: "/404.html",
   title: "Seite nicht gefunden – myQR24",
   description: "Diese Adresse existiert nicht. Hier geht es zurück zur Startseite.",
-  render(site) {
+  render(site: Site) {
     return `${section({
       level: 1,
       eyebrow: "404",

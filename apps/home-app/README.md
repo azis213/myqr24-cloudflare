@@ -63,19 +63,40 @@ mit `credentials: "include"`; schlägt das fehl, bleibt der Weg über die Konto-
 ```pwsh
 npm run build:home              # Build für Staging (apps/home-app/dist)
 npm run build:home:production   # Build für Production
-npm run test:home               # Build + Tests (vitest)
-npm run dev:home                # Build + lokaler Pages-Server auf :8788
-npm run deploy:home:staging     # Deploy nach Staging (siehe Skript unten)
+npm run test:home               # Typen (tsc) + Build + Tests (vitest)
+npm run start:home              # Build + lokaler Pages-Server auf :8788
+npm run dev:home                # dasselbe (Alias auf start-local.ps1)
+npm run deploy:home:staging     # Deploy nach Staging (deploy-staging.ps1)
 ```
 
 Aus dem App-Verzeichnis:
 
 ```pwsh
-node scripts/build.mjs --env staging
-node scripts/build.mjs --env production
-npx wrangler pages dev dist --port 8788
-pwsh -NoProfile -File scripts/deploy-home-app.ps1 -Target staging -DryRun
+npx vite-node scripts/build.ts --env staging
+npx vite-node scripts/build.ts --env production
+npm run check                                   # tsc --noEmit
+pwsh -NoProfile -File scripts/start-local.ps1    # Build + wrangler pages dev
+pwsh -NoProfile -File scripts/start-local.ps1 -SkipBuild -Port 8790 -Open
+pwsh -NoProfile -File scripts/deploy-staging.ps1 -DryRun
+pwsh -NoProfile -File scripts/deploy-staging.ps1 -Yes -StrictSmoke
 ```
+
+### Lokal starten
+
+`scripts/start-local.ps1` baut die gewählte Umgebung und startet `wrangler pages dev`.
+Damit gelten lokal dieselben Regeln wie bei Cloudflare Pages: `_headers` (CSP, Cache),
+`_redirects`, `/healthz` und der Staging-Banner.
+
+```pwsh
+pwsh -NoProfile -File scripts/start-local.ps1                 # http://localhost:8788/de/
+pwsh -NoProfile -File scripts/start-local.ps1 -Open           # zusätzlich Browser öffnen
+pwsh -NoProfile -File scripts/start-local.ps1 -Env production -SkipBuild
+```
+
+Hinweis: Login und Scan bleiben auf die Ziele aus `.env.<Env>` gerichtet
+(`account-staging.myqr24.com`); der Konto-Chip funktioniert nur unter der echten
+Domain `www-staging.myqr24.com` (gleiche Site wie die account-app), nicht auf `localhost`.
+
 
 ## Konfiguration
 
@@ -119,18 +140,33 @@ beide Umgebungen dieselbe Production-Branch:
 ## Aufbau
 
 ```text
-src/site.mjs            Konfiguration laden, prüfen, Auth-Links bauen
-src/content.mjs         Inhalte: Stufen, Presets, FAQ, Copy, Footer
-src/layout.mjs          Seitenrahmen, Header/Footer, Karten, Preisleiter, Tabellen
-src/qr.mjs              QR-Code als SVG (Build-Zeit)
-src/pages/*.mjs         je Seite ein Template
+src/site.ts             Konfiguration laden, prüfen, Auth-Links bauen
+src/types.ts            Site, Page, SectionOptions, AssetPaths …
+src/content.ts          Inhalte: Stufen, Presets, FAQ, Copy, Footer
+src/layout.ts           Seitenrahmen, Header/Footer, Karten, Preisleiter, Tabellen
+src/qr.ts               QR-Code als SVG (Build-Zeit)
+src/pages/*.ts          je Seite ein Template
 src/styles/site.css     Tokens und Komponenten (keine externen Schriften)
-src/client/site.js      ~1 KB: `state` für Logins ergänzen
-scripts/build.mjs       erzeugt dist/ inkl. _headers, _redirects, robots, sitemap
-scripts/make-brand-assets.mjs  erzeugt die Marken-PNGs aus `public/brand/icon.svg`
-scripts/deploy-home-app.ps1  Deploy-Skript (Build, Tests, Prüfungen, Upload, Smoke-Test)
+src/client/site.ts      PKCE-Client (~3,8 KB gebündelt, Budget 9 KB)
+src/vite-env.d.ts       Vite-Typen für Asset-Importe (`*.css`)
+vite.config.ts          bündelt nur Client-JS + CSS (Hash im Namen)
+tsconfig.json           strict, noEmit; `npm run check` prüft die Typen
+scripts/build.ts        erzeugt dist/ inkl. _headers, _redirects, robots, sitemap
+scripts/make-brand-assets.ts  erzeugt die Marken-PNGs aus `public/brand/icon.svg`
+scripts/deploy-home-app.ps1  Deploy-Engine (Vorprüfung, Gates, Upload, Smoke-Test)
+scripts/deploy-staging.ps1   Einstieg für den Staging-Deploy (ruft die Engine auf)
+scripts/start-local.ps1      Build + `wrangler pages dev` für die lokale Arbeit
 test/*.test.mjs         Struktur-, Inhalts-, Sicherheits- und Konfigurationstests
 ```
+
+### Warum TypeScript + Vite, aber kein Runtime-Framework
+
+`tsc --noEmit` prüft Konfiguration, Inhalte und Templates vor dem Deploy; Vite bündelt
+ausschließlich `src/client/site.ts` und `src/styles/site.css` und vergibt dabei die
+gehashten Namen (`/assets/site.<hash>.css|js`). Das HTML entsteht weiterhin zur
+**Build-Zeit** in `scripts/build.ts`; es gibt keinen Worker, keine Bindings und keinen
+Laufzeit-Code. Deshalb bleibt die Seite statisch auf Cloudflare Pages und `_headers`
+liefert `/assets/*` unverändert ein Jahr `immutable` aus.
 
 ### Marke
 
@@ -140,19 +176,25 @@ Tokens in `src/styles/site.css`; die Wortmarke „my**QR24**" trägt den Verlauf
 per `background-clip: text` (einfarbiger Fallback inklusive), Hero und Abschluss-Sektion
 zeigen das Blueprint-Raster, die Startseite nummeriert ihre Kapitel `01 | …`.
 
-`public/brand/icon.svg` ist die Quelle der Icons. Nach einer Änderung daran:
+Design-Quelle für alle Icons ist `assets/Desing/MyQR24_APP_ICON.jpeg`; daraus entsteht
+`public/brand/icon.svg`. Nach einer Änderung daran:
 
 ```pwsh
 npm run brand:assets --workspace=@myqr24/home-app
 ```
 
-Das erzeugt `qr-icon-192.png` und `qr-icon-512.png` neu (nutzt `sharp` aus dem
-Workspace-Root). Es ist **kein** Build-Schritt: die PNGs liegen im Repository, der Build
-kopiert sie nur.
+Das erzeugt `qr-icon-192.png`, `qr-icon-512.png`, `apple-touch-icon-180.png` und
+`app-icon-1024.png` neu (nutzt `sharp`). Es ist **kein** Build-Schritt: die PNGs liegen im
+Repository, Vite kopiert `public/` beim Build nur nach `dist/`.
 
-## Deploy-Skript
+## Deploy-Skripte
 
-`scripts/deploy-home-app.ps1` läuft wie das Skript der account-app in festen Stufen:
+`scripts/deploy-staging.ps1` ist der Einstieg für Staging: Es prüft `.env.staging`
+(`SITE_ENV`, `NOINDEX`, Pflicht-URLs), zeigt Projekt, Branch und Ziel-Domain an, fragt
+einmal nach (`-Yes` überspringt) und ruft dann `scripts/deploy-home-app.ps1 -Target staging`
+auf. Die Prüfungen und der Upload liegen bewusst nur dort.
+
+`scripts/deploy-home-app.ps1` läuft in festen Stufen:
 
 1. Vorprüfung: `.env.<ziel>`, Projektname, `SITE_ENV`, `NOINDEX`, Betreiberangaben
 2. Qualitätsgates: Staging-Build + `vitest run`
@@ -166,8 +208,8 @@ kopiert sie nur.
 Beispiele:
 
 ```pwsh
-pwsh -NoProfile -File apps/home-app/scripts/deploy-home-app.ps1 -Target staging -DryRun
-pwsh -NoProfile -File apps/home-app/scripts/deploy-home-app.ps1 -Target staging
+pwsh -NoProfile -File apps/home-app/scripts/deploy-staging.ps1 -DryRun
+pwsh -NoProfile -File apps/home-app/scripts/deploy-staging.ps1
 pwsh -NoProfile -File apps/home-app/scripts/deploy-home-app.ps1 -Target production -AllowProduction
 ```
 

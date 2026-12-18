@@ -4,7 +4,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { APP_ROOT, loadSite } from "../src/site.mjs";
+import { APP_ROOT, loadSite } from "../src/site.ts";
 
 const DIST = join(APP_ROOT, "dist");
 const STAGING = loadSite({ env: {}, target: "staging" });
@@ -12,7 +12,8 @@ const STAGING = loadSite({ env: {}, target: "staging" });
 /** Assets tragen einen Inhalts-Hash im Namen (`site.<hash>.css|js`). */
 function assetPath(extension) {
   const name = readdirSync(join(DIST, "assets")).find(
-    (entry) => /^site\.[0-9a-f]{8}\.(css|js)$/.test(entry) && entry.endsWith(extension),
+    /* Minifiziert bleibt nur das Literal erhalten (`authorization:"Bearer "`). */
+    (entry) => /^site\.[A-Za-z0-9_-]{8}\.(css|js)$/.test(entry) && entry.endsWith(extension),
   );
 
   if (!name) {

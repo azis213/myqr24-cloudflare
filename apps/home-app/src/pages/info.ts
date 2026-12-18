@@ -1,10 +1,12 @@
 /**
  * Über uns, Hilfe, Kontakt.
  */
-import { FAQ } from "../content.mjs";
-import { authLink, cardGrid, faqList, section } from "../layout.mjs";
+import { FAQ } from "../content.ts";
+import { authLink, cardGrid, faqList, section } from "../layout.ts";
 
-export const aboutPage = {
+import type { Page, Site } from "../types.ts";
+
+export const aboutPage: Page = {
   path: "/de/ueber-uns",
   title: "Über uns – myQR24",
   description:
@@ -47,7 +49,7 @@ ${section({
   },
 };
 
-export const helpPage = {
+export const helpPage: Page = {
   path: "/de/hilfe",
   title: "Hilfe – myQR24",
   description:
@@ -73,12 +75,12 @@ ${section({
   },
 };
 
-export const contactPage = {
+export const contactPage: Page = {
   path: "/de/kontakt",
   title: "Kontakt – myQR24",
   description:
     "Kontakt zu myQR24: Fragen zum Test, zu Tarifen, zu Übergaben oder zu Pilotprojekten für Organisationen.",
-  render(site) {
+  render(site: Site) {
     const email = site.operator.email;
     const mailBlock =
       email === ""

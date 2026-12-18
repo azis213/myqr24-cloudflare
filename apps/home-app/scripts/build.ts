@@ -3,32 +3,34 @@
  * Build der myQR24 home-app.
  *
  * Erzeugt aus Templates und Inhalten ein vollständig statisches `dist/`:
- * HTML je Seite, CSS/JS, Marken-Assets, `robots.txt`, `sitemap.xml`,
- * `_headers`, `_redirects`, `healthz` und `manifest.webmanifest`.
+ * HTML je Seite, gehashtes CSS/JS (über Vite), Marken-Assets, `robots.txt`,
+ * `sitemap.xml`, `_headers`, `_redirects`, `healthz` und `manifest.webmanifest`.
  *
  * Aufruf:
- *   node scripts/build.mjs --env staging
- *   node scripts/build.mjs --env production
+ *   npx vite-node scripts/build.ts --env staging
+ *   npx vite-node scripts/build.ts --env production
  *
  * Fehlt eine Pflichtangabe (Konto- oder App-URL), bricht der Build ab.
  */
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
-import { basename, dirname, join } from "node:path";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 
-import { APP_ROOT, SiteConfigError, loadSite } from "../src/site.mjs";
-import { layout } from "../src/layout.mjs";
-import { homePage } from "../src/pages/home.mjs";
-import { claimPage, featuresPage, releasePage } from "../src/pages/features.mjs";
-import { pricingPage } from "../src/pages/commercial.mjs";
-import { regionsPage } from "../src/pages/regions.mjs";
-import { organizationsPage } from "../src/pages/organizations.mjs";
-import { aboutPage, contactPage, helpPage } from "../src/pages/info.mjs";
-import { imprintPage, privacyPage, termsPage } from "../src/pages/legal.mjs";
-import { notFoundPage } from "../src/pages/not-found.mjs";
-import { authCallbackPage } from "../src/pages/auth-callback.mjs";
+import { build as viteBuild } from "vite";
 
-const PAGES = [
+import { layout } from "../src/layout.ts";
+import { homePage } from "../src/pages/home.ts";
+import { claimPage, featuresPage, releasePage } from "../src/pages/features.ts";
+import { pricingPage } from "../src/pages/commercial.ts";
+import { regionsPage } from "../src/pages/regions.ts";
+import { organizationsPage } from "../src/pages/organizations.ts";
+import { aboutPage, contactPage, helpPage } from "../src/pages/info.ts";
+import { imprintPage, privacyPage, termsPage } from "../src/pages/legal.ts";
+import { notFoundPage } from "../src/pages/not-found.ts";
+import { authCallbackPage } from "../src/pages/auth-callback.ts";
+import { APP_ROOT, SiteConfigError, loadSite } from "../src/site.ts";
+import type { AssetPaths, Page, Site } from "../src/types.ts";
+
+const PAGES: Page[] = [
   homePage,
   featuresPage,
   claimPage,
@@ -47,8 +49,16 @@ const PAGES = [
 ];
 
 const DIST = join(APP_ROOT, "dist");
+const CLIENT_ENTRY = "src/client/site.ts";
 
-function readTarget(argv) {
+interface ManifestChunk {
+  file: string;
+  css?: string[];
+}
+
+type ViteManifest = Record<string, ManifestChunk>;
+
+function readTarget(argv: string[]): string {
   const index = argv.indexOf("--env");
 
   if (index === -1) {
@@ -59,7 +69,7 @@ function readTarget(argv) {
 }
 
 /** `/de/` -> `dist/de/index.html`, `/404.html` -> `dist/404.html`. */
-function outputPathFor(routePath) {
+function outputPathFor(routePath: string): string {
   const cleaned = routePath.replace(/^\/+/, "");
 
   if (cleaned === "") {
@@ -77,7 +87,7 @@ function outputPathFor(routePath) {
   return join(DIST, cleaned, "index.html");
 }
 
-function publicPathFor(routePath) {
+function publicPathFor(routePath: string): string {
   if (routePath === "/") {
     return "/";
   }
@@ -85,7 +95,7 @@ function publicPathFor(routePath) {
   return routePath;
 }
 
-function headersFor(site) {
+function headersFor(site: Site): string {
   const connectSources = ["'self'", site.accountBaseUrl, site.appBaseUrl].join(" ");
   const csp = [
     "default-src 'self'",
@@ -131,7 +141,7 @@ ${site.noindex ? "  X-Robots-Tag: noindex, nofollow\n" : ""}
 `;
 }
 
-function sitemapFor(site) {
+function sitemapFor(site: Site): string | null {
   if (site.siteUrl === "") {
     return null;
   }
@@ -150,17 +160,17 @@ ${entries}
 `;
 }
 
-function robotsFor(site) {
+function robotsFor(site: Site): string {
   if (site.noindex) {
     return "User-agent: *\nDisallow: /\n";
   }
 
   const sitemap = site.siteUrl === "" ? "" : `\nSitemap: ${site.siteUrl}/sitemap.xml\n`;
 
-  return `User-agent: *\nAllow: /\n${sitemap}`;
+  return `User-agent: *\nAllow: /${sitemap}`;
 }
 
-function manifestFor(site) {
+function manifestFor(): string {
   return `${JSON.stringify(
     {
       name: "myQR24",
@@ -172,8 +182,8 @@ function manifestFor(site) {
       theme_color: "#0A2540",
       lang: "de",
       icons: [
-        { src: "/brand/qr-icon-192.png", sizes: "192x192", type: "image/png" },
-        { src: "/brand/qr-icon-512.png", sizes: "512x512", type: "image/png" },
+        { src: "/brand/qr-icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+        { src: "/brand/qr-icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
       ],
     },
     null,
@@ -181,10 +191,33 @@ function manifestFor(site) {
   )}\n`;
 }
 
-async function main() {
+/**
+ * Bündelt `src/client/site.ts` und `src/styles/site.css` über Vite und liest
+ * die gehashten Namen aus dem Manifest. `_headers` liefert `/assets/*` ein Jahr
+ * `immutable` aus – deshalb müssen die Namen den Inhalts-Hash tragen.
+ */
+async function buildAssets(): Promise<AssetPaths> {
+  await viteBuild({ configFile: join(APP_ROOT, "vite.config.ts"), logLevel: "warn" });
+
+  const manifestPath = join(DIST, ".vite", "manifest.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as ViteManifest;
+  const entry = manifest[CLIENT_ENTRY];
+  const css = entry?.css?.[0];
+
+  if (!entry || !css) {
+    throw new Error(`Vite-Manifest ohne Eintrag für ${CLIENT_ENTRY} (CSS oder JS fehlt).`);
+  }
+
+  /* Das Manifest ist ein Build-Artefakt und darf nicht ausgeliefert werden. */
+  await rm(join(DIST, ".vite"), { recursive: true, force: true });
+
+  return { css: `/${css}`, js: `/${entry.file}` };
+}
+
+async function main(): Promise<void> {
   const target = readTarget(process.argv.slice(2));
 
-  let site;
+  let site: Site;
 
   try {
     site = loadSite({ target });
@@ -201,21 +234,10 @@ async function main() {
   await rm(DIST, { recursive: true, force: true });
   await mkdir(join(DIST, "assets"), { recursive: true });
 
-  /*
-   * Assets bekommen einen Inhalts-Hash im Dateinamen. `_headers` erlaubt für
-   * `/assets/*` ein Jahr `immutable`; ohne Hash würde nach einer Änderung weiter
-   * die alte Datei aus dem CDN kommen (beobachtet bei der Login-Weiterleitung).
-   */
-  const cssSource = await readFile(join(APP_ROOT, "src", "styles", "site.css"));
-  const jsSource = await readFile(join(APP_ROOT, "src", "client", "site.js"));
-  const fingerprint = (buffer) => createHash("sha256").update(buffer).digest("hex").slice(0, 8);
+  /* Vite leert `dist` nicht (emptyOutDir: false) und kopiert `public/` mit. */
+  const assets = await buildAssets();
 
-  const assets = {
-    css: `/assets/site.${fingerprint(cssSource)}.css`,
-    js: `/assets/site.${fingerprint(jsSource)}.js`,
-  };
-
-  const written = [];
+  const written: { path: string; file: string }[] = [];
 
   for (const page of PAGES) {
     const path = publicPathFor(page.path);
@@ -238,11 +260,6 @@ async function main() {
     written.push({ path, file });
   }
 
-  /* Assets: Marke, Stylesheet, Client-JS (mit Hash im Namen). */
-  await cp(join(APP_ROOT, "public"), DIST, { recursive: true });
-  await writeFile(join(DIST, "assets", basename(assets.css)), cssSource);
-  await writeFile(join(DIST, "assets", basename(assets.js)), jsSource);
-
   await writeFile(join(DIST, "_headers"), headersFor(site), "utf8");
   await writeFile(
     join(DIST, "_redirects"),
@@ -255,7 +272,7 @@ async function main() {
     "utf8",
   );
   await writeFile(join(DIST, "robots.txt"), robotsFor(site), "utf8");
-  await writeFile(join(DIST, "manifest.webmanifest"), manifestFor(site), "utf8");
+  await writeFile(join(DIST, "manifest.webmanifest"), manifestFor(), "utf8");
   await writeFile(
     join(DIST, "healthz"),
     `${JSON.stringify({ status: "ok", env: site.env, built: site.buildDate }, null, 2)}\n`,
@@ -275,17 +292,17 @@ async function main() {
     console.warn("Hinweis: EXAMPLE_TAG_ID fehlt – der Hero zeigt keinen Beispiel-QR.");
   }
 
-  const missingOperator = ["name", "address", "email"].filter((key) => site.operator[key] === "");
+  const missingOperator = (["name", "address", "email"] as const).filter(
+    (key) => site.operator[key] === "",
+  );
 
   if (missingOperator.length > 0) {
-    const names = missingOperator
-      .map((key) => `OPERATOR_${key.toUpperCase()}`)
-      .join(", ");
+    const names = missingOperator.map((key) => `OPERATOR_${key.toUpperCase()}`).join(", ");
     console.warn(`Hinweis: Betreiberangaben fehlen (${names}) – Impressum und Datenschutz zeigen einen Hinweis.`);
   }
 
-  const cssBytes = (await readFile(join(DIST, "assets", basename(assets.css)))).byteLength;
-  const jsBytes = (await readFile(join(DIST, "assets", basename(assets.js)))).byteLength;
+  const cssBytes = (await stat(join(DIST, assets.css.replace(/^\//, "")))).size;
+  const jsBytes = (await stat(join(DIST, assets.js.replace(/^\//, "")))).size;
 
   console.log(`Build fertig: ${site.env}`);
   console.log(`  Seiten:  ${written.length}`);

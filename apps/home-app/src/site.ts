@@ -9,16 +9,20 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { Site } from "./types.ts";
+
 export const APP_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 export class SiteConfigError extends Error {}
 
-function parseEnvFile(path) {
+type EnvValues = Record<string, string | undefined>;
+
+function parseEnvFile(path: string): EnvValues {
   if (!existsSync(path)) {
     return {};
   }
 
-  const values = {};
+  const values: EnvValues = {};
 
   for (const rawLine of readFileSync(path, "utf8").split(/\r?\n/)) {
     const line = rawLine.trim();
@@ -49,8 +53,8 @@ function parseEnvFile(path) {
   return values;
 }
 
-function requireHttpUrl(name, value) {
-  let parsed;
+function requireHttpUrl(name: string, value: string): string {
+  let parsed: URL;
 
   try {
     parsed = new URL(value);
@@ -65,12 +69,15 @@ function requireHttpUrl(name, value) {
   return parsed.origin;
 }
 
+export interface LoadSiteOptions {
+  env?: EnvValues;
+  target?: string;
+}
+
 /**
  * Liest die Konfiguration für eine Zielumgebung.
- *
- * @param {{ env?: Record<string, string | undefined>, target?: string }} options
  */
-export function loadSite({ env = process.env, target = "" } = {}) {
+export function loadSite({ env = process.env, target = "" }: LoadSiteOptions = {}): Site {
   const requested = (target || env.SITE_ENV || "staging").trim().toLowerCase();
 
   if (requested !== "staging" && requested !== "production") {
@@ -78,7 +85,7 @@ export function loadSite({ env = process.env, target = "" } = {}) {
   }
 
   const fileValues = parseEnvFile(join(APP_ROOT, `.env.${requested}`));
-  const read = (key) => (env[key] ?? fileValues[key] ?? "").trim();
+  const read = (key: string): string => (env[key] ?? fileValues[key] ?? "").trim();
 
   const accountBaseUrl = read("ACCOUNT_BASE_URL");
   const appBaseUrl = read("APP_BASE_URL");
@@ -122,7 +129,12 @@ export function loadSite({ env = process.env, target = "" } = {}) {
    */
   const callbackUrl = `${siteUrl}/auth/callback`;
 
-  const site = {
+  const langs = read("LANGS")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "");
+
+  return {
     env: envName,
     isStaging,
     siteUrl,
@@ -134,10 +146,7 @@ export function loadSite({ env = process.env, target = "" } = {}) {
     exampleTagId,
     exampleTagUrl: exampleTagId === "" ? "" : `${scanBaseUrl}${exampleTagId}`,
     noindex: read("NOINDEX") === "true" || isStaging,
-    langs: read("LANGS")
-      .split(",")
-      .map((entry) => entry.trim())
-      .filter((entry) => entry !== ""),
+    langs: langs.length === 0 ? ["de"] : langs,
     buildDate: new Date().toISOString().slice(0, 10),
     operator: {
       name: read("OPERATOR_NAME"),
@@ -147,20 +156,14 @@ export function loadSite({ env = process.env, target = "" } = {}) {
       vatId: read("OPERATOR_VAT_ID"),
     },
   };
-
-  if (site.langs.length === 0) {
-    site.langs = ["de"];
-  }
-
-  return site;
 }
 
 /**
  * Login- und Registrierungsziel in der account-app.
- * `state` wird im Browser ergänzt (siehe `src/client/site.js`), damit ohne
+ * `state` wird im Browser ergänzt (siehe `src/client/site.ts`), damit ohne
  * JavaScript zumindest `redirect_uri` und die Sprache gesetzt bleiben.
  */
-export function authUrl(site, mode) {
+export function authUrl(site: Site, mode: "login" | "register"): string {
   const path = mode === "register" ? "/register" : "/login";
   const params = new URLSearchParams({
     region: "eu",

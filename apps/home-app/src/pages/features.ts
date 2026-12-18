@@ -4,8 +4,8 @@
  * Inhaltlich bewusst schmal: jede Seite beantwortet eine Frage und verlinkt
  * zurück. Keine Platzhalter-Buttons, keine Funktionen, die es nicht gibt.
  */
-import { CAPABILITIES, PRESETS, SECTION_COPY } from "../content.mjs";
-import { authLink, cardGrid, section } from "../layout.mjs";
+import { CAPABILITIES, PRESETS, SECTION_COPY } from "../content.ts";
+import { authLink, cardGrid, section } from "../layout.ts";
 
 const FEATURE_ANCHORS = [
   { id: "dynamic-link", label: "Dynamic Link" },
@@ -14,7 +14,9 @@ const FEATURE_ANCHORS = [
   { id: "event", label: "Veranstaltung" },
 ];
 
-export const featuresPage = {
+import type { Page, Site } from "../types.ts";
+
+export const featuresPage: Page = {
   path: "/de/funktionen",
   title: "Funktionen – myQR24",
   description:
@@ -60,12 +62,12 @@ ${section({
   },
 };
 
-export const claimPage = {
+export const claimPage: Page = {
   path: "/de/funktionen/claim-uebergabe",
   title: "Claim-PIN und Übergabe – myQR24",
   description:
     "Vorproduzierte TAGs per Claim-PIN übernehmen und TAGs später an eine andere Person übergeben – ohne neuen Aufkleber.",
-  render(site) {
+  render(site: Site) {
     return `${section({
       level: 1,
       eyebrow: "Claim-PIN",
@@ -97,7 +99,7 @@ ${section({
   },
 };
 
-export const releasePage = {
+export const releasePage: Page = {
   path: "/de/funktionen/freigabe",
   title: "Zeitliche Freigaben – myQR24",
   description:

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { APP_ROOT, loadSite } from "../src/site.mjs";
+import { APP_ROOT, loadSite } from "../src/site.ts";
 
 const DIST = join(APP_ROOT, "dist");
 const STAGING = loadSite({ env: {}, target: "staging" });
@@ -31,7 +31,8 @@ const html = (page) => readFileSync(join(DIST, page), "utf8");
 /** Client-JS trägt einen Inhalts-Hash im Namen. */
 function clientScript() {
   const name = readdirSync(join(DIST, "assets")).find(
-    (entry) => /^site\.[0-9a-f]{8}\.js$/.test(entry),
+    /* Vite hasht base64-artig (`site.ChUnFIoy.js`), nicht hexadezimal. */
+    (entry) => /^site\.[A-Za-z0-9_-]{8}\.js$/.test(entry),
   );
 
   if (!name) {
@@ -153,8 +154,9 @@ describe("Seitenstruktur (AC-01, AC-02, AC-07)", () => {
     expect(script).toContain("code_challenge_method");
     expect(script).toContain("S256");
     expect(script).toContain("code_verifier");
-    expect(script).toContain("/api/v1/token");
-    expect(script).toContain("authorization: \"Bearer \"");
+    /* Die Token-URL kommt aus dem DOM (`data-token-url`), nicht als Literal im Bundle. */
+    expect(script).toContain("dataset.tokenUrl");
+    expect(script).toContain('"Bearer "');
     expect(script).toContain("sessionStorage");
     expect(Buffer.byteLength(script, "utf8")).toBeLessThan(9 * 1024);
   });
@@ -163,7 +165,7 @@ describe("Seitenstruktur (AC-01, AC-02, AC-07)", () => {
     const script = clientScript();
 
     expect(script).toContain("/api/v1/session");
-    expect(script).toContain("authorization: \"Bearer \"");
+    expect(script).toContain('"Bearer "');
     expect(script).toContain("data-logout");
     expect(Buffer.byteLength(script, "utf8")).toBeLessThan(9 * 1024);
   });

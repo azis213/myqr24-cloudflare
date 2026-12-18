@@ -308,7 +308,7 @@ function Invoke-PwaCheck {
     }
     if ($swText -match '"/qr-icon\.png"') {
         $problems.Add(
-            'Service Worker: qr-icon.png (1,2 MB) liegt noch im Precache - eine einzige langsame Datei ' +
+            'Service Worker: qr-icon.png (1024x1024) liegt noch im Precache - eine einzige langsame Datei ' +
             'laesst die Installation des Service Workers scheitern'
         )
     }
@@ -348,7 +348,7 @@ function Invoke-PwaCheck {
         $problems.Add('Startseite: kein apple-touch-icon')
     }
     if ($html -match 'href="/qr-icon\.png"') {
-        $warnings.Add('Startseite: Favicon zeigt noch auf das grosse qr-icon.png (1,2 MB) statt auf qr-icon-192.png')
+        $warnings.Add('Startseite: Favicon zeigt noch auf das grosse qr-icon.png (1024x1024) statt auf qr-icon-192.png')
     }
     if ($html -match 'Staging-Tag-Test') {
         $problems.Add('Startseite: liefert noch die alte statische Testseite (APP-BLK-001)')

@@ -7,7 +7,7 @@ Fuehrt in dieser Reihenfolge aus:
 
   1. Vorpruefung der Konfiguration (`.env.<ziel>`, `wrangler.toml`, Betreiberangaben)
   2. Qualitaetsgates: Build der Staging-Fassung und `vitest run`
-  3. Build der Zielfassung (`node scripts/build.mjs --env <ziel>`)
+  3. Build der Zielfassung (`npx vite-node scripts/build.ts --env <ziel>`)
   4. Sicherheitscheck des Builds (CSP, noindex, keine Drittanbieter-Ressourcen)
   5. Pages-Projekt sicherstellen (nur wenn noetig und nicht mit -SkipProjectCheck)
   6. Upload: `wrangler pages deploy dist --project-name <projekt> --branch <branch>`
@@ -282,7 +282,7 @@ Write-Detail ("Branch:     {0}" -f $branch)
 if (-not $SkipTests) {
     Write-Step 'Qualitaetsgates (Build und Tests)'
 
-    Invoke-InApp -FilePath (Get-Command node).Source -Arguments @('scripts/build.mjs', '--env', 'staging') -FailureMessage 'Der Build ist fehlgeschlagen.'
+    Invoke-Npx -Arguments @('vite-node', 'scripts/build.ts', '--env', 'staging') -FailureMessage 'Der Build ist fehlgeschlagen.'
     Invoke-Npx -Arguments @('vitest', 'run') -FailureMessage 'Die Tests sind fehlgeschlagen.'
 
     Write-Ok 'Build und Tests sind gruen.'
@@ -292,7 +292,7 @@ if (-not $SkipTests) {
 
 Write-Step ("Build fuer {0}" -f $Target)
 
-Invoke-InApp -FilePath (Get-Command node).Source -Arguments @('scripts/build.mjs', '--env', $Target) -FailureMessage 'Der Zielbuild ist fehlgeschlagen.'
+Invoke-Npx -Arguments @('vite-node', 'scripts/build.ts', '--env', $Target) -FailureMessage 'Der Zielbuild ist fehlgeschlagen.'
 
 # --------------------------------------------------------------- Build-Pruefung
 

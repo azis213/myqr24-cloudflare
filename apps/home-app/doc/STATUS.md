@@ -72,7 +72,7 @@ Production-Branch.
 
 | Etappe | Inhalt | Status |
 | --- | --- | --- |
-| **W1** | Workspace, Build (`scripts/build.mjs`), Assets, Tokens, `_headers`/`_redirects`/`healthz` | **fertig** |
+| **W1** | Workspace, Build (`scripts/build.ts`), Assets, Tokens, `_headers`/`_redirects`/`healthz` | **fertig** |
 | **W2** | Startseite S1–S14 inkl. Preisleiter, FAQ, Regionen, Sticky-CTA | **fertig** |
 | **W3** | 13 Unterseiten inkl. Impressum, Datenschutz, AGB (Mindestfassung) | **fertig** |
 | **W4** | Deploy-Skript mit Gates, Build-Prüfung, Projektanlage, Upload, Smoke-Test | **fertig** |
@@ -86,7 +86,7 @@ Production-Branch.
 ## Tests
 
 ```pwsh
-npm run test:home     # Build + 41 Tests (Struktur, Inhalte, Sicherheit, Konfiguration, PKCE)
+npm run test:home     # Typen (tsc) + Build + 41 Tests (Struktur, Inhalte, Sicherheit, Konfiguration, PKCE)
 npm run test:account  # 112 Tests inkl. TC-QUOTA-01…07 und PKCE-Tausch
 ```
 
@@ -123,3 +123,4 @@ Beispiel-TAG mit/ohne `EXAMPLE_TAG_ID`.
 | --- | --- |
 | 2026-12-11 | Erste Fassung: W1–W4 umgesetzt, Login-Limit in der account-app, 34 Tests grün |
 | 2026-12-17 | Marken-Refresh nach Brand-Sheet: Tokens Deep Navy/Cyber Blue/Scan Cyan/Digital Purple, Wortmarke „my**QR24**" mit Verlauf, neues Icon inkl. PNGs, Blueprint-Raster in Hero und Abschluss-Sektion, Sektionsnummern `01 | …`; 41 Tests grün |
+| 2026-12-17 | TypeScript + Vite: `src/**` auf `.ts` umgestellt, `tsc --noEmit` als Gate, Vite bündelt nur Client-JS/CSS (`site.<hash>.css|js`), HTML bleibt Build-Zeit; neue Skripte `deploy-staging.ps1` und `start-local.ps1`; Icon aus `MyQR24_APP_ICON.jpeg` gilt jetzt auch in der TAG-App-PWA (Service-Worker-Cache `v5`) |

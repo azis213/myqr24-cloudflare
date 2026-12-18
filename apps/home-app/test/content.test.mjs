@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { APP_ROOT } from "../src/site.mjs";
-import { FAQ, PRESETS, TIERS } from "../src/content.mjs";
+import { APP_ROOT } from "../src/site.ts";
+import { FAQ, PRESETS, TIERS } from "../src/content.ts";
 
 const DIST = join(APP_ROOT, "dist");
 const html = (page) => readFileSync(join(DIST, page), "utf8");

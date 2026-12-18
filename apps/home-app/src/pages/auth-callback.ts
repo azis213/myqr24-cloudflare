@@ -7,15 +7,17 @@
  * bleibt nur der Link – die Anmeldung selbst passiert im Browser, deshalb ist
  * dieser Schritt ohne Skript nicht möglich.
  */
-import { authLink, section } from "../layout.mjs";
+import { authLink, section } from "../layout.ts";
 
-export const authCallbackPage = {
+import type { Page, Site } from "../types.ts";
+
+export const authCallbackPage: Page = {
   path: "/auth/callback",
   title: "Anmeldung abschließen – myQR24",
   description: "Die Anmeldung wird abgeschlossen und du wirst zur Startseite weitergeleitet.",
   noindex: true,
   bodyClass: "page-auth-callback",
-  render(site) {
+  render(site: Site) {
     return `${section({
       level: 1,
       eyebrow: "Anmeldung",

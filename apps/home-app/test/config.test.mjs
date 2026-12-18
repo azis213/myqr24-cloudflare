@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { SiteConfigError, authUrl, loadSite } from "../src/site.mjs";
-import { layout, tagCard } from "../src/layout.mjs";
+import { SiteConfigError, authUrl, loadSite } from "../src/site.ts";
+import { layout, tagCard } from "../src/layout.ts";
 
 const BASE_ENV = {
   ACCOUNT_BASE_URL: "https://account.test",
