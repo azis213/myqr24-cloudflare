@@ -324,14 +324,14 @@ function Invoke-PwaCheck {
     if ($swText -notmatch 'CACHE_NAME') {
         $problems.Add('Service Worker: kein CACHE_NAME im Inhalt - es wurde nicht die erwartete Datei ausgeliefert')
     }
-    if ($swText -match '"/qr-icon\.png"') {
+    if ($swText -match '"/qr-icon-1024\.png"') {
         $problems.Add(
-            'Service Worker: qr-icon.png (1024x1024) liegt noch im Precache - eine einzige langsame Datei ' +
+            'Service Worker: qr-icon-1024.png (1024x1024) liegt noch im Precache - eine einzige langsame Datei ' +
             'laesst die Installation des Service Workers scheitern'
         )
     }
     else {
-        Write-Host '  Service Worker: qr-icon.png nicht im Precache' -ForegroundColor Green
+        Write-Host '  Service Worker: qr-icon-1024.png nicht im Precache' -ForegroundColor Green
     }
     if ([string]::IsNullOrWhiteSpace($swResponse.Allowed)) {
         $warnings.Add('Service Worker: Header Service-Worker-Allowed fehlt - public/_headers vermutlich nicht aktiv')
@@ -365,8 +365,8 @@ function Invoke-PwaCheck {
     if ($html -notmatch 'apple-touch-icon') {
         $problems.Add('Startseite: kein apple-touch-icon')
     }
-    if ($html -match 'href="/qr-icon\.png"') {
-        $warnings.Add('Startseite: Favicon zeigt noch auf das grosse qr-icon.png (1024x1024) statt auf qr-icon-192.png')
+    if ($html -match 'href="/qr-icon-1024\.png"') {
+        $warnings.Add('Startseite: Favicon zeigt noch auf das grosse qr-icon-1024.png (1024x1024) statt auf qr-icon-192.png')
     }
     if ($html -match 'Staging-Tag-Test') {
         $problems.Add('Startseite: liefert noch die alte statische Testseite (APP-BLK-001)')

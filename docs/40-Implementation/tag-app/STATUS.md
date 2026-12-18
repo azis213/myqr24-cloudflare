@@ -117,15 +117,16 @@ Nach dem Entfernen des Launcher-Icons bot Chrome weder „App installieren" noch
 
 ### Icon-Refresh aus dem Design-Master (2026-12-18)
 
-- `apps/tag-app/doc/assets/MyQR24-Design/MyQR24-Icon-1024.png` ist der Master (947×943 px, Alpha; die Kachel wird im Alpha-Kanal gemessen und füllt die Datei nahezu vollständig).
-- Neues Skript `apps/tag-app/scripts/make-icons.mjs` (`npm run icons`) erzeugt daraus verlustfrei: `public/qr-icon-192.png` (15,6 KB), `qr-icon-512.png` (86,9 KB), `qr-icon.png` (290,7 KB), `apple-touch-icon-180.png` (14,5 KB, ohne Alpha) und `maskable-512.png` (73,3 KB, Motiv auf 80 %, ohne Alpha). Die mitgelieferten Exporte 192/512 werden nicht direkt ausgeliefert — die Ableitung aus dem Master ist kleiner und einheitlich skaliert.
+- Der Design-Master liegt **außerhalb der App**: `docs/50-Design/app-icons/assets/MyQR24-App-Icon-Master.png` (947×943 px, Alpha; die Kachel wird im Alpha-Kanal gemessen und füllt die Datei nahezu vollständig).
+- Erzeugung und Verteilung sind zentral: `docs/50-Design/app-icons/scripts/make-icons.mjs` (`npm run icons:gen`) schreibt `gen-icons/`, `sync-icons.mjs` (`npm run icons:sync`) kopiert die fünf Dateien nach `apps/tag-app/public/` und `apps/home-app/public/brand/`. Die App enthält danach nur die PNGs – keine Design-Vorlagen, kein Generierungsskript.
+- Dateinamen identisch in beiden Apps: `qr-icon-192.png` (15,6 KB), `qr-icon-512.png` (86,9 KB), `qr-icon-1024.png` (331,8 KB), `apple-touch-icon-180.png` (14,5 KB) und `maskable-512.png` (88,1 KB, **randlos**, über `--maskable-scale` verkleinerbar). `qr-icon-1024.png` ersetzt das frühere `qr-icon.png`; `_headers` und die Prüfskripte wurden angepasst.
 - `apps/tag-app/public/manifest.webmanifest`: 192/512 mit `purpose: "any"` plus `maskable-512.png` mit `purpose: "maskable"`; `id`, `start_url`, `scope` unverändert.
 - `apps/tag-app/index.html`: SVG-Favicon entfernt (das Design hat keinen Vektor); Favicon `qr-icon-192.png`, Apple-Touch `apple-touch-icon-180.png`.
 - `apps/tag-app/public/service-worker.js`: Cache `myqr24-tag-app-shell-v7` (Icons liegen im `APP_SHELL`).
-- `apps/tag-app/public/_headers`: Wochen-Cache zusätzlich für `maskable-512.png` und `apple-touch-icon-180.png`.
-- Neuer Regressionstest `apps/tag-app/test/pwa-manifest.test.ts`: App-Identität, 192/512/`maskable`, echte PNG-Maße aus dem IHDR-Kopf, kein Alpha für `maskable`/Apple-Touch, kein `icon.svg` mehr.
+- `apps/tag-app/public/_headers`: Wochen-Cache für die Icons inklusive `maskable-512.png` und `apple-touch-icon-180.png`.
+- Neuer Regressionstest `apps/tag-app/test/pwa-manifest.test.ts`: App-Identität, 192/512/`maskable`, echte PNG-Maße aus dem IHDR-Kopf, `maskable`/Apple-Touch deckend, übrige Icons transparent (`tRNS`-fähig), kein `icon.svg` mehr.
 - `test/20-test-staging/check-pwa-installability.ps1`: prüft zusätzlich ein deklariertes `maskable`-Icon und dessen Alpha-Kanal (Farbtyp im IHDR).
-- Bewusster Kompromiss: Bei 80 % liegt das Motiv bei ~42 % des Canvas-Radius (Safe-Zone 40 %) — auf exakt runden Launcher-Masken können die Klammernspitzen minimal angeschnitten werden.
+- Bewusster Kompromiss: Das `maskable`-Icon ist randlos (Motiv 100 %); auf exakt runden Launcher-Masken werden die Kachelränder und die Klammernspitzen angeschnitten. Mit `npm run icons:gen -- --maskable-scale=0.92` lässt sich das Motiv bei Bedarf verkleinern.
 
 ## Blocker
 

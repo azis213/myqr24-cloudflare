@@ -55,7 +55,7 @@ describe("Build-Artefakte (AC-01, AC-03)", () => {
       "brand/qr-icon-512.png",
       "brand/apple-touch-icon-180.png",
       "brand/maskable-512.png",
-      "brand/app-icon-1024.png",
+      "brand/qr-icon-1024.png",
       assetPath(".css"),
       assetPath(".js"),
       "manifest.webmanifest",

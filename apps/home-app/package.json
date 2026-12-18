@@ -6,7 +6,6 @@
   "type": "module",
   "scripts": {
     "build": "vite-node scripts/build.ts --env staging",
-    "brand:assets": "vite-node scripts/make-brand-assets.ts",
     "build:production": "vite-node scripts/build.ts --env production",
     "dev": "pwsh -NoProfile -File scripts/start-local.ps1",
     "start:local": "pwsh -NoProfile -File scripts/start-local.ps1",

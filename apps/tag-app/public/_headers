@@ -16,9 +16,10 @@
   Cache-Control: no-cache
   Service-Worker-Allowed: /
 
-# Icons aendern sich nur mit einem Deploy. Quelle ist der Design-Master
-# (1024x1024); erzeugt mit `node scripts/make-icons.mjs`.
-/qr-icon.png
+# Icons aendern sich nur mit einem Deploy. Die Dateien werden zentral in
+# `docs/50-Design/app-icons` erzeugt und per `npm run icons:sync` uebernommen;
+# `sync-icons.mjs` verwirft dabei alte Namen (z. B. `qr-icon.png`) automatisch.
+/qr-icon-1024.png
   Cache-Control: public, max-age=604800
 
 /qr-icon-192.png

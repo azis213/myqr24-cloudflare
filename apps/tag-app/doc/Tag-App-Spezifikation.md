@@ -1281,6 +1281,26 @@ IndexedDB `myqr24.tags` mit den Stores `scans` (Scanlist, 3.6) und `captures` (L
 | Browser       | letzte zwei Versionen Chromium/Firefox/Safari; iOS Safari nur installiert für Push                                                          |
 | Fehlerkultur  | jede Fehlermeldung nennt eine Handlung; keine rohen API-Codes in der Oberfläche                                                             |
 
+### 14.1 PWA-Icons und Marken-Assets
+
+Die TAG-App enthält ausschließlich die **generierten PNGs** in `public/`. Design-Vorlagen,
+Generierung und Verteilung liegen zentral in `docs/50-Design/app-icons` (Master,
+`make-icons.mjs`, `gen-icons/`, `sync-icons.mjs`). Die App kennt keine Design-Quelle und
+hat keinen Generierungsschritt; übernommen wird mit `npm run icons:sync`, geprüft mit
+`npm run icons:check`.
+
+| Datei | Verwendung |
+| --- | --- |
+| `qr-icon-192.png` | Favicon, Manifest `purpose: "any"` |
+| `qr-icon-512.png` | Manifest `purpose: "any"` |
+| `qr-icon-1024.png` | Quelle/Pressemappe, **nicht** im Precache |
+| `apple-touch-icon-180.png` | iOS-Homescreen, deckend |
+| `maskable-512.png` | Manifest `purpose: "maskable"`, randlos (Motiv 100 %), deckend |
+
+Die Dateinamen sind mit der home-app identisch (`apps/home-app/public/brand/`). Icon-
+Änderungen sind immer ein Deploy; liegen Icons im `APP_SHELL` des Service Workers, wird
+dabei der `CACHE_NAME` erhöht.
+
 ---
 
 ## 15. Umsetzungsetappen
@@ -1370,6 +1390,8 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-58 | Zwei Opt-ins (Auto-Übernahme nur angemeldet, Position nur mit Geolocation) sind standardmäßig aus; ohne Voraussetzung sind sie grau mit Hinweis; die Position wird nie an die API gesendet | UI-/Unit-Test |
 | AC-TAG-59 | Fremde Links öffnen in einem **neuen Tab** (`noopener,noreferrer`), `javascript:`/`data:`/Text nie; „TAG speichern" legt Link, `WLAN: <ssid>` oder Text (≤ 255) in der Sammlung ab, ohne Login über den Pending-Weg mit `returnTo=/scanner` | UI-/API-Test |
 | AC-TAG-60 | WLAN-QR-Codes werden als eigener Typ erkannt (SSID, Sicherheit, versteckt, `hasPassword`); das Passwort wird **nicht** gespeichert, nur im Ergebnis-Screen kopierbar; kein Auto-Connect | Unit-Test + manuell |
+| AC-TAG-61 | Die App enthält genau fünf Icon-Dateien mit den zentralen Namen (`qr-icon-192.png`, `qr-icon-512.png`, `qr-icon-1024.png`, `apple-touch-icon-180.png`, `maskable-512.png`); Manifest deklariert 192/512 als `any` und `maskable` als `maskable`, Favicon ist `qr-icon-192.png` | Unit-Test (`test/pwa-manifest.test.ts`) |
+| AC-TAG-62 | Im App-Verzeichnis liegen **keine** Design-Vorlagen und **kein** Icon-Generierungsskript; `npm run icons:check` meldet die App als aktuell | Repo-Prüfung |
 
 
 ---
@@ -1411,6 +1433,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.7     | 2026-12-17 | **„Meine Scans" gehört zur Verwaltung:** Eintrag in der Seitenleiste unter MEINE TAGS, Route `/tags/scans` (vor `/tags/{tagId}`), kein eigener Menüpunkt mehr im öffentlichen Header; `/account/scans` leitet weiter, Allowlist bereinigt; Ansicht ohne eigenes `<h1>` (Titel in der Topbar) (3.7, 4.1, 4.2, 4.3, AC-TAG-51)                                                                                                                                                                            |
 | 1.8     | 2026-12-17 | **Sammlung als Favoritenliste:** neue Gruppe MEINE SAMMLUNG (`Meine Scans`, `Scan hinzufügen`), Pfade `/accounts/collections/scans(/new)`; beliebige URL/Scan-Text 1…255 Zeichen ohne Prüfung, stabile `id`, Limit 500 mit `used`/`limit`; Übernahme aus dem Cache nur noch in der Sammlung (Scanlist zeigt „Scans verwalten: Login/Meine Sammlung“); TAG-Löschung entfernt nichts mehr, sondern markiert `reachable=false`; Migration 0006 `account_collection_entries` (3.6–3.8, 4.1, 4.3, 11, 13, AC-TAG-50…54, D-73/D-74) |
 | 1.9     | 2026-12-17 | **Kamera-Scanner:** `/scanner` als Lazy-Chunk (Scanner + `jsQR` erst beim Aufruf), großer Startseiten-Button „QR-TAG scannen", NFC deaktiviert; **jeder** Scan landet zuerst im Cache (`scans` für TAGs ohne Modus, neuer Store `captures` für fremde Links/Text/WLAN), Optionen „automatisch in Sammlung" (grau ohne Login) und „Position merken" (lokal, nie API), WLAN-QR als eigener Typ ohne Passwort-Speicherung, „TAG speichern" inkl. Login-Rückweg, fremde Links im neuen Tab (3.6, 3.9, 4.1, 4.3, 11, 13, AC-TAG-55…60, D-75…77) |
+| 1.10    | 2026-12-18 | **Icons zentralisiert und umbenannt:** Design-Master, `make-icons.mjs` (Erzeugung) und `sync-icons.mjs` (Verteilung + `--check`) liegen in `docs/50-Design/app-icons`; die App enthält nur die generierten PNGs. `qr-icon.png` → `qr-icon-1024.png`, Dateinamen identisch zur home-app, Manifest mit `maskable`, Service-Worker-Cache `v7` (14.1, AC-TAG-61/62) |
 
 
 

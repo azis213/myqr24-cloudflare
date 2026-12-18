@@ -25,10 +25,10 @@ describe("service-worker.js App-Shell", () => {
         expect(shell).toContain('"/qr-icon-512.png"');
     });
 
-    it("enthaelt nicht die grosse Quelldatei qr-icon.png", () => {
+    it("enthaelt nicht die grosse Quelldatei qr-icon-1024.png", () => {
         // Die grosse Quelldatei im Precache gefaehrdet die Installation auf mobiler Verbindung;
         // fuer Favicon und Installation genuegen 192 und 512.
-        expect(appShellBlock()).not.toContain('"/qr-icon.png"');
+        expect(appShellBlock()).not.toContain('"/qr-icon-1024.png"');
     });
 
     it("bedient das Manifest nicht cache-first", () => {

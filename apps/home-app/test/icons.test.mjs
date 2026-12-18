@@ -8,9 +8,9 @@ import { APP_ROOT } from "../src/site.ts";
 /**
  * Regressionstest für die Marken-Icons der baubaren Seite.
  *
- * Die Icons werden mit `scripts/make-brand-assets.ts` aus dem Design-Master
- * `assets/Desing/MyQR24_APP_ICON_1024.png` erzeugt und müssen mit denen der
- * TAG-App byte-identisch sein (gleicher Master, gleiche Logik).
+ * Die Icons werden zentral in `docs/50-Design/app-icons` erzeugt und per
+ * `npm run icons:sync` nach `public/brand/` übernommen. Die App kennt keine
+ * Design-Quelle und keinen Generierungsschritt.
  *
  * Geprüft wird: deklarierte Manifest-Icons, echte PNGs in der deklarierten
  * Größe, kein Alpha für `maskable`/Apple-Touch, kein `icon.svg` mehr – und die
@@ -36,6 +36,40 @@ function pngHeader(file) {
     height: bytes.readUInt32BE(20),
     colorType: bytes[25] ?? -1,
   };
+}
+
+/**
+ * Transparenz korrekt erkennen: Farbtyp 4/6 oder Palette (3) mit `tRNS`-Chunk.
+ */
+function hasTransparency(bytes) {
+  const colorType = bytes[25] ?? -1;
+
+  if (colorType === 4 || colorType === 6) {
+    return true;
+  }
+
+  if (colorType !== 3) {
+    return false;
+  }
+
+  let offset = 8;
+
+  while (offset + 8 <= bytes.length) {
+    const length = bytes.readUInt32BE(offset);
+    const type = bytes.toString("ascii", offset + 4, offset + 8);
+
+    if (type === "tRNS") {
+      return true;
+    }
+
+    if (type === "IDAT" || type === "IEND") {
+      return false;
+    }
+
+    offset += 12 + length;
+  }
+
+  return false;
 }
 
 describe("Marken-Icons", () => {
@@ -64,9 +98,13 @@ describe("Marken-Icons", () => {
     }
   });
 
-  it("liefert maskable und Apple-Touch ohne Alpha", () => {
+  it("maskable und Apple-Touch sind deckend, die übrigen Icons transparent", () => {
     for (const file of ["maskable-512.png", "apple-touch-icon-180.png"]) {
-      expect(pngHeader(file).colorType, `${file} hat einen Alpha-Kanal`).not.toBe(6);
+      expect(hasTransparency(readFileSync(join(BRAND, file))), `${file} hat Transparenz`).toBe(false);
+    }
+
+    for (const file of ["qr-icon-192.png", "qr-icon-512.png", "qr-icon-1024.png"]) {
+      expect(hasTransparency(readFileSync(join(BRAND, file))), `${file} ohne Transparenz`).toBe(true);
     }
   });
 

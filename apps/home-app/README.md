@@ -152,7 +152,6 @@ src/vite-env.d.ts       Vite-Typen für Asset-Importe (`*.css`)
 vite.config.ts          bündelt nur Client-JS + CSS (Hash im Namen)
 tsconfig.json           strict, noEmit; `npm run check` prüft die Typen
 scripts/build.ts        erzeugt dist/ inkl. _headers, _redirects, robots, sitemap
-scripts/make-brand-assets.ts  erzeugt die Marken-PNGs aus `public/brand/icon.svg`
 scripts/deploy-home-app.ps1  Deploy-Engine (Vorprüfung, Gates, Upload, Smoke-Test)
 scripts/deploy-staging.ps1   Einstieg für den Staging-Deploy (ruft die Engine auf)
 scripts/start-local.ps1      Build + `wrangler pages dev` für die lokale Arbeit
@@ -168,7 +167,7 @@ gehashten Namen (`/assets/site.<hash>.css|js`). Das HTML entsteht weiterhin zur
 Laufzeit-Code. Deshalb bleibt die Seite statisch auf Cloudflare Pages und `_headers`
 liefert `/assets/*` unverändert ein Jahr `immutable` aus.
 
-### Marke
+### Marke und Icons
 
 Die Gestaltung folgt dem Brand-Sheet: Deep Navy `#0A2540`, Cyber Blue `#0066FF`,
 Scan Cyan `#00F2FE` (nur dekorativ), Digital Purple `#7B2CBF`, Weiß. Alle Werte stehen als
@@ -176,20 +175,23 @@ Tokens in `src/styles/site.css`; die Wortmarke „my**QR24**" trägt den Verlauf
 per `background-clip: text` (einfarbiger Fallback inklusive), Hero und Abschluss-Sektion
 zeigen das Blueprint-Raster, die Startseite nummeriert ihre Kapitel `01 | …`.
 
-Design-Quelle für alle Icons ist `assets/Desing/MyQR24_APP_ICON_1024.png` – derselbe
-Master wie in der TAG-App. Es gibt bewusst **kein** `icon.svg`: Header und Footer nutzen
-`/brand/qr-icon-192.png` (32 px), damit überall dasselbe Motiv erscheint. Nach einer
-Änderung am Master:
+Die Icons werden **außerhalb dieser App** erzeugt und zentral verwaltet:
+`docs/50-Design/app-icons` (Master, Skripte, `gen-icons`). Diese App enthält nur die
+fertigen PNGs unter `public/brand/` – keine Design-Vorlagen und keinen
+Generierungsschritt. Übernehmen (aus dem Repository-Wurzelverzeichnis):
 
 ```pwsh
-npm run brand:assets --workspace=@myqr24/home-app
+npm run icons:gen     # zentral aus dem Master erzeugen
+npm run icons:sync    # nach apps/home-app/public/brand/ und apps/tag-app/public/ kopieren
+npm run icons:check   # prüfen, ob beide Apps aktuell sind (Exitcode 1 bei Abweichung)
 ```
 
-Das erzeugt `qr-icon-192.png`, `qr-icon-512.png`, `apple-touch-icon-180.png`,
-`maskable-512.png` und `app-icon-1024.png` neu (nutzt `sharp`; die Kachelgrenzen werden
-aus dem Alpha-Kanal gemessen). Es ist **kein** Build-Schritt: die PNGs liegen im
-Repository, Vite kopiert `public/` beim Build nur nach `dist/`. `/brand/*` wird mit
-7 Tagen Cache ausgeliefert (feste Dateinamen, deshalb kein `immutable`).
+Dateinamen (identisch zur TAG-App): `qr-icon-192.png`, `qr-icon-512.png`,
+`qr-icon-1024.png`, `apple-touch-icon-180.png`, `maskable-512.png`. Header und Footer
+nutzen `/brand/qr-icon-192.png` (32 px); ein `icon.svg` gibt es bewusst nicht.
+`apple-touch-icon` und `maskable` sind deckend, die übrigen Icons transparent.
+`/brand/*` wird mit 7 Tagen Cache ausgeliefert (feste Dateinamen, deshalb kein
+`immutable`).
 
 ## Deploy-Skripte
 

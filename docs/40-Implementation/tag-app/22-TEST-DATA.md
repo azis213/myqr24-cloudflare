@@ -75,7 +75,7 @@ Die Shell-Testdaten umfassen nur:
  /service-worker.js
 ```
 
-Diese Ressourcen entsprechen dem Service-Worker-Cache `myqr24-tag-app-shell-v7`. `qr-icon.png` (1024×1024, ~291 KB) gehört bewusst **nicht** dazu: Die Datei bleibt als Ableitungsquelle im Deployment und ist unter `/qr-icon.png` abrufbar, wird aber nicht vorab gecacht. API-Daten, Tag-Views, persönliche Daten und private Medien sind keine Shell-Testdaten.
+Diese Ressourcen entsprechen dem Service-Worker-Cache `myqr24-tag-app-shell-v7`. `qr-icon-1024.png` (~332 KB) gehört bewusst **nicht** dazu: Die Datei bleibt als Ableitungsquelle im Deployment und ist unter `/qr-icon-1024.png` abrufbar, wird aber nicht vorab gecacht. API-Daten, Tag-Views, persönliche Daten und private Medien sind keine Shell-Testdaten.
 
 Für die Installierbarkeit gelten zusätzlich diese Prüfwerte (`test/20-test-staging/check-pwa-installability.ps1`):
 

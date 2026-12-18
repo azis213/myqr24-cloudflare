@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 /**
  * Regressionstest für das PWA-Manifest und die Installationsicons.
  *
- * Die Icons werden mit `scripts/make-icons.mjs` aus dem Design-Master erzeugt.
+ * Die Icons werden zentral in `docs/50-Design/app-icons` erzeugt und per
+ * `npm run icons:sync` in `public/` übernommen.
  * Geprüft wird, was Chrome für die Installierbarkeit verlangt (192 + 512, echte
  * PNGs in der deklarierten Größe) und was die App-Identität stabil hält
  * (`id`, `start_url`, `scope`).
@@ -48,6 +49,41 @@ function pngHeader(file: string): { width: number; height: number; colorType: nu
   };
 }
 
+/**
+ * Transparenz korrekt erkennen: Farbtyp 4/6 oder Palette (3) mit `tRNS`-Chunk.
+ * sharp erzeugt Palette-PNGs; ein reiner `colorType !== 6`-Test wäre dort blind.
+ */
+function hasTransparency(bytes: Buffer): boolean {
+  const colorType = bytes[25] ?? -1;
+
+  if (colorType === 4 || colorType === 6) {
+    return true;
+  }
+
+  if (colorType !== 3) {
+    return false;
+  }
+
+  let offset = 8;
+
+  while (offset + 8 <= bytes.length) {
+    const length = bytes.readUInt32BE(offset);
+    const type = bytes.toString("ascii", offset + 4, offset + 8);
+
+    if (type === "tRNS") {
+      return true;
+    }
+
+    if (type === "IDAT" || type === "IEND") {
+      return false;
+    }
+
+    offset += 12 + length;
+  }
+
+  return false;
+}
+
 describe("PWA-Manifest und Icons", () => {
   it("hält die App-Identität stabil", () => {
     expect(manifest.id).toBe("/");
@@ -83,9 +119,13 @@ describe("PWA-Manifest und Icons", () => {
     }
   });
 
-  it("liefert maskable und Apple-Touch ohne Alpha", () => {
+  it("maskable und Apple-Touch sind deckend, die Manifest-Icons transparent", () => {
     for (const file of ["maskable-512.png", "apple-touch-icon-180.png"]) {
-      expect(pngHeader(file).colorType, `${file} hat einen Alpha-Kanal`).not.toBe(6);
+      expect(hasTransparency(readFileSync(publicPath(file))), `${file} hat Transparenz`).toBe(false);
+    }
+
+    for (const file of ["qr-icon-192.png", "qr-icon-512.png", "qr-icon-1024.png"]) {
+      expect(hasTransparency(readFileSync(publicPath(file))), `${file} ohne Transparenz`).toBe(true);
     }
   });
 
