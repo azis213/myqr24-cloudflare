@@ -1,12 +1,12 @@
 import { Link, useParams } from "react-router-dom";
-import { PlaceholderPage } from "../../../admin/PlaceholderPage";
 
 /**
  * Vorschau für die noch nicht gebauten TAG-Bereiche.
  *
- * Die Seiten liegen unter `/accounts/tags/{tagId}/…`, sind also über die
- * `/accounts`-Layout-Route sessiongeschützt. Sie zeigen bewusst nur die
- * geplante Struktur und laden oder speichern nichts.
+ * Die Seiten liegen unter `/accounts/tags/{tagId}/…`, sind über die
+ * `/accounts`-Layout-Route sessiongeschützt und werden vom `TagLayout`
+ * eingerahmt (Kopf + Tabs). Sie zeigen deshalb nur den Bereichsinhalt und
+ * laden oder speichern nichts.
  */
 
 export type TagSectionKey = "settings" | "content" | "ownership" | "dashboard";
@@ -79,12 +79,14 @@ export function TagSectionPreviewPage({ section }: { section: TagSectionKey }) {
   const preview = SECTIONS[section];
 
   return (
-    <PlaceholderPage
-      description={preview.description}
-      etappe={preview.etappe}
-      eyebrow={preview.eyebrow}
-      title={preview.title}
-    >
+    <section className="panel" data-placeholder="true">
+      <p className="eyebrow">{preview.eyebrow}</p>
+      <h2>{preview.title}</h2>
+      <p>{preview.description}</p>
+      <p className="admin-note">
+        Etappe <strong>{preview.etappe}</strong> des Umsetzungsplans. Diese Seite zeigt bereits die Struktur;
+        die Inhalte folgen im nächsten Schritt.
+      </p>
       <p className="admin-note">
         TAG-ID: <code>{tagId.toUpperCase()}</code>
       </p>
@@ -98,6 +100,6 @@ export function TagSectionPreviewPage({ section }: { section: TagSectionKey }) {
           ← Zum TAG
         </Link>
       </p>
-    </PlaceholderPage>
+    </section>
   );
 }

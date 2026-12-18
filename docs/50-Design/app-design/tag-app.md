@@ -66,6 +66,8 @@ Weitere Angleichungen:
 | Belege | `styles/payments.css` | Simulation-Hinweis in Warnfarbe |
 | Scanner/Scanlist | `styles.css` | Scan-Linie in Cyan, Kamera-Hintergrund Navy |
 | TAG-Darstellung | `styles.css` (`.tag-panel`, `.tag-page`) | `--tag-*`-Variablen aus Nutzdaten |
+| TAG-Rahmen | `pages/tags/detail/TagLayout.tsx`, `TagHeader.tsx`, `TagTabs.tsx` | Kopf, Status-Hinweis und Tab-Leiste bleiben auf allen Bereichen sichtbar; Tabs als Links mit `aria-current`, Leiste sticky |
+| Öffentliche Kopfzeile | `app/PublicHeader.tsx` | Brand, `Scanlist`, `Meine Tags` (außer `/tag/{id}`), Konto (Anmelden bzw. E-Mail + Abmelden); bricht mobil um |
 | TAG-Bereichs-Vorschauen | `pages/tags/detail/preview/TagSectionPreviewPage.tsx` | Platzhalter für `settings`, `content`, `ownership`, `dashboard`; zeigt TAG-ID und Rückweg, lädt nichts |
 
 ## Abweichungen zur home-app (bewusst)

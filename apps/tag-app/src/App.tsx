@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { Link, Navigate, Outlet, Route, Routes, useParams } from "react-router-dom";
 import { AdminPage } from "./app/AdminPage";
 import { AppShell } from "./app/AppShell";
 import { AuthCallbackPage } from "./app/AuthCallbackPage";
 import { AuthStartPage } from "./app/AuthStartPage";
-import { RequireSession, startPathFor } from "./app/RequireSession";
+import { PublicHeader } from "./app/PublicHeader";
+import { RequireSession } from "./app/RequireSession";
 import { InstallStatus } from "./components/InstallStatus";
 import { TagStatusPanel, type StatusRequest } from "./components/TagStatusPanel";
 import { scanRequiredHint } from "./data/testTags";
@@ -14,7 +15,8 @@ import { TestsPage } from "./pages/TestsPage";
 import { PlaceholderPage } from "./pages/admin/PlaceholderPage";
 import { TagsPage } from "./pages/tags/TagsPage";
 import { NewTagWizard } from "./pages/tags/new/NewTagWizard";
-import { TagDetailPage } from "./pages/tags/detail/TagDetailPage";
+import { TagLayout } from "./pages/tags/detail/TagLayout";
+import { TagOverviewRoute } from "./pages/tags/detail/TagOverview";
 import { TagAccessPage } from "./pages/tags/detail/access/TagAccessPage";
 import { TagSectionPreviewPage } from "./pages/tags/detail/preview/TagSectionPreviewPage";
 import { NotificationsPage } from "./pages/notifications/NotificationsPage";
@@ -38,7 +40,6 @@ import {
 import { ScanListPage } from "./pages/scanlist/ScanListPage";
 import { ScansPage } from "./pages/scans/ScansPage";
 import { AddScanPage } from "./pages/scans/AddScanPage";
-import { useSession } from "./session/useSession";
 import { getScan } from "./features/tagAccess/scanStore";
 import { rememberScan } from "./features/tagAccess/rememberScan";
 import { documentFromPublicTagView, loadTagRenderDocument, usesFixtureData } from "./services/tagContentView";
@@ -46,39 +47,6 @@ import { documentFromPublicTagView, loadTagRenderDocument, usesFixtureData } fro
 type AccessMode = "offen" | "public" | "pin";
 
 const UNAVAILABLE = "Diese TAG-Ansicht ist derzeit nicht verfügbar.";
-
-function AppHeader() {
-  const location = useLocation();
-  const { status, session, signOut } = useSession();
-  const authenticated = status === "authenticated";
-
-  return (
-    <header className="app-header">
-      <Link className="brand" to="/" aria-label="myQR24 Startseite">
-        <img className="brand-mark" src="/qr-icon-192.png" width={32} height={32} alt="" />
-        <span>
-          my<span className="brand-accent">QR24</span>
-        </span>
-      </Link>
-      <nav className="app-nav" aria-label="Hauptnavigation">
-        <Link className="app-nav-link" to="/scanlist">Scanlist</Link>
-        {authenticated ? (
-          <>
-            <span className="app-nav-user" title={session?.email ?? "Konto"}>
-              {session?.email ?? "Konto"}
-            </span>
-            <button className="app-nav-button" onClick={() => void signOut()} type="button">
-              Abmelden
-            </button>
-          </>
-        ) : (
-          <Link className="app-nav-link" to={startPathFor(location)}>Anmelden</Link>
-        )}
-        <span className="environment-label">Staging · TAG-App</span>
-      </nav>
-    </header>
-  );
-}
 
 /** Scanner als eigener Chunk: Kamera und Decoder laden erst beim Aufruf. */
 const ScannerPage = lazy(() =>
@@ -457,14 +425,19 @@ export function App() {
           </AdminPage>
         }
       />
-      <Route
-        path="tags/:tagId"
-        element={
-          <AdminPage title="TAG">
-            <TagDetailPage />
-          </AdminPage>
-        }
-      />
+      {/*
+       * TAG-Bereiche: Der Kopf (Name, Status, Aktionen) und die Tab-Leiste
+       * kommen aus `TagLayout`; die Kinder liefern nur ihren Inhalt.
+       * `/preview` bleibt bewusst außerhalb (Vorschau ohne Verwaltungs-Tabs).
+       */}
+      <Route path="tags/:tagId" element={<TagLayout />}>
+        <Route index element={<TagOverviewRoute />} />
+        <Route path="access" element={<TagAccessPage />} />
+        <Route path="content" element={<TagSectionPreviewPage section="content" />} />
+        <Route path="ownership" element={<TagSectionPreviewPage section="ownership" />} />
+        <Route path="settings" element={<TagSectionPreviewPage section="settings" />} />
+        <Route path="dashboard" element={<TagSectionPreviewPage section="dashboard" />} />
+      </Route>
       <Route
         path="tags/:tagId/preview"
         element={
@@ -475,46 +448,6 @@ export function App() {
               eyebrow="Vorschau"
               title="Vorschau als Besitzer"
             />
-          </AdminPage>
-        }
-      />
-      <Route
-        path="tags/:tagId/access"
-        element={
-          <AdminPage title="Zugriff">
-            <TagAccessPage />
-          </AdminPage>
-        }
-      />
-      <Route
-        path="tags/:tagId/settings"
-        element={
-          <AdminPage title="TAG-Einstellungen">
-            <TagSectionPreviewPage section="settings" />
-          </AdminPage>
-        }
-      />
-      <Route
-        path="tags/:tagId/content"
-        element={
-          <AdminPage title="TAG-Inhalte">
-            <TagSectionPreviewPage section="content" />
-          </AdminPage>
-        }
-      />
-      <Route
-        path="tags/:tagId/ownership"
-        element={
-          <AdminPage title="Besitz & Übergabe">
-            <TagSectionPreviewPage section="ownership" />
-          </AdminPage>
-        }
-      />
-      <Route
-        path="tags/:tagId/dashboard"
-        element={
-          <AdminPage title="TAG-Dashboard">
-            <TagSectionPreviewPage section="dashboard" />
           </AdminPage>
         }
       />
@@ -568,7 +501,7 @@ interface PublicLayoutProps {
 function PublicLayout({ install, children }: PublicLayoutProps) {
   return (
     <div className="app-shell">
-      <AppHeader />
+      <PublicHeader />
       {children}
       <footer className="app-footer">
         <span>myQR24 Staging</span>

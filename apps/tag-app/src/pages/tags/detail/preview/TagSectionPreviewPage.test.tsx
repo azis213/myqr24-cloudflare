@@ -30,7 +30,7 @@ describe("TagSectionPreviewPage", () => {
     it(`zeigt die Vorschau für ${testCase.section}`, () => {
       const html = renderSection(testCase.section, testCase.path);
 
-      expect(html).toContain(`<h1>${testCase.title.replace(/&/g, "&amp;")}</h1>`);
+      expect(html).toContain(`<h2>${testCase.title.replace(/&/g, "&amp;")}</h2>`);
       expect(html).toContain("4F7K2M");
       expect(html).toContain(`Etappe <strong>${testCase.etappe}</strong>`);
       expect(html).toContain('data-placeholder="true"');

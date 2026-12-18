@@ -86,8 +86,7 @@ export function TagAccessPage() {
   }
 
   return (
-    <main className="tag-access-page">
-      <section className="panel" data-panel="access">
+    <section className="panel" data-panel="access">
         <header className="panel-head">
           <h2>Gastzugang (PIN)</h2>
           <span className="chip chip--ghost">Zugriff</span>
@@ -170,6 +169,5 @@ export function TagAccessPage() {
           </>
         )}
       </section>
-    </main>
   );
 }

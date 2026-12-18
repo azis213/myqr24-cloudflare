@@ -159,7 +159,7 @@ Spezifikations-Entscheidungen (D-50…D-67). Sie ändern die Spezifikation nicht
 | **E-04** | Datenzugriff im Client | kleine `fetch`-Hülle (`apiFetch`) + Hooks je Seite, `AbortController`; **keine** State-Bibliothek | kleines Bundle, keine neue Abhängigkeit |
 | **E-05** | URL als Zustand | Filter/Sortierung im Query-String (`useSearchParams`) | teilbare Links, Back-Button |
 | **E-06** | Tarifdarstellung | `packages/tariff-model` (Modell + CSS) + React-Renderer in der App; Startseite folgt in T4b | eine Preisquelle, zwei Renderer (Spez. §8.3) |
-| **E-07** | Detail-Seite | **Struktur-Panels** je TAG-Art, Inhalte folgen (Kapitel 8) | heute bedienbar, später ohne Umbau |
+| **E-07** | Detail-Seite | **ein Layout** (`TagLayout`) mit dauerhaftem Kopf und Tab-Leiste für alle TAG-Bereiche; Tabs als Links (`aria-current`), Sticky-Leiste, Struktur-Panels in der Übersicht | Kopf/Tabs bleiben auf allen Bereichen sichtbar; Inhalte folgen ohne Umbau |
 | **E-08** | Migration von `tag_routing` | **Tabellenneubau** in Migration 0002 (neue Statuswerte, neue Spalten), Daten kopieren | SQLite kann `CHECK` nicht ändern |
 | **E-09** | Teststrategie | `vitest` + `renderToStaticMarkup` + API-Tests; **kein** jsdom | keine neue Testabhängigkeit |
 | **E-10** | API-Fehlerformat | `{ error: { code, message, field? } }`, `no-store`; Codes aus Spez. §11 | einheitliche Fehlerbehandlung |
@@ -246,7 +246,7 @@ apps/tag-app/src/
   pages/
     tags/TagsPage.tsx  TagsFilters.tsx  TagCard.tsx  groupTags.ts
     tags/new/NewTagWizard.tsx  steps/{ArtStep,DetailsStep,TariffStep,ReviewStep}.tsx  draft.ts  artFields.ts
-    tags/detail/TagDetailPage.tsx  DetailHeader.tsx  DetailNav.tsx  Overview.tsx
+    tags/detail/TagLayout.tsx  TagHeader.tsx  TagTabs.tsx  TagOverview.tsx
     tags/detail/structure/{structure.ts,StructurePanel.tsx,panels/*}
     tariffs/TariffsPage.tsx
     payments/PaymentsPage.tsx

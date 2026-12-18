@@ -872,12 +872,6 @@ a {
 .hint { color: var(--mq-text-2); font-size: 0.82rem; }
 
 /* --- Navigation -------------------------------------------------------- */
-.app-nav {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
 .nav-link {
   padding: 0.4rem 0.75rem;
   border: 1px solid var(--mq-border);
@@ -1014,12 +1008,20 @@ a {
   }
 }
 
+/* Kopfzeile bricht auf schmalen Geräten um, statt seitlich zu überlaufen. */
+.app-header {
+  flex-wrap: wrap;
+  padding-block: 0.5rem;
+}
+
 /* -------------------------------------------------------------- Scanlist */
 
 .app-nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.7rem;
+  justify-content: flex-end;
+  gap: 0.45rem 0.7rem;
 }
 
 .app-nav-link {

@@ -455,6 +455,22 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 | Rechts          | Umgebungs-Label (`Staging · TAG-App`), `Scanlist`, Konto-Menü (Anmelden bzw. E-Mail + Abmelden) |
 | Nicht vorhanden | globale Suche, Benachrichtigungsglocke (beides später; kein Platzhalter)                             |
 
+#### 4.2.1 Öffentliche Kopfzeile (`PublicHeader`)
+
+Startseite, Testfälle, Scanlist, Scanner und TAG-Ansicht nutzen eine eigene, schlanke Kopfzeile
+(ohne Seitenleiste):
+
+| Element | Inhalt |
+| --- | --- |
+| Links | Brand (Icon + Wortmarke) → `/` |
+| Rechts | `Scanlist` → `/scanlist`; **`Meine Tags` → `/accounts/tags`**, außer in der TAG-Ansicht `/tag/{tagId}` (E-01: beim Scan keine Verwaltungsnavigation) |
+| Konto | ohne Sitzung `Anmelden` (mit `returnTo`), mit Sitzung E-Mail als **Text** und `Abmelden` |
+| Umgebung | `Staging · TAG-App` (mobil ausgeblendet) |
+
+`Meine Tags` ist immer sichtbar, auch ohne Sitzung: Der Klick landet auf `/accounts/tags`, die
+Guard-Route leitet auf `/auth/start?returnTo=%2Faccounts%2Ftags` und führt nach der Anmeldung
+zurück. Die E-Mail selbst ist kein Link – die Aktion hängt ausschließlich am Button.
+
 ### 4.3 Routen
 
 | Route                               | Seite                                                                                                                        | Auth | Quelle                           |
@@ -778,6 +794,13 @@ Die `Übersicht` nutzt für **alle** Arten dasselbe Raster: **Kennzahlblock link
 **Medien-/Statusblock rechts**, darunter Karten für Aktionen, Checkliste, Aktivität und Speicher
 (Vorlage: [`assets/Screenshot 2026-12-11 215919.png`](<assets/Screenshot%202026-12-11%20215919.png>)).
 
+**Dauerhafter Rahmen:** Kopf (7.1) und Tab-Leiste werden von **einem** Layout gerendert und bleiben
+auf allen Bereichen sichtbar – auch auf `Zugriff`, `Inhalte`, `Besitz`, `Einstellungen` und
+`Dashboard`. Die Tab-Leiste klebt beim Scrollen oben (`position: sticky`), der große Kopf scrollt
+darüber weg. Die Einträge sind **Links mit `aria-current="page"`** (keine ARIA-`tablist`), damit
+Deep-Links, Reload und der Zurück-Button des Browsers unverändert funktionieren. `Vorschau` liegt
+außerhalb dieses Rahmens und zeigt keine Verwaltungs-Tabs.
+
 ### 7.3 Raster der Übersicht
 
 | Bereich                | Inhalt                                                                                                |
@@ -839,6 +862,11 @@ Die `Übersicht` nutzt für **alle** Arten dasselbe Raster: **Kennzahlblock link
 | `Zugriff`       | Owner-PIN setzen/ändern; **Gastzugang (PIN)** mit **Sessiondauer** (1 h / 6 h / 24 h / 7 d / 30 d / 90 d, Default 30 d), Aktionen `Speichern & Gäste abmelden`, `PIN entfernen`; Freigabe (`Nur geteilte`/`Auch private`, 15 Min.), Liste der letzten Freigaben |
 | `Besitz`        | `Du besitzt diesen TAG.` + `TAG übergeben`, erzeugte Übergabe-PIN, angenommene Übergabe, Claim ausstehend                                                                                                                                                                      |
 | `Einstellungen` | Name, Untertitel, Art-Felder, Benachrichtigungen je Ereignis, Gefahrenzone (`TAG löschen` bei `draft` sofort)                                                                                                                                                                    |
+| `Dashboard`     | Kennzahlen als eigenes Deep-Link-Ziel (Alias auf die Übersicht, kein eigener Tab)                                                                                                                                                                                                |
+
+`Inhalte`, `Besitz`, `Einstellungen` und `Dashboard` zeigen bis zur Umsetzung eine
+**Platzhalter-Vorschau** mit TAG-ID, geplantem Umfang und Rückweg (`← Zum TAG`). Der Rahmen
+(Kopf, Hinweisbalken, Tabs) bleibt dabei sichtbar.
 
 ### 7.9 Kennzahlen: Definition und Herkunft
 
@@ -1422,6 +1450,8 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-62 | Im App-Verzeichnis liegen **keine** Design-Vorlagen und **kein** Icon-Generierungsskript; `npm run icons:check` meldet die App als aktuell | Repo-Prüfung |
 | AC-TAG-63 | Farben und Schriften entsprechen der Marke der home-app: `test/design-tokens.test.ts` bestätigt die Token-Werte, den Font-Stack, die Gleichheit mit `BRAND_PALETTE` und das Fehlen von Grün/Gold; Wortmarke zeigt Icon + Verlauf | Unit-Test + Sichtprüfung |
 | AC-TAG-64 | Alle Routen unter `/accounts` liegen hinter **einer** Guard-Route; ohne Sitzung erscheint keine Verwaltung, sondern die Anmeldung mit `returnTo`. Entfernte Alt-Pfade (`/tags*`, `/zahlungen`, `/einstellungen`, `/benachrichtigungen`) fallen auf `/`; die TAG-Bereiche `settings`, `content`, `ownership` und `dashboard` zeigen eine Platzhalter-Vorschau mit TAG-ID und Rückweg | Unit-Test + Sichtprüfung |
+| AC-TAG-65 | TAG-Kopf (Name, Kennung, Status, Region, Stufe), Status-Hinweis und Tab-Leiste bleiben auf **allen** TAG-Bereichen sichtbar; die Tabs sind Links mit `aria-current="page"`, die Leiste ist sticky, `/preview` zeigt keine Tabs. Die Übersicht enthält nur die Struktur-Panels | Unit-Test (`TagLayout`, `TagOverview`) + Sichtprüfung |
+| AC-TAG-66 | Die öffentliche Kopfzeile zeigt `Meine Tags` (Link auf `/accounts/tags`) auf allen öffentlichen Seiten **außer** `/tag/{tagId}`; ohne Sitzung führt der Klick über die Guard-Route in die Anmeldung mit `returnTo`, mit Sitzung direkt in die Verwaltung. Die E-Mail bleibt Text, `Abmelden` bleibt | Unit-Test (`PublicHeader`) + Sichtprüfung |
 
 
 ---
@@ -1466,6 +1496,8 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.10    | 2026-12-18 | **Icons zentralisiert und umbenannt:** Design-Master, `make-icons.mjs` (Erzeugung) und `sync-icons.mjs` (Verteilung + `--check`) liegen in `docs/50-Design/app-icons`; die App enthält nur die generierten PNGs. `qr-icon.png` → `qr-icon-1024.png`, Dateinamen identisch zur home-app, Manifest mit `maskable`, Service-Worker-Cache `v7` (14.1, AC-TAG-61/62) |
 | 1.11    | 2026-12-18 | **Marke der home-app übernommen:** Farben (Deep Navy/Cyber Blue/Scan Cyan/Digital Purple), Font-Stack und Formregeln identisch; Gold und Grün entfallen, semantische Tokens `ok/warn/info/danger` ergänzt; Wortmarke mit Icon und Verlauf; `rendering/palette.ts` als Standardpalette und Andockpunkt für spätere TAG-Paletten; Design-Doku in `docs/50-Design/app-design` (14.2, AC-TAG-63) |
 | 1.12    | 2026-12-18 | **Verwaltung unter `/accounts`:** `/accounts/tags(/new/{tagId}/preview/access)` sowie `/accounts/configurations`, `/accounts/messages` und `/accounts/payments`; eine Guard-Route schützt den gesamten `/accounts`-Baum. Alte Routen (`/tags*`, `/einstellungen`, `/benachrichtigungen`, `/zahlungen`, `/account/scans`, `/tags/scans`) sind ersatzlos entfernt. Neu: Platzhalter-Vorschauen für `content`, `ownership`, `settings` und `dashboard`; `_redirects` mit `/accounts/*` (4.3, AC-TAG-51/64) |
+| 1.13    | 2026-12-18 | **TAG-Layout mit dauerhaftem Kopf und Tabs:** `TagLayout` lädt den TAG einmal und zeigt Kopf, Status-Hinweis und Tab-Leiste auf allen Bereichen; Tabs sind Links mit `aria-current`, die Leiste ist sticky. `TagOverview` enthält nur noch die Struktur-Panels; `TagAccessPage` und die Platzhalter liefern nur ihren Inhalt. `/preview` bleibt ohne Tabs (7.1–7.3, 7.8, AC-TAG-65) |
+| 1.14    | 2026-12-18 | **Einstieg in die Verwaltung aus der öffentlichen Kopfzeile:** `PublicHeader` (aus `App.tsx` ausgelagert) zeigt `Meine Tags` → `/accounts/tags` auf allen öffentlichen Seiten außer `/tag/{tagId}` (E-01); ohne Sitzung übernimmt die Guard-Route die Anmeldung mit `returnTo`. Die E-Mail bleibt Text, `Abmelden` bleibt; Kopfzeile bricht mobil um (4.2.1, AC-TAG-66) |
 
 
 

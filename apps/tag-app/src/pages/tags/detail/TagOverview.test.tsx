@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { TagDashboard, TagDetail } from "../../../api/types";
-import { TagDetailView } from "./TagDetailView";
+import { TagOverview } from "./TagOverview";
 
 const detail: TagDetail = {
   tagId: "4f7k2m",
@@ -29,39 +29,11 @@ const dashboard: TagDashboard = {
 const render = (props: { detail?: TagDetail; dashboard?: TagDashboard } = {}) =>
   renderToStaticMarkup(
     <MemoryRouter initialEntries={["/accounts/tags/4f7k2m"]}>
-      <TagDetailView dashboard={props.dashboard ?? dashboard} detail={props.detail ?? detail} />
+      <TagOverview dashboard={props.dashboard ?? dashboard} detail={props.detail ?? detail} />
     </MemoryRouter>,
   );
 
-describe("TagDetailView", () => {
-  it("zeigt Kopf, Kennung, Status, Region und Stufe", () => {
-    const html = render();
-
-    expect(html).toContain("Sylvester 2026");
-    expect(html).toContain("Familie und Freunde");
-    expect(html).toContain("4F7K2M");
-    expect(html).toContain("Veranstaltung · erstellt am");
-    expect(html).toContain("Comfort");
-    expect(html).toContain("Europa");
-    expect(html).toContain("gültig bis");
-    expect(html).toContain("noch 731 Tage");
-  });
-
-  it("verlinkt Vorschau und Einstellungen", () => {
-    const html = render();
-    expect(html).toContain('href="/accounts/tags/4f7k2m/preview"');
-    expect(html).toContain('href="/accounts/tags/4f7k2m/settings"');
-    expect(html).toContain('href="/accounts/tags"');
-  });
-
-  it("markiert den Übersichts-Eintrag in der Unter-Navigation", () => {
-    const html = render();
-    expect(html).toContain('aria-current="page"');
-    expect(html).toContain('href="/accounts/tags/4f7k2m/content"');
-    expect(html).toContain('href="/accounts/tags/4f7k2m/access"');
-    expect(html).toContain('href="/accounts/tags/4f7k2m/ownership"');
-  });
-
+describe("TagOverview", () => {
   it("rendert alle Struktur-Panels der Art, ohne Inhalte zu laden", () => {
     const html = render();
 
@@ -82,17 +54,9 @@ describe("TagDetailView", () => {
     expect(html).toContain("width:0%");
   });
 
-  it("nennt bei einem Entwurf die offene Zahlung", () => {
+  it("nennt bei einem Entwurf den Gruppenzustand", () => {
     const html = render({ detail: { ...detail, status: "draft", validUntil: undefined, daysToExpiry: undefined } });
-    expect(html).toContain("Zahlung offen");
-    expect(html).toContain("Bezahlen");
-    expect(html).toContain('href="/accounts/payments"');
-  });
-
-  it("zeigt bei Sperre einen Support-Hinweis ohne Aktion", () => {
-    const html = render({ detail: { ...detail, status: "suspended" } });
-    expect(html).toContain("gesperrt");
-    expect(html).toContain("Support");
+    expect(html).toContain("Entwurf");
   });
 
   it("zeigt die Ziel-URL bei einem Dynamic Link", () => {
