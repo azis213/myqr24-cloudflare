@@ -90,7 +90,7 @@ export function TariffsPage({ load = fetchTariffs }: TariffsPageProps) {
 
       <TariffGrid
         actionLabel={(tier) => (tier.freeOnly ? "Kostenlos testen" : `Nimm ${tier.label}`)}
-        hrefFor={(tier) => `/tags/new?tier=${encodeURIComponent(tier.id)}`}
+        hrefFor={(tier) => `/accounts/tags/new?tier=${encodeURIComponent(tier.id)}`}
         model={model}
         onSelect={setSelected}
         selected={selected}
@@ -107,7 +107,7 @@ export function TariffsPage({ load = fetchTariffs }: TariffsPageProps) {
       <p className="admin-note">
         Konfiguration <code>v{model.configVersion}</code> · Preise und Grenzen sind Konfiguration und
         können sich für Neuabschlüsse ändern.{" "}
-        <Link to="/tags">Zu meinen TAGs</Link>
+        <Link to="/accounts/tags">Zu meinen TAGs</Link>
       </p>
     </section>
   );

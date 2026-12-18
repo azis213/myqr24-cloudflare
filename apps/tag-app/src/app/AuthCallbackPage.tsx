@@ -75,7 +75,7 @@ export function AuthCallbackPage() {
             alter oder fremder Link wird bewusst nicht akzeptiert.
           </p>
           <p className="intro-actions">
-            <Link className="button button-primary" to="/auth/start?returnTo=%2Ftags">
+            <Link className="button button-primary" to="/auth/start?returnTo=%2Faccounts%2Ftags">
               Erneut anmelden
             </Link>
           </p>
@@ -86,7 +86,7 @@ export function AuthCallbackPage() {
           <h1>Die Anmeldung konnte nicht abgeschlossen werden.</h1>
           <p>Der Code war ungültig oder bereits verwendet. Bitte melde dich erneut an.</p>
           <p className="intro-actions">
-            <Link className="button button-primary" to="/auth/start?returnTo=%2Ftags">
+            <Link className="button button-primary" to="/auth/start?returnTo=%2Faccounts%2Ftags">
               Erneut anmelden
             </Link>
           </p>
@@ -96,7 +96,7 @@ export function AuthCallbackPage() {
         <>
           <h1>Anmeldung erfolgreich.</h1>
           <p>
-            Du wirst weitergeleitet. Falls nicht, <Link to="/tags">geht es hier weiter</Link>.
+            Du wirst weitergeleitet. Falls nicht, <Link to="/accounts/tags">geht es hier weiter</Link>.
           </p>
         </>
       )}

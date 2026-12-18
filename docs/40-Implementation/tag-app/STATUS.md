@@ -36,6 +36,7 @@
 | Hochzeits-Demo | `trauung1` mit Galerie, Speisekarte, Einladung, angekündigtem Dankeschön und lokaler Zugangscode-/Upload-UX; `fest2026` ohne Gastuploads; `menue202` als Dokumentvariante | Zugangscode wird nicht geprüft, Uploads leben nur im Browser, Download- und Löschrechte sind nicht serverseitig autorisiert |
 | PWA | Manifest, Icon, Produktions-Service-Worker, minimaler Shell-Cache und Installationsstatus im Footer jeder Seite (`InstallStatus`, Anleitung plattformspezifisch für Desktop, Android und iOS) | keine Offline-Tag-Daten oder privaten Cache-Inhalte |
 | Gestaltung | Farben, Schriften und Formen wie die home-app (2026-12-18): Tokens in `src/styles.css`, Standardpalette in `rendering/palette.ts`, Doku in `docs/50-Design/app-design` | TAG-Themes aus Nutzdaten behalten Vorrang; eigene TAG-Paletten folgen |
+| Verwaltungsrouten | Alles unter `/accounts` (Tags, Sammlung, Zahlungen, Einstellungen, Benachrichtigungen) hinter einer Guard-Route; TAG-Bereiche `content`, `ownership`, `settings`, `dashboard` als Platzhalter-Vorschau | Alt-Pfade entfernt; Platzhalter laden und speichern nichts |
 | Staging-Pages | `app-staging.myqr24.com` ist eine Worker-Custom-Domain (`app-edge`): PWA und `/api/*` same-origin, kein CORS | weitere Custom Domains müssen bewusst ergänzt werden |
 | API / Owner / weitere Features | nicht vorhanden | als `planned` geführt |
 
@@ -171,7 +172,7 @@ Die Verwaltung aus [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../../apps/t
 | --- | --- | --- |
 | Migration **0006** `account_collection_entries` (`id`, `(account_sub, url)` eindeutig, `url` 1…255, `added_at`; keine TAG-ID-Spalte, kein Fremdschlüssel) | angewendet | `test/database-schema.test.mjs` (0001–0006, Längen- und Eindeutigkeitsprüfung) |
 | `GET/POST /api/v1/me/collections/scans`, `DELETE …/{id}` – **keine URL-Prüfung**, 255 Zeichen, 500 Einträge, `reachable` nur für Plattform-TAGs, kein Pruning | implementiert | `test/app-api-collections-scans.test.ts` (12 Fälle) |
-| Gruppe **MEINE SAMMLUNG** (`Meine Scans`, `Scan hinzufügen`), Routen `/accounts/collections/scans(/new)`, Alt-Redirects | implementiert | `src/app/Sidebar.test.tsx`, `src/App.tsx` |
+| Gruppe **MEINE SAMMLUNG** (`Meine Scans`, `Scan hinzufügen`), Routen `/accounts/collections/scans(/new)`; alle `/accounts`-Routen teilen eine Guard-Route, Alt-Redirects entfernt | implementiert | `src/app/Sidebar.test.tsx`, `src/App.tsx` |
 | Sammlung als Favoritenliste (Merge mit Cache, Filter/Sortierung, Badge „Nicht erreichbar"), Formular ohne Prüfung | implementiert | `src/features/scans/**`, `src/pages/scans/**` |
 | Scanlist ohne Konto-Schalter, nur „Scans verwalten: Login/Meine Sammlung" | implementiert | `src/pages/scanlist/ScanListView.test.tsx` |
 | Smoke | erweitert | `scripts/smoke-admin.mjs`: Sammlung ohne Token `401`, `/accounts/collections/scans` liefert die Shell |

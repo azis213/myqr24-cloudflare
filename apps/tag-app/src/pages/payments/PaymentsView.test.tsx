@@ -32,7 +32,7 @@ const draft: TagListItem = {
 
 const render = (props: Partial<PaymentsViewProps> = {}) =>
   renderToStaticMarkup(
-    <MemoryRouter initialEntries={["/zahlungen"]}>
+    <MemoryRouter initialEntries={["/accounts/payments"]}>
       <PaymentsView drafts={[]} onPay={noop} receipts={[]} simulated {...props} />
     </MemoryRouter>,
   );
@@ -65,7 +65,7 @@ describe("PaymentsView", () => {
 
     expect(html).toContain("SIMULATION");
     expect(html).toContain("bezahlt");
-    expect(html).toContain('href="/tags/2c8x1r"');
+    expect(html).toContain('href="/accounts/tags/2c8x1r"');
     expect(html).toMatch(/15[\s\u00a0]€/);
   });
 

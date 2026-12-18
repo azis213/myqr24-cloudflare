@@ -5,7 +5,7 @@ import { NavLink } from "react-router-dom";
  *
  * Reihenfolge und Gruppen sind fest: `MEINE TAGS`, `ABRECHNUNG`, `KONTO`.
  * Der aktive Eintrag wird von `NavLink` gesetzt (`aria-current="page"`);
- * `end` verhindert, dass „Meine Tags" auch bei `/tags/new` markiert wird.
+ * `end` verhindert, dass „Meine Tags" auch bei `/accounts/tags/new` markiert wird.
  *
  * Auf dem Gerät liegt dieselbe Liste off-canvas; die Sichtbarkeit steuert
  * `AppShell` über `data-open`. Es gibt bewusst **eine** Navigationsliste im
@@ -30,8 +30,8 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
     id: "tags",
     label: "Meine Tags",
     items: [
-      { label: "Meine Tags", to: "/tags", end: true },
-      { label: "+ TAG erstellen", to: "/tags/new" },
+      { label: "Meine Tags", to: "/accounts/tags", end: true },
+      { label: "+ TAG erstellen", to: "/accounts/tags/new" },
     ],
   },
   {
@@ -47,15 +47,15 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
     label: "Abrechnung",
     items: [
       { label: "Tarife", to: "/tarife", end: true },
-      { label: "Zahlungen", to: "/zahlungen", end: true },
+      { label: "Zahlungen", to: "/accounts/payments", end: true },
     ],
   },
   {
     id: "account",
     label: "Konto",
     items: [
-      { label: "Einstellungen", to: "/einstellungen", end: true },
-      { label: "Benachrichtigungen", to: "/benachrichtigungen", end: true },
+      { label: "Einstellungen", to: "/accounts/configurations", end: true },
+      { label: "Benachrichtigungen", to: "/accounts/messages", end: true },
       { label: "Hilfe", href: "https://www.myqr24.com/de/hilfe" },
     ],
   },
@@ -119,7 +119,7 @@ export function Sidebar({ email, onSignOut, className }: SidebarProps) {
             </button>
           </>
         ) : (
-          <NavLink className="sidebar-link" to="/auth/start?returnTo=%2Ftags">
+          <NavLink className="sidebar-link" to="/auth/start?returnTo=%2Faccounts%2Ftags">
             Anmelden
           </NavLink>
         )}

@@ -412,11 +412,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $distPath 'index.html') -PathType Le
 $redirects = Join-Path $distPath '_redirects'
 
 if (-not (Test-Path -LiteralPath $redirects -PathType Leaf)) {
-    throw 'Im Build fehlt _redirects (Deep-Links auf /tags/* wuerden 404 liefern).'
+    throw 'Im Build fehlt _redirects (Deep-Links auf /accounts/* wuerden 404 liefern).'
 }
 
-if ((Get-Content -LiteralPath $redirects -Raw) -notmatch '/tags') {
-    Write-Note '_redirects enthaelt keine /tags-Regel - bitte pruefen.'
+if ((Get-Content -LiteralPath $redirects -Raw) -notmatch '/accounts') {
+    Write-Note '_redirects enthaelt keine /accounts-Regel - bitte pruefen.'
 }
 
 Write-Ok 'Build ist vollstaendig (index.html, _redirects).'

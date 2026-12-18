@@ -75,7 +75,7 @@ export function TagDetailPage({ loadTag = fetchTag, loadDashboard = fetchDashboa
             <button className="button button-secondary" onClick={() => void reload()} type="button">
               Erneut versuchen
             </button>
-            <Link className="button button-secondary" to="/tags">
+            <Link className="button button-secondary" to="/accounts/tags">
               Zu meinen TAGs
             </Link>
           </div>

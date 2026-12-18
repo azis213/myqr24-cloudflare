@@ -62,7 +62,7 @@ export function TagDetailView({ detail, dashboard }: TagDetailViewProps) {
 
   const banner =
     detail.status === "draft"
-      ? { tone: "warn", text: "Zahlung offen – der TAG geht live, sobald bezahlt ist.", action: { href: "/zahlungen", label: "Bezahlen" } }
+      ? { tone: "warn", text: "Zahlung offen – der TAG geht live, sobald bezahlt ist.", action: { href: "/accounts/payments", label: "Bezahlen" } }
       : detail.status === "limited" || detail.status === "expired"
         ? { tone: "warn", text: "Die Laufzeit ist beendet. Inhalte bleiben lesbar, neue Uploads sind gesperrt.", action: { href: "/tarife", label: "Verlängern" } }
         : detail.status === "suspended"
@@ -74,7 +74,7 @@ export function TagDetailView({ detail, dashboard }: TagDetailViewProps) {
   return (
     <section className="admin-page detail-page">
       <nav aria-label="Brotkrumen" className="detail-breadcrumb">
-        <Link to="/tags">← Meine Tags</Link>
+        <Link to="/accounts/tags">← Meine Tags</Link>
       </nav>
 
       <header className="detail-head">
@@ -97,10 +97,10 @@ export function TagDetailView({ detail, dashboard }: TagDetailViewProps) {
           </p>
         </div>
         <div className="detail-actions">
-          <Link className="button button-primary" to={`/tags/${detail.tagId}/preview`}>
+          <Link className="button button-primary" to={`/accounts/tags/${detail.tagId}/preview`}>
             Vorschau
           </Link>
-          <Link className="button button-secondary" to={`/tags/${detail.tagId}/settings`}>
+          <Link className="button button-secondary" to={`/accounts/tags/${detail.tagId}/settings`}>
             Einstellungen
           </Link>
         </div>
@@ -124,7 +124,7 @@ export function TagDetailView({ detail, dashboard }: TagDetailViewProps) {
               <Link
                 aria-current={entry.key === "overview" ? "page" : undefined}
                 className={entry.key === "overview" ? "is-active" : undefined}
-                to={`/tags/${detail.tagId}${entry.href}`}
+                to={`/accounts/tags/${detail.tagId}${entry.href}`}
               >
                 {entry.label}
               </Link>

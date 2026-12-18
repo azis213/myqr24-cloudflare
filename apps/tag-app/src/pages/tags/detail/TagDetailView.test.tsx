@@ -28,7 +28,7 @@ const dashboard: TagDashboard = {
 
 const render = (props: { detail?: TagDetail; dashboard?: TagDashboard } = {}) =>
   renderToStaticMarkup(
-    <MemoryRouter initialEntries={["/tags/4f7k2m"]}>
+    <MemoryRouter initialEntries={["/accounts/tags/4f7k2m"]}>
       <TagDetailView dashboard={props.dashboard ?? dashboard} detail={props.detail ?? detail} />
     </MemoryRouter>,
   );
@@ -49,17 +49,17 @@ describe("TagDetailView", () => {
 
   it("verlinkt Vorschau und Einstellungen", () => {
     const html = render();
-    expect(html).toContain('href="/tags/4f7k2m/preview"');
-    expect(html).toContain('href="/tags/4f7k2m/settings"');
-    expect(html).toContain('href="/tags"');
+    expect(html).toContain('href="/accounts/tags/4f7k2m/preview"');
+    expect(html).toContain('href="/accounts/tags/4f7k2m/settings"');
+    expect(html).toContain('href="/accounts/tags"');
   });
 
   it("markiert den Übersichts-Eintrag in der Unter-Navigation", () => {
     const html = render();
     expect(html).toContain('aria-current="page"');
-    expect(html).toContain('href="/tags/4f7k2m/content"');
-    expect(html).toContain('href="/tags/4f7k2m/access"');
-    expect(html).toContain('href="/tags/4f7k2m/ownership"');
+    expect(html).toContain('href="/accounts/tags/4f7k2m/content"');
+    expect(html).toContain('href="/accounts/tags/4f7k2m/access"');
+    expect(html).toContain('href="/accounts/tags/4f7k2m/ownership"');
   });
 
   it("rendert alle Struktur-Panels der Art, ohne Inhalte zu laden", () => {
@@ -86,7 +86,7 @@ describe("TagDetailView", () => {
     const html = render({ detail: { ...detail, status: "draft", validUntil: undefined, daysToExpiry: undefined } });
     expect(html).toContain("Zahlung offen");
     expect(html).toContain("Bezahlen");
-    expect(html).toContain('href="/zahlungen"');
+    expect(html).toContain('href="/accounts/payments"');
   });
 
   it("zeigt bei Sperre einen Support-Hinweis ohne Aktion", () => {

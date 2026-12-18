@@ -46,7 +46,7 @@ export function SettingsPage() {
         <Link className="button button-secondary" to="/scanner">
           Scanner-Optionen (dieses Gerät)
         </Link>
-        <Link className="button button-secondary" to="/benachrichtigungen">
+        <Link className="button button-secondary" to="/accounts/messages">
           Benachrichtigungen
         </Link>
       </div>

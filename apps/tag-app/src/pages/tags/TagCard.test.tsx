@@ -23,7 +23,7 @@ const base: TagListItem = {
 
 const render = (item: TagListItem) =>
   renderToStaticMarkup(
-    <MemoryRouter initialEntries={["/tags"]}>
+    <MemoryRouter initialEntries={["/accounts/tags"]}>
       <TagCard item={item} />
     </MemoryRouter>,
   );
@@ -36,8 +36,8 @@ describe("TagCard", () => {
     expect(html).toContain("Veranstaltung");
     expect(html).toContain("Comfort");
     expect(html).toContain("4F7K2M");
-    expect(html).toContain('href="/tags/4f7k2m"');
-    expect(html).toContain('href="/tags/4f7k2m/settings"');
+    expect(html).toContain('href="/accounts/tags/4f7k2m"');
+    expect(html).toContain('href="/accounts/tags/4f7k2m/settings"');
     expect(html).toContain("Öffnen");
     // Status ist Text, nicht nur Farbe.
     expect(html).toContain("noch 731 Tage");

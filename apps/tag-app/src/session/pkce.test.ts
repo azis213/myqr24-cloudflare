@@ -16,7 +16,7 @@ import {
 const pending = (overrides: Partial<PendingAuthorization> = {}): PendingAuthorization => ({
   verifier: "v".repeat(43),
   state: "state-abc",
-  returnTo: "/tags",
+  returnTo: "/accounts/tags",
   createdAt: Date.now(),
   ...overrides,
 });
@@ -46,18 +46,23 @@ describe("pkce", () => {
   });
 
   it("lässt nur erlaubte Rücksprungziele zu", () => {
-    expect(sanitizeReturnTo("/tags")).toBe("/tags");
-    expect(sanitizeReturnTo("/tags/new?art=event")).toBe("/tags/new?art=event");
+    expect(sanitizeReturnTo("/accounts/tags")).toBe("/accounts/tags");
+    expect(sanitizeReturnTo("/accounts/tags/new?art=event")).toBe("/accounts/tags/new?art=event");
     expect(sanitizeReturnTo("/tarife")).toBe("/tarife");
-    expect(sanitizeReturnTo("/zahlungen")).toBe("/zahlungen");
+    expect(sanitizeReturnTo("/accounts/payments")).toBe("/accounts/payments");
     expect(sanitizeReturnTo("/scanlist")).toBe("/scanlist");
     expect(sanitizeReturnTo("/scanlist?sort=scanned")).toBe("/scanlist?sort=scanned");
     expect(sanitizeReturnTo("/accounts/collections/scans")).toBe("/accounts/collections/scans");
     expect(sanitizeReturnTo("/accounts/collections/scans/new")).toBe("/accounts/collections/scans/new");
     expect(sanitizeReturnTo("/scanner")).toBe("/scanner");
     expect(sanitizeReturnTo("/scanner?cb=1")).toBe("/scanner?cb=1");
-    // Alter Pfad ohne Route: fällt auf das Standardziel zurück.
+    // Alte Pfade ohne Route fallen auf das Standardziel zurück.
     expect(sanitizeReturnTo("/account/scans")).toBe(DEFAULT_RETURN_TO);
+    expect(sanitizeReturnTo("/tags")).toBe(DEFAULT_RETURN_TO);
+    expect(sanitizeReturnTo("/tags/new")).toBe(DEFAULT_RETURN_TO);
+    expect(sanitizeReturnTo("/einstellungen")).toBe(DEFAULT_RETURN_TO);
+    expect(sanitizeReturnTo("/benachrichtigungen")).toBe(DEFAULT_RETURN_TO);
+    expect(sanitizeReturnTo("/zahlungen")).toBe(DEFAULT_RETURN_TO);
 
     // Offene Weiterleitung und fremde Pfade fallen auf den Standard zurück.
     expect(sanitizeReturnTo("https://evil.example/tags")).toBe(DEFAULT_RETURN_TO);
@@ -66,7 +71,7 @@ describe("pkce", () => {
     expect(sanitizeReturnTo("/tag/4f7k2m")).toBe(DEFAULT_RETURN_TO);
     expect(sanitizeReturnTo("/tagsx")).toBe(DEFAULT_RETURN_TO);
     expect(sanitizeReturnTo("\\tags")).toBe(DEFAULT_RETURN_TO);
-    expect(sanitizeReturnTo(`/tags/${"a".repeat(600)}`)).toBe(DEFAULT_RETURN_TO);
+    expect(sanitizeReturnTo(`/accounts/tags/${"a".repeat(600)}`)).toBe(DEFAULT_RETURN_TO);
     expect(sanitizeReturnTo(null)).toBe(DEFAULT_RETURN_TO);
     expect(sanitizeReturnTo("")).toBe(DEFAULT_RETURN_TO);
   });

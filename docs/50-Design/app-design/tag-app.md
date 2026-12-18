@@ -66,6 +66,7 @@ Weitere Angleichungen:
 | Belege | `styles/payments.css` | Simulation-Hinweis in Warnfarbe |
 | Scanner/Scanlist | `styles.css` | Scan-Linie in Cyan, Kamera-Hintergrund Navy |
 | TAG-Darstellung | `styles.css` (`.tag-panel`, `.tag-page`) | `--tag-*`-Variablen aus Nutzdaten |
+| TAG-Bereichs-Vorschauen | `pages/tags/detail/preview/TagSectionPreviewPage.tsx` | Platzhalter für `settings`, `content`, `ownership`, `dashboard`; zeigt TAG-ID und Rückweg, lädt nichts |
 
 ## Abweichungen zur home-app (bewusst)
 

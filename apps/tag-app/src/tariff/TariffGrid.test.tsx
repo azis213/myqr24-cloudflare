@@ -47,8 +47,8 @@ describe("TariffGrid", () => {
   });
 
   it("rendert Links, wenn ein Ziel übergeben wird", () => {
-    const html = render({ hrefFor: (tier) => `/tags/new?tier=${tier.id}` });
-    expect(html).toContain('href="/tags/new?tier=comfort"');
+    const html = render({ hrefFor: (tier) => `/accounts/tags/new?tier=${tier.id}` });
+    expect(html).toContain('href="/accounts/tags/new?tier=comfort"');
     expect(html).not.toContain("<button");
   });
 

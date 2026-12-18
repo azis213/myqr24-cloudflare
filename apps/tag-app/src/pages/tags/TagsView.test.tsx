@@ -25,7 +25,7 @@ const baseProps: TagsViewProps = {
 
 const render = (props: Partial<TagsViewProps> = {}) =>
   renderToStaticMarkup(
-    <MemoryRouter initialEntries={["/tags"]}>
+    <MemoryRouter initialEntries={["/accounts/tags"]}>
       <TagsView {...baseProps} {...props} />
     </MemoryRouter>,
   );
@@ -37,7 +37,7 @@ describe("TagsView", () => {
     expect(html).toContain("Deine TAGs");
     expect(html).toContain("Suche: Name oder TAG-ID");
     expect(html).toContain("Zuletzt geändert");
-    expect(html).toContain('href="/tags/new"');
+    expect(html).toContain('href="/accounts/tags/new"');
     expect(html).toContain("+ TAG erstellen");
   });
 

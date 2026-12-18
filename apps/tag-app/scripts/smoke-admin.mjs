@@ -8,10 +8,11 @@
  *  3. `/api/v1/tags` ohne Token ist 401 (Auth aktiv)
  *  4. `/api/v1/tags/issuance` ohne Token ist 401
  *  5. die öffentliche TAG-Ansicht `/tag/{id}` bleibt unverändert (200)
- *  6. `/tags` liefert die Shell (Deep-Link)
+ *  6. `/accounts/tags` liefert die Shell (Deep-Link in die Verwaltung)
  *  7. `/accounts/collections/scans` liefert die Shell (Sammlung im Verwaltungsmenü)
  *  8. `/api/v1/me/collections/scans` ohne Token ist 401 (Merkliste geschützt)
  *  9. `/scanner` liefert die Shell (Scanner lädt als eigener Chunk)
+ * 10. die Konto-Seiten (`configurations`, `messages`, `payments`) liefern die Shell
  *
  * Aufruf: node apps/tag-app/scripts/smoke-admin.mjs --base https://app-staging.myqr24.com
  */
@@ -59,7 +60,7 @@ await check("Issuance ohne Token", "/api/v1/tags/issuance?art=event", (response)
   response.status === 401 ? true : { ok: false, detail: `HTTP ${response.status}` },
 );
 
-await check("Verwaltung ohne Sitzung (Shell)", "/tags", (response, body) =>
+await check("Verwaltung ohne Sitzung (Shell)", "/accounts/tags", (response, body) =>
   response.status === 200 && body.includes('<div id="root">') ? true : { ok: false, detail: `HTTP ${response.status}` },
 );
 
@@ -72,6 +73,18 @@ await check("Merkliste ohne Token", "/api/v1/me/collections/scans", (response) =
 );
 
 await check("Meine Scans (Shell)", "/accounts/collections/scans", (response, body) =>
+  response.status === 200 && body.includes('<div id="root">') ? true : { ok: false, detail: `HTTP ${response.status}` },
+);
+
+await check("Konto-Einstellungen (Shell)", "/accounts/configurations", (response, body) =>
+  response.status === 200 && body.includes('<div id="root">') ? true : { ok: false, detail: `HTTP ${response.status}` },
+);
+
+await check("Benachrichtigungen (Shell)", "/accounts/messages", (response, body) =>
+  response.status === 200 && body.includes('<div id="root">') ? true : { ok: false, detail: `HTTP ${response.status}` },
+);
+
+await check("Zahlungen (Shell)", "/accounts/payments", (response, body) =>
   response.status === 200 && body.includes('<div id="root">') ? true : { ok: false, detail: `HTTP ${response.status}` },
 );
 

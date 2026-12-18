@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { Sidebar } from "./Sidebar";
 
-const render = (props: Parameters<typeof Sidebar>[0] = {}, path = "/tags") =>
+const render = (props: Parameters<typeof Sidebar>[0] = {}, path = "/accounts/tags") =>
   renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
       <Sidebar {...props} />
@@ -29,14 +29,14 @@ describe("Sidebar", () => {
     const html = render();
 
     for (const href of [
-      'href="/tags"',
+      'href="/accounts/tags"',
       'href="/accounts/collections/scans"',
       'href="/accounts/collections/scans/new"',
-      'href="/tags/new"',
+      'href="/accounts/tags/new"',
       'href="/tarife"',
-      'href="/zahlungen"',
-      'href="/einstellungen"',
-      'href="/benachrichtigungen"',
+      'href="/accounts/payments"',
+      'href="/accounts/configurations"',
+      'href="/accounts/messages"',
     ]) {
       expect(html).toContain(href);
     }
@@ -48,10 +48,10 @@ describe("Sidebar", () => {
   });
 
   it("markiert nur den genauen Eintrag als aktiv", () => {
-    expect(render({}, "/tags")).toContain('aria-current="page"');
+    expect(render({}, "/accounts/tags")).toContain('aria-current="page"');
 
-    const onNew = render({}, "/tags/new");
-    // „Meine Tags" ist auf /tags/new nicht aktiv, „+ TAG erstellen" schon.
+    const onNew = render({}, "/accounts/tags/new");
+    // „Meine Tags" ist auf /accounts/tags/new nicht aktiv, „+ TAG erstellen" schon.
     const activeCount = onNew.split('aria-current="page"').length - 1;
     expect(activeCount).toBe(1);
     expect(onNew).toMatch(/aria-current="page"[^>]*>\+ TAG erstellen|>\+ TAG erstellen</);
@@ -73,7 +73,7 @@ describe("Sidebar", () => {
     expect(signedIn).not.toContain('href="/auth/start');
 
     const anonymous = render();
-    expect(anonymous).toContain('href="/auth/start?returnTo=%2Ftags"');
+    expect(anonymous).toContain('href="/auth/start?returnTo=%2Faccounts%2Ftags"');
     expect(anonymous).toContain("Anmelden");
   });
 });

@@ -99,7 +99,7 @@ Besitzer braucht.
 | Sitzung             | Bearer-Token aus `POST /api/v1/token` (PKCE), Aufbewahrung in `sessionStorage` je Tab                                                                                                        |
 | Prüfung            | `GET /api/v1/session` vor jedem Verwaltungsaufruf; `401` → neue Anmeldung                                                                                                                   |
 | Region              | Aus dem Konto, **nicht** frei wählbar; Abweichung → `region_mismatch`                                                                                                                  |
-| Eigene TAGs ansehen | **Benutzer-Session genügt** – ohne Scan-Signatur und ohne Edge-Router über `/tags/{tagId}/preview` (Rendering-Spez §2.2). Fremde TAGs brauchen den Scan-Weg; ohne beides kein Inhalt |
+| Eigene TAGs ansehen | **Benutzer-Session genügt** – ohne Scan-Signatur und ohne Edge-Router über `/accounts/tags/{tagId}/preview` (Rendering-Spez §2.2). Fremde TAGs brauchen den Scan-Weg; ohne beides kein Inhalt |
 | Abmelden            | Token löschen **und** IdP-Session löschen (`POST /api/v1/logout`), dann `/`                                                                                                          |
 | Kontowechsel        | neuer PKCE-Durchlauf, alter Tab verliert die Sitzung                                                                                                                                             |
 
@@ -110,7 +110,7 @@ Scanlist G1; Übernahme (G2) und lokale TAG-Erstellung (G3) folgen später.
 
 | Stufe                         | Umfang                                                                                                                                                                                                                                                                                                                                       | Status          |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| **G0 (v1)**             | Keine Verwaltung ohne Anmeldung. `/tags*` leitet auf die Anmeldung um und kehrt danach an die gewünschte Stelle zurück. Öffentliche TAG-Ansicht `/tag/{tagId}` funktioniert ohne Konto (bestehendes Rendering). **Eigene TAGs** sieht der Besitzer angemeldet ohne Scan über `/tags/{tagId}/preview` (Rendering-Spez §2.2). | **v1**    |
+| **G0 (v1)**             | Keine Verwaltung ohne Anmeldung. Der gesamte Bereich `/accounts/*` ist über **eine** Guard-Route geschützt und leitet auf die Anmeldung um; danach geht es an die gewünschte Stelle zurück. Öffentliche TAG-Ansicht `/tag/{tagId}` funktioniert ohne Konto (bestehendes Rendering). **Eigene TAGs** sieht der Besitzer angemeldet ohne Scan über `/accounts/tags/{tagId}/preview` (Rendering-Spez §2.2). | **v1**    |
 | **G1 (v1) – Scanlist** | Geräteseitige Liste **aller gespeicherten Scans** unter `/scanlist` (3.6): Metadaten je Scan, sortierbar nach Datum, optional gruppiert nach Features. Öffnen nur mit gültigem Access-Token; für PIN-TAGs nach PIN-Eingabe ohne neuen Scan. Kein Erstellen, kein Bearbeiten, kein Bezahlen.                                      | **v1**    |
 | **G2 (Phase 2)**        | **Übernahme** einzelner Scanlist-Einträge in das angemeldete Konto (explizit per Knopfdruck, mit Bestätigung und Ergebnisliste)                                                                                                                                                                                                     | geplant         |
 | **G3 (Phase 3)**        | „Meine TAGs" aus lokal gespeicherten, selbst erstellten TAGs ohne Konto                                                                                                                                                                                                                                                                     | zurückgestellt |
@@ -135,8 +135,8 @@ Scanlist G1; Übernahme (G2) und lokale TAG-Erstellung (G3) folgen später.
 
 | Aktion                            | Ohne Anmeldung                                                                                  |
 | --------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Eigene TAGs listen (`/tags`)    | nein – Anmeldung                                                                               |
-| TAG erstellen (`/tags/new`)     | nein – Anmeldung, auch nicht als Entwurf                                                       |
+| Eigene TAGs listen (`/accounts/tags`)    | nein – Anmeldung                                                                               |
+| TAG erstellen (`/accounts/tags/new`)     | nein – Anmeldung, auch nicht als Entwurf                                                       |
 | Tarife ansehen                    | **ja** – öffentlich, cachebar (gleiche Daten wie `home-app`)                          |
 | Öffentliche TAG-Seite ansehen    | ja – bestehendes Rendering                                                                     |
 | Konto, Zahlungen, Belege          | nein                                                                                            |
@@ -171,7 +171,7 @@ Der Weg ist derselbe wie in der Startseite (ADR-004), ergänzt um ein **Rückspr
 
 | Regel              | Festlegung                                                                                                                                                                                 |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `returnTo`       | **nur** Pfade der eigenen Origin (`/…`), nie absolute URLs; Allowlist-Präfixe `/tags`, `/tarife`, `/zahlungen`, `/einstellungen`, `/benachrichtigungen`, `/scanlist` |
+| `returnTo`       | **nur** Pfade der eigenen Origin (`/…`), nie absolute URLs; Allowlist-Präfixe `/accounts/tags`, `/tarife`, `/accounts/payments`, `/accounts/configurations`, `/accounts/messages`, `/scanlist` |
 | Gültigkeit        | `state` einmalig, 10 Minuten; Mismatch → `invalid_state`, kein Login                                                                                                                  |
 | Verifier           | 43–128 Zeichen `[A-Za-z0-9-._~]`, nur im `sessionStorage`, nach dem Tausch gelöscht                                                                                                  |
 | Fehler             | `invalid_grant`, `invalid_state`, `token_unavailable` → neutrale Meldung + `Erneut anmelden`                                                                                      |
@@ -293,10 +293,12 @@ Account-API-Aufruf auf dieser Seite. Die Sammlung selbst liegt unter 3.7. Die op
 Die Sammlung ist eine **Favoritenliste**. Sie liegt im **Verwaltungsrahmen** (Seitenleiste, Gruppe
 MEINE SAMMLUNG) und ist **keine** TAG-Verwaltung: Gespeichert wird jede URL bzw. jeder Scan-Text bis
 **255 Zeichen** – ohne Domain-, Schema- oder Erreichbarkeitsprüfung. Fremde QR-Codes liefern damit
-nur URL + Zeitpunkt. Alt-Pfade `/account/scans` und `/tags/scans` leiten auf den neuen Pfad weiter.
+nur URL + Zeitpunkt. Alte Pfade (`/account/scans`, `/tags/scans`) sind ersatzlos entfernt und fallen
+auf die Startseite zurück.
 
-**Anmeldung:** sessiongeschützt (`AdminPage` → `RequireSession`, `returnTo=/accounts/collections/scans`);
-`/accounts` steht in der Allowlist (3.4).
+**Anmeldung:** Der gesamte Baum `/accounts` ist über eine **einzige** Guard-Route geschützt
+(`RequireSession` in der Layout-Route, `returnTo=/accounts/collections/scans`); `/accounts` steht in
+der Allowlist (3.4).
 
 **Was gespeichert wird (verbindlich):** `id`, `url`, `added_at`. Keine TAG-ID-Spalte, keine Scan-/
 Öffnungszeiten, keine Inhalte, kein Fremdschlüssel. Nur bei **Plattform-URLs**
@@ -460,28 +462,31 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 | `/`                               | öffentliche Startseite der App (bestehend: PWA-Installation, Testfälle)                                                    | nein | bestehend                        |
 | `/scanlist`                       | **Scanlist** (3.6): gespeicherte Scans, sortier- und gruppierbar (`?sort=&group=`), Zeile „Scans verwalten: Login/Meine Sammlung", Abschnitt „Weitere Scans" | nein | neu                              |
 | `/scanner`                        | **Kamera-Scanner** (3.9): eigener Lazy-Chunk, QR/WLAN/Link/Text, Cache zuerst                                      | nein | neu                              |
-| `/account/scans`, `/tags/scans`   | Alt-Links: leiten auf `/accounts/collections/scans` weiter (Bookmark-Schutz)                                                | ja   | neu                              |
 | `/accounts/collections/scans`     | **Meine Scans** (3.7): Favoritenliste + Cache, `?scope=&sort=` – Seitenleiste MEINE SAMMLUNG                                | ja   | neu                              |
 | `/accounts/collections/scans/new` | **Scan hinzufügen** (3.8): URL oder Scan-Text, ohne Prüfung, max. 255 Zeichen                                              | ja   | neu                              |
-| `/tags`                           | **Meine Tags** (5)                                                                                                     | ja   | neu                              |
-| `/tags/new`                       | **TAG erstellen**, Assistent (6); `?art=&tier=&step=`                                                                | ja   | neu                              |
-| `/tags/{tagId}`                   | TAG-Übersicht (7.3–7.7)                                                                                                    | ja   | neu                              |
-| `/tags/{tagId}/preview`           | **Vorschau als Besitzer**: dieselbe Ansicht wie `/tag/{tagId}`, aber ohne Scan-Signatur (Rendering-Spez §2.2)       | ja   | neu                              |
-| `/tags/{tagId}/content`           | Inhalte (7.8)                                                                                                                | ja   | neu (Rendering-Editor bestehend) |
-| `/tags/{tagId}/access`            | Zugriff und Freigaben (7.8)                                                                                                  | ja   | neu                              |
-| `/tags/{tagId}/ownership`         | Besitz und Übergabe (7.8)                                                                                                   | ja   | neu                              |
-| `/tags/{tagId}/settings`          | Einstellungen des TAGs (7.8)                                                                                                 | ja   | neu                              |
+| `/accounts/tags`                           | **Meine Tags** (5)                                                                                                     | ja   | neu                              |
+| `/accounts/tags/new`                       | **TAG erstellen**, Assistent (6); `?art=&tier=&step=`                                                                | ja   | neu                              |
+| `/accounts/tags/{tagId}`                   | TAG-Übersicht (7.3–7.7)                                                                                                    | ja   | neu                              |
+| `/accounts/tags/{tagId}/preview`           | **Vorschau als Besitzer**: dieselbe Ansicht wie `/tag/{tagId}`, aber ohne Scan-Signatur (Rendering-Spez §2.2)       | ja   | neu                              |
+| `/accounts/tags/{tagId}/content`           | Inhalte (7.8) – **Platzhalter** (Vorschau)                                                                                   | ja   | neu (Rendering-Editor bestehend) |
+| `/accounts/tags/{tagId}/access`            | Zugriff und Freigaben (7.8)                                                                                                  | ja   | neu                              |
+| `/accounts/tags/{tagId}/ownership`         | Besitz und Übergabe (7.8) – **Platzhalter** (Vorschau)                                                                      | ja   | neu                              |
+| `/accounts/tags/{tagId}/settings`          | Einstellungen des TAGs (7.8) – **Platzhalter** (Vorschau)                                                                    | ja   | neu                              |
+| `/accounts/tags/{tagId}/dashboard`         | Kennzahlen-Dashboard (Alias auf die Übersicht) – **Platzhalter** (Vorschau)                                                  | ja   | neu                              |
 | `/tarife`                         | **Tarife** (8) – ohne Anmeldung sichtbar                                                                              | nein | neu                              |
-| `/zahlungen`                      | Zahlungen und Belege (9.6)                                                                                                   | ja   | neu                              |
-| `/einstellungen`                  | Konto-Einstellungen (Region, Profil, Geräte)                                                                                | ja   | neu                              |
-| `/benachrichtigungen`             | Kanäle und Verlauf (10.5)                                                                                                   | ja   | neu                              |
+| `/accounts/payments`                      | Zahlungen und Belege (9.6)                                                                                                   | ja   | neu                              |
+| `/accounts/configurations`                  | Konto-Einstellungen (Region, Profil, Geräte)                                                                                | ja   | neu                              |
+| `/accounts/messages`             | Kanäle und Verlauf (10.5)                                                                                                   | ja   | neu                              |
 | `/auth/start`, `/auth/callback` | Anmelde-Handoff (3.4)                                                                                                        | nein | neu                              |
 | `/tag/{tagId}`                    | öffentliche TAG-Seite (Rendering)                                                                                           | nein | bestehend                        |
 | `/claim`                          | Claim-PIN eingeben                                                                                                           | nein | neu                              |
 
 Regeln: Alle Verwaltungsrouten sind **SPA-Routen** mit Pages-Fallback (`_redirects`), teilen sich
 die Seitenleiste und tragen den URL-Zustand (`?q=&sort=&status=&art=&region=&free=`).
-Nicht angemeldet → `302 /auth/start?returnTo=<aktueller Pfad inkl. Query>`.
+**Jede** Route unter `/accounts` erfordert eine Sitzung – die Prüfung liegt einmal in der
+Layout-Route (`RequireSession`), nicht je Seite. Nicht angemeldet → `302 /auth/start?returnTo=<aktueller Pfad inkl. Query>`.
+Alte Routen (`/tags*`, `/zahlungen`, `/einstellungen`, `/benachrichtigungen`) sind entfernt und
+fallen über den Wildcard-Fallback auf `/`.
 **Ausnahme:** `/scanlist` ist **öffentlich** und gehört **nicht** zur Verwaltung – sie zeigt
 ausschließlich geräteseitige Metadaten (3.6) und keine Inhalte.
 
@@ -507,7 +512,7 @@ ausschließlich geräteseitige Metadaten (3.6) und keine Inhalte.
 
 ---
 
-## 5. Meine Tags `/tags`
+## 5. Meine Tags `/accounts/tags`
 
 Erste Seite nach der Anmeldung. Der Besitzer sieht **alle** TAGs seines Kontos, gruppiert nach
 Zustand, und kommt von hier in jede Detailansicht.
@@ -579,7 +584,7 @@ Zustand, und kommt von hier in jede Detailansicht.
 
 ---
 
-## 6. TAG erstellen `/tags/new`
+## 6. TAG erstellen `/accounts/tags/new`
 
 ### 6.1 Ablauf
 
@@ -663,7 +668,7 @@ Gemeinsame Felder: **Name** (Pflicht, 3–60 Zeichen), **Untertitel** (optional,
 | Kontaktweg fehlt (Lost & Found)    | `Ohne Kontaktweg kann dich niemand erreichen.`                  |
 | PIN zu kurz/ungleich               | `Die PIN braucht 4 bis 8 Ziffern und muss zweimal gleich sein.` |
 
-Alle Felder sind auch nach dem Anlegen im TAG-Detail (`/tags/{tagId}`) und in den
+Alle Felder sind auch nach dem Anlegen im TAG-Detail (`/accounts/tags/{tagId}`) und in den
 TAG-Einstellungen änderbar – der Assistent ist nur der Einstieg.
 
 ### 6.4 Schritt 3 – Tarif wählen
@@ -718,7 +723,7 @@ Aktionen: `← Zurück`, `TAG erstellen` (primär). Nach Erfolg:
 
 | Situation                   | Verhalten                                                                                                               |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Tab geschlossen             | Entwurf liegt in `localStorage` (`myqr24.draft.<art>`), 7 Tage; `/tags/new` bietet `Entwurf fortsetzen`         |
+| Tab geschlossen             | Entwurf liegt in `localStorage` (`myqr24.draft.<art>`), 7 Tage; `/accounts/tags/new` bietet `Entwurf fortsetzen`         |
 | Entwurf gespeichert         | Schritt, Art, Felder, gewählte Stufe; **keine** Preise (immer frisch aus 8)                                      |
 | `Entwurf verwerfen`       | löscht den Eintrag; fragt nach, wenn Felder befüllt sind                                                              |
 | TAG angelegt, Zahlung offen | TAG existiert in D1 als `draft` – **das ist kein lokaler Entwurf**, sondern ein echter Datensatz mit `tagId` |
@@ -743,7 +748,7 @@ unveränderten Eingaben.
 
 ---
 
-## 7. TAG-Detail `/tags/{tagId}`
+## 7. TAG-Detail `/accounts/tags/{tagId}`
 
 ### 7.1 Gemeinsamer Kopf
 
@@ -755,19 +760,19 @@ unveränderten Eingaben.
 | Kennung       | `tagId` in Monospace mit `Kopieren`                                                                                                                                                            |
 | Chips         | Status (`active`, `draft`, `limited`, `dormant`, `expired`, `suspended`), Region (`Europa`/`Global`), Stufe (`Free` … `All Inclusive`), optional `Freigabe aktiv bis HH:MM` |
 | Laufzeit      | `gültig bis 11.03.2028` · Restlaufzeit in Tagen · bei Free der Countdown                                                                                                                      |
-| Aktionen      | `Vorschau` (öffnet `/tags/{tagId}/preview` – Besitzer-Weg ohne Scan-Signatur), `QR`, `Übergeben`, `Einstellungen`                                                                     |
+| Aktionen      | `Vorschau` (öffnet `/accounts/tags/{tagId}/preview` – Besitzer-Weg ohne Scan-Signatur), `QR`, `Übergeben`, `Einstellungen`                                                                     |
 | Hinweisbalken | bei `draft`: `Zahlung offen` + `Bezahlen` · bei Free/Limit: Freischalten · bei Ablauf: Löschfrist · bei Sperre: Support                                                                  |
 
 ### 7.2 Unter-Navigation (links; nicht zutreffende Punkte werden ausgeblendet)
 
 | Eintrag           | Route                             | Sichtbar bei                                                                     |
 | ----------------- | --------------------------------- | -------------------------------------------------------------------------------- |
-| `Übersicht`    | `/tags/{tagId}`                 | immer                                                                            |
-| `Inhalte`       | `/tags/{tagId}/content`         | Arten mit Blöcken (Content Vault, Veranstaltung; bei Lost & Found die Hinweise) |
-| `Zugriff`       | `/tags/{tagId}/access`          | immer                                                                            |
-| `Freigaben`     | `/tags/{tagId}/access#freigabe` | ab Premium                                                                       |
-| `Besitz`        | `/tags/{tagId}/ownership`       | immer                                                                            |
-| `Einstellungen` | `/tags/{tagId}/settings`        | immer                                                                            |
+| `Übersicht`    | `/accounts/tags/{tagId}`                 | immer                                                                            |
+| `Inhalte`       | `/accounts/tags/{tagId}/content`         | Arten mit Blöcken (Content Vault, Veranstaltung; bei Lost & Found die Hinweise) |
+| `Zugriff`       | `/accounts/tags/{tagId}/access`          | immer                                                                            |
+| `Freigaben`     | `/accounts/tags/{tagId}/access#freigabe` | ab Premium                                                                       |
+| `Besitz`        | `/accounts/tags/{tagId}/ownership`       | immer                                                                            |
+| `Einstellungen` | `/accounts/tags/{tagId}/settings`        | immer                                                                            |
 
 Die `Übersicht` nutzt für **alle** Arten dasselbe Raster: **Kennzahlblock links**,
 **Medien-/Statusblock rechts**, darunter Karten für Aktionen, Checkliste, Aktivität und Speicher
@@ -997,9 +1002,9 @@ Renderer ab, schlägt der Test in **beiden** Apps fehl.
 | -------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
 | Startseite `/de/` (nicht angemeldet) | `TAG anlegen` in der Karte | `/auth/start?returnTo=/tags/new?art=<art>&tier=<tier>&step=details` → Anmeldung → Assistent Schritt 2 |
 | Unterseite `/de/preise`              | `TAG anlegen`              | derselbe Weg                                                                                              |
-| TAG-App `/tarife` (angemeldet)       | `Nimm <Stufe>`             | `/tags/new?tier=<tier>`, Schritt 1 mit vorbelegter Stufe                                                |
+| TAG-App `/tarife` (angemeldet)       | `Nimm <Stufe>`             | `/accounts/tags/new?tier=<tier>`, Schritt 1 mit vorbelegter Stufe                                                |
 | Assistent Schritt 3                    | Karte wählen                | weiter zu Schritt 4                                                                                       |
-| TAG-Detail (Upgrade)                   | `Upgrade`                  | `/tags/{tagId}/settings#tarif` mit Differenzpreis                                                       |
+| TAG-Detail (Upgrade)                   | `Upgrade`                  | `/accounts/tags/{tagId}/settings#tarif` mit Differenzpreis                                                       |
 | TAG-Detail (Verlängerung)             | `Verlängern`              | Dialog `+36 Monate` mit Kulanzhinweis                                                                   |
 
 Die Kette ist damit geschlossen: **Tarif ansehen → anmelden → im Assistenten an der richtigen
@@ -1048,7 +1053,7 @@ beschreibt nur, was die TAG-App davon zeigt.
 | `draft` (Zahlung offen)   | Meine Tags: Gruppe `ENTWURF`, Aktion `Zahlung abschließen`; Detail: Banner + `Bezahlen`         |
 | `pending`                 | Banner `Zahlung wird geprüft.` + `Status aktualisieren`; Button deaktiviert (keine Doppelzahlung) |
 | `declined` / `canceled` | `Zahlung nicht abgeschlossen.` + `Erneut versuchen` (neuer Intent, gleicher TAG)                   |
-| `succeeded`               | TAG `active`, Laufzeit sichtbar, Beleg in `/zahlungen` mit Kennzeichen `SIMULATION`              |
+| `succeeded`               | TAG `active`, Laufzeit sichtbar, Beleg in `/accounts/payments` mit Kennzeichen `SIMULATION`              |
 | `refunded`                | TAG zurück auf `draft` (Staging-Sonderfall), Hinweis im Beleg                                       |
 
 - Der Client sendet **nur** `{product, tier}` – nie einen Preis (Umsetzungsplan 12.4).
@@ -1123,7 +1128,7 @@ aktuelle Arbeitsstand der Matrix und ausdrücklich **Konfiguration**.
 | Zahlung erfolgreich/abgelehnt | E-Mail        | Konto, nicht abschaltbar |
 | Verlängerung fällig         | E-Mail        | Konto                    |
 
-Die Seite `/benachrichtigungen` zeigt Kanäle je Ereignistyp, registrierte Geräte mit `entfernen`,
+Die Seite `/accounts/messages` zeigt Kanäle je Ereignistyp, registrierte Geräte mit `entfernen`,
 `Push aktivieren`, `Testbenachrichtigung senden` und den Verlauf der letzten 20 Benachrichtigungen
 (aus Kapitel 12.13 übernommen).
 
@@ -1273,10 +1278,10 @@ IndexedDB `myqr24.tags` mit den Stores `scans` (Scanlist, 3.6) und `captures` (L
 
 | Bereich       | Anforderung                                                                                                                                  |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ladezeit      | `/tags` interactive < 1,5 s (4G, kalt), Liste p95 < 300 ms bei 1.000 TAGs                                                                  |
+| Ladezeit      | `/accounts/tags` interactive < 1,5 s (4G, kalt), Liste p95 < 300 ms bei 1.000 TAGs                                                                  |
 | Bundlegröße | Verwaltungsteil ≤ 120 KB gzip zusätzlich zum bestehenden Rendering                                                                         |
 | Offline       | Verwaltung ist **online-pflichtig**; offline zeigt die Shell einen Hinweis. Der Rendering-Teil behält seinen Service-Worker-Cache     |
-| PWA           | Installationsangebot bleibt (bestehend); nach Installation startet `/` weiterhin auf die öffentliche Ansicht, `/tags` ist ein Deep-Link |
+| PWA           | Installationsangebot bleibt (bestehend); nach Installation startet `/` weiterhin auf die öffentliche Ansicht, `/accounts/tags` ist ein Deep-Link |
 | i18n          | Deutsch; Texte zentral, Preise/Feature-Texte ausschließlich aus `/api/v1/tariffs`                                                         |
 | Browser       | letzte zwei Versionen Chromium/Firefox/Safari; iOS Safari nur installiert für Push                                                          |
 | Fehlerkultur  | jede Fehlermeldung nennt eine Handlung; keine rohen API-Codes in der Oberfläche                                                             |
@@ -1330,7 +1335,7 @@ die Designbeschreibung der App liegt in
 
 **Ist-Stand (2026-12-12):** Die TAG-App hat heute nur `/`, `/tests` und `/tag/{tagId}`
 (`apps/tag-app/src/App.tsx`) sowie die Inhalts-API unter `/api/v1/tags/{tagId}/content…`. Es gibt
-weder eine Seitenleiste noch `/tags`, `/tarife` oder eine Sitzung im Client – T1 legt diesen
+weder eine Seitenleiste noch `/accounts/tags`, `/tarife` oder eine Sitzung im Client – T1 legt diesen
 Rahmen an. Die Seite `/tests` (interne Testfälle) bleibt erreichbar, steht aber **nicht** in der
 Seitenleiste; sie wandert in die Fußzeile.
 
@@ -1338,11 +1343,11 @@ Seitenleiste; sie wandert in die Fußzeile.
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------ |
 | **T1 – Rahmen**      | Seitenleiste (Desktop + Drawer), Routen, Auth-Gate, PKCE-Handoff mit `returnTo`, Sitzungsspeicher                                   | Navigation und Anmeldung stehen; alle Menüpunkte erreichbar | account-app (vorhanden)        |
 | **T2 – Tarife**      | `GET /api/v1/tariffs`, `@myqr24/tariff-model`, `tariff.css`, Renderer A (Startseite) und B (TAG-App), Vertragstest, Deploy-Gate | eine Preisquelle, zwei Apps, gleiche Optik                   | T1                             |
-| **T3 – Meine Tags**  | `GET /api/v1/tags`, Gruppen, Suche/Sortierung/Filter, Kachel, Zustände                                                             | `/tags` vollständig                                       | T1                             |
-| **T4 – Assistent**   | `/tags/new` mit vier Schritten je TAG-Art, `POST /api/v1/tags`, Entwurf                                                           | TAG anlegen inklusive Fehlerfällen                          | T2, T3                         |
+| **T3 – Meine Tags**  | `GET /api/v1/tags`, Gruppen, Suche/Sortierung/Filter, Kachel, Zustände                                                             | `/accounts/tags` vollständig                                       | T1                             |
+| **T4 – Assistent**   | `/accounts/tags/new` mit vier Schritten je TAG-Art, `POST /api/v1/tags`, Entwurf                                                           | TAG anlegen inklusive Fehlerfällen                          | T2, T3                         |
 | **T5 – Detail**      | Kopf, Unter-Navigation, Übersichten je Art, `GET /api/v1/tags/{id}/dashboard`                                                      | TAG-Detail vollständig                                      | T3, T4                         |
-| **T6 – Checkout**    | `purchase`, `/staging/checkout`, Zustände `draft`/`pending`, `/zahlungen`                                                  | kostenpflichtiger TAG live                                   | T4, Zahlungsmodell (vorhanden) |
-| **T7 – Feinschliff** | Benachrichtigungen, `/einstellungen`, Barrierefreiheit, Lasttest, Doku                                                              | abnahmefähig                                                | T1–T6                         |
+| **T6 – Checkout**    | `purchase`, `/staging/checkout`, Zustände `draft`/`pending`, `/accounts/payments`                                                  | kostenpflichtiger TAG live                                   | T4, Zahlungsmodell (vorhanden) |
+| **T7 – Feinschliff** | Benachrichtigungen, `/accounts/configurations`, Barrierefreiheit, Lasttest, Doku                                                              | abnahmefähig                                                | T1–T6                         |
 | **T8 – Gast**        | Scanlist (G1, **v1**) und Übernahme (G2, Phase 2)                                                                              | ohne Konto sehen, mit Konto übernehmen                      | T3, T6                         |
 
 Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T7.
@@ -1355,7 +1360,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | AC-TAG-01 | Desktop zeigt eine feste Seitenleiste mit den Gruppen `MEINE TAGS`, `ABRECHNUNG`, `KONTO` und aktiver Markierung                                                                                                                                                                      | UI-Test         |
 | AC-TAG-02 | Auf dem Gerät wird die Seitenleiste zum Drawer (`<dialog>`, `Esc`, Fokusfalle)                                                                                                                                                                                                         | manuell + a11y  |
-| AC-TAG-03 | `/tags` ohne Sitzung leitet auf die Anmeldung um und kehrt danach **an dieselbe Stelle** zurück                                                                                                                                                                                    | E2E             |
+| AC-TAG-03 | `/accounts/tags` ohne Sitzung leitet auf die Anmeldung um und kehrt danach **an dieselbe Stelle** zurück                                                                                                                                                                                    | E2E             |
 | AC-TAG-04 | `returnTo` mit absoluter URL oder fremdem Host wird abgewiesen (`invalid_return_to`)                                                                                                                                                                                                    | Unit + E2E      |
 | AC-TAG-05 | `TAG erstellen` führt ohne Anmeldung **nie** zur Ausgabe; jeder Weg endet in der Anmeldung                                                                                                                                                                                         | E2E             |
 | AC-TAG-06 | Nach der Anmeldung aus `?art=event&tier=comfort` steht der Assistent auf Schritt 2 mit vorbelegter Art und Stufe                                                                                                                                                                          | E2E             |
@@ -1376,7 +1381,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-21 | Unter-Navigation blendet nicht zutreffende Punkte aus (`Freigaben` unter Premium)                                                                                                                                                                                                         | UI-Test         |
 | AC-TAG-22 | Alle Kennzahlen kommen aus **einer** Dashboard-Antwort                                                                                                                                                                                                                                | Netzwerk-Test   |
 | AC-TAG-23 | Speicherbalken färbt ab 80 % und markiert 100 %, Zahl immer als Text                                                                                                                                                                                                                       | UI-Test         |
-| AC-TAG-24 | Klick auf einen Tarif in `/tarife` führt angemeldet zu `/tags/new` mit vorbelegter Stufe                                                                                                                                                                                               | E2E             |
+| AC-TAG-24 | Klick auf einen Tarif in `/tarife` führt angemeldet zu `/accounts/tags/new` mit vorbelegter Stufe                                                                                                                                                                                               | E2E             |
 | AC-TAG-25 | Klick auf einen Tarif auf der Startseite (nicht angemeldet) führt nach der Anmeldung auf Schritt 2 des Assistenten                                                                                                                                                                         | E2E             |
 | AC-TAG-26 | Startseite und TAG-App zeigen für dasselbe `configVersion` identische Stufen, Preise, Laufzeiten und Feature-Texte                                                                                                                                                                       | Vertragstest    |
 | AC-TAG-27 | Die Preisleiter der Startseite ist **ohne JavaScript** vollständig lesbar                                                                                                                                                                                                            | noscript-Test   |
@@ -1403,7 +1408,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-48 | Bei gültiger Session öffnet die Scanlist den TAG **ohne erneuten PIN** (interner Weg, vorhandenes Cookie); der Status zeigt „Öffnen ohne PIN"                                                                                                                                     | E2E             |
 | AC-TAG-49 | Jede Karte zeigt `Hinzugefügt`, `Zuletzt gescannt` und `Zuletzt geöffnet`; `addedAt` bleibt bei erneutem Öffnen unverändert                                                                                                                                                     | UI-Test         |
 | AC-TAG-50 | Die Scanlist zeigt über der Liste nur „Scans verwalten: Login“ (ohne Sitzung) bzw. „Scans verwalten: Meine Sammlung“ (angemeldet); je Eintrag gibt es **keinen** Konto-Schalter, und `/scanlist` ruft keine Konto-API auf | UI-Test |
-| AC-TAG-51 | Seitenleiste enthält die Gruppe **MEINE SAMMLUNG** mit `Meine Scans` und `Scan hinzufügen`; `/accounts/collections/scans` ist sessiongeschützt, `/account/scans` und `/tags/scans` leiten dorthin weiter | UI-Test |
+| AC-TAG-51 | Seitenleiste enthält die Gruppe **MEINE SAMMLUNG** mit `Meine Scans` und `Scan hinzufügen`; `/accounts/collections/scans` liegt im sessiongeschützten `/accounts`-Baum | UI-Test |
 | AC-TAG-52 | `POST /api/v1/me/collections/scans` speichert **jede** Eingabe mit 1…255 Zeichen (auch `javascript:`) idempotent je `(Konto, URL)`; 256 Zeichen → `400 invalid_entry`; ab 500 Einträgen → `409 limit_reached`; Antwort liefert `used`/`limit` | API-Test |
 | AC-TAG-53 | Wird ein TAG gelöscht (Hard-Delete) oder auf `deactivated` gesetzt, bleibt der Sammlungseintrag bestehen und wird mit `reachable:false` sowie Badge „Nicht erreichbar“ ausgeliefert – nichts wird automatisch entfernt | API + UI-Test |
 | AC-TAG-54 | Fremde URLs erscheinen nur mit URL und Zeitpunkt (kein `tagId`/`reachable`); `http(s)` wird als Link geöffnet, jeder andere Text nur angezeigt | UI-Test |
@@ -1416,6 +1421,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-61 | Die App enthält genau fünf Icon-Dateien mit den zentralen Namen (`qr-icon-192.png`, `qr-icon-512.png`, `qr-icon-1024.png`, `apple-touch-icon-180.png`, `maskable-512.png`); Manifest deklariert 192/512 als `any` und `maskable` als `maskable`, Favicon ist `qr-icon-192.png` | Unit-Test (`test/pwa-manifest.test.ts`) |
 | AC-TAG-62 | Im App-Verzeichnis liegen **keine** Design-Vorlagen und **kein** Icon-Generierungsskript; `npm run icons:check` meldet die App als aktuell | Repo-Prüfung |
 | AC-TAG-63 | Farben und Schriften entsprechen der Marke der home-app: `test/design-tokens.test.ts` bestätigt die Token-Werte, den Font-Stack, die Gleichheit mit `BRAND_PALETTE` und das Fehlen von Grün/Gold; Wortmarke zeigt Icon + Verlauf | Unit-Test + Sichtprüfung |
+| AC-TAG-64 | Alle Routen unter `/accounts` liegen hinter **einer** Guard-Route; ohne Sitzung erscheint keine Verwaltung, sondern die Anmeldung mit `returnTo`. Entfernte Alt-Pfade (`/tags*`, `/zahlungen`, `/einstellungen`, `/benachrichtigungen`) fallen auf `/`; die TAG-Bereiche `settings`, `content`, `ownership` und `dashboard` zeigen eine Platzhalter-Vorschau mit TAG-ID und Rückweg | Unit-Test + Sichtprüfung |
 
 
 ---
@@ -1459,6 +1465,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.9     | 2026-12-17 | **Kamera-Scanner:** `/scanner` als Lazy-Chunk (Scanner + `jsQR` erst beim Aufruf), großer Startseiten-Button „QR-TAG scannen", NFC deaktiviert; **jeder** Scan landet zuerst im Cache (`scans` für TAGs ohne Modus, neuer Store `captures` für fremde Links/Text/WLAN), Optionen „automatisch in Sammlung" (grau ohne Login) und „Position merken" (lokal, nie API), WLAN-QR als eigener Typ ohne Passwort-Speicherung, „TAG speichern" inkl. Login-Rückweg, fremde Links im neuen Tab (3.6, 3.9, 4.1, 4.3, 11, 13, AC-TAG-55…60, D-75…77) |
 | 1.10    | 2026-12-18 | **Icons zentralisiert und umbenannt:** Design-Master, `make-icons.mjs` (Erzeugung) und `sync-icons.mjs` (Verteilung + `--check`) liegen in `docs/50-Design/app-icons`; die App enthält nur die generierten PNGs. `qr-icon.png` → `qr-icon-1024.png`, Dateinamen identisch zur home-app, Manifest mit `maskable`, Service-Worker-Cache `v7` (14.1, AC-TAG-61/62) |
 | 1.11    | 2026-12-18 | **Marke der home-app übernommen:** Farben (Deep Navy/Cyber Blue/Scan Cyan/Digital Purple), Font-Stack und Formregeln identisch; Gold und Grün entfallen, semantische Tokens `ok/warn/info/danger` ergänzt; Wortmarke mit Icon und Verlauf; `rendering/palette.ts` als Standardpalette und Andockpunkt für spätere TAG-Paletten; Design-Doku in `docs/50-Design/app-design` (14.2, AC-TAG-63) |
+| 1.12    | 2026-12-18 | **Verwaltung unter `/accounts`:** `/accounts/tags(/new/{tagId}/preview/access)` sowie `/accounts/configurations`, `/accounts/messages` und `/accounts/payments`; eine Guard-Route schützt den gesamten `/accounts`-Baum. Alte Routen (`/tags*`, `/einstellungen`, `/benachrichtigungen`, `/zahlungen`, `/account/scans`, `/tags/scans`) sind ersatzlos entfernt. Neu: Platzhalter-Vorschauen für `content`, `ownership`, `settings` und `dashboard`; `_redirects` mit `/accounts/*` (4.3, AC-TAG-51/64) |
 
 
 

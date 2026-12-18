@@ -88,7 +88,7 @@ export function PaymentsView({ receipts, drafts, simulated, busyTagId, message, 
                   <tr key={receipt.intentId}>
                     <td>{formatDate(receipt.createdAt)}</td>
                     <td>
-                      <Link to={`/tags/${receipt.tagId}`}>{receipt.tagId.toUpperCase()}</Link>
+                      <Link to={`/accounts/tags/${receipt.tagId}`}>{receipt.tagId.toUpperCase()}</Link>
                     </td>
                     <td>
                       {receipt.product}

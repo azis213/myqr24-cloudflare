@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fixtureTariffs } from "../../../mocks/adminFixtures";
 import { NewTagWizard } from "./NewTagWizard";
 
-const render = (path = "/tags/new") =>
+const render = (path = "/accounts/tags/new") =>
   renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
       <NewTagWizard loadTariffs={async () => fixtureTariffs} />
@@ -37,7 +37,7 @@ describe("NewTagWizard", () => {
   });
 
   it("springt über die URL direkt in die Details einer Art", () => {
-    const html = render("/tags/new?art=event&step=2");
+    const html = render("/accounts/tags/new?art=event&step=2");
 
     expect(html).toContain('aria-current="step"');
     expect(html).toContain("Veranstaltungsdatum");
@@ -47,7 +47,7 @@ describe("NewTagWizard", () => {
   });
 
   it("zeigt die artfremden Felder nicht", () => {
-    const html = render("/tags/new?art=dynamic-link&step=2");
+    const html = render("/accounts/tags/new?art=dynamic-link&step=2");
 
     expect(html).toContain("Ziel-URL");
     expect(html).not.toContain("Veranstaltungsdatum");
@@ -55,7 +55,7 @@ describe("NewTagWizard", () => {
   });
 
   it("fasst im letzten Schritt alles zusammen", () => {
-    const html = render("/tags/new?art=event&tier=comfort&step=4");
+    const html = render("/accounts/tags/new?art=event&tier=comfort&step=4");
 
     expect(html).toContain("TAG-ART");
     expect(html).toContain("Veranstaltung");

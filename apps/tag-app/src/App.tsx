@@ -1,11 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Link, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { AdminPage } from "./app/AdminPage";
 import { AppShell } from "./app/AppShell";
 import { AuthCallbackPage } from "./app/AuthCallbackPage";
 import { AuthStartPage } from "./app/AuthStartPage";
-import { startPathFor } from "./app/RequireSession";
+import { RequireSession, startPathFor } from "./app/RequireSession";
 import { InstallStatus } from "./components/InstallStatus";
 import { TagStatusPanel, type StatusRequest } from "./components/TagStatusPanel";
 import { scanRequiredHint } from "./data/testTags";
@@ -16,6 +16,7 @@ import { TagsPage } from "./pages/tags/TagsPage";
 import { NewTagWizard } from "./pages/tags/new/NewTagWizard";
 import { TagDetailPage } from "./pages/tags/detail/TagDetailPage";
 import { TagAccessPage } from "./pages/tags/detail/access/TagAccessPage";
+import { TagSectionPreviewPage } from "./pages/tags/detail/preview/TagSectionPreviewPage";
 import { NotificationsPage } from "./pages/notifications/NotificationsPage";
 import { PaymentsPage } from "./pages/payments/PaymentsPage";
 import { SettingsPage } from "./pages/settings/SettingsPage";
@@ -405,25 +406,35 @@ export function App() {
           </PublicLayout>
         }
       />
-      {/* Alt-Links: die Sammlung liegt jetzt unter /accounts/collections/scans. */}
-      <Route path="/account/scans" element={<Navigate replace to="/accounts/collections/scans" />} />
-      <Route path="/tags/scans" element={<Navigate replace to="/accounts/collections/scans" />} />
-
       {/* Anmeldung: eigener, Rahmen-freier Zwischenschritt. */}
       <Route path="/auth/start" element={<AuthStartPage />} />
       <Route path="/auth/callback" element={<AuthCallbackPage />} />
 
-      {/* Verwaltung: Seitenleiste + Sitzungspflicht (T1/T3). */}
+      {/*
+       * Verwaltung: eine Sitzungsprüfung für den gesamten /accounts-Baum
+       * (Spezifikation §3). Neue Seiten unter /accounts erben den Schutz und
+       * brauchen nur noch `AdminPage` für den Rahmen.
+       */}
       <Route
-        path="/tags"
+        path="/accounts"
         element={
-          <AdminPage title="Meine Tags">
-            <TagsPage />
-          </AdminPage>
+          <RequireSession>
+            <Outlet />
+          </RequireSession>
         }
-      />
+      >
+        <Route index element={<Navigate replace to="/accounts/tags" />} />
+
+        <Route
+          path="tags"
+          element={
+            <AdminPage title="Meine Tags">
+              <TagsPage />
+            </AdminPage>
+          }
+        />
       <Route
-        path="/tags/new"
+        path="tags/new"
         element={
           <AdminPage title="TAG erstellen">
             <NewTagWizard />
@@ -431,7 +442,7 @@ export function App() {
         }
       />
       <Route
-        path="/accounts/collections/scans"
+        path="collections/scans"
         element={
           <AdminPage title="Meine Scans">
             <ScansPage />
@@ -439,7 +450,7 @@ export function App() {
         }
       />
       <Route
-        path="/accounts/collections/scans/new"
+        path="collections/scans/new"
         element={
           <AdminPage title="Scan hinzufügen">
             <AddScanPage />
@@ -447,7 +458,7 @@ export function App() {
         }
       />
       <Route
-        path="/tags/:tagId"
+        path="tags/:tagId"
         element={
           <AdminPage title="TAG">
             <TagDetailPage />
@@ -455,7 +466,7 @@ export function App() {
         }
       />
       <Route
-        path="/tags/:tagId/preview"
+        path="tags/:tagId/preview"
         element={
           <AdminPage title="Vorschau">
             <PlaceholderPage
@@ -468,7 +479,7 @@ export function App() {
         }
       />
       <Route
-        path="/tags/:tagId/access"
+        path="tags/:tagId/access"
         element={
           <AdminPage title="Zugriff">
             <TagAccessPage />
@@ -476,15 +487,39 @@ export function App() {
         }
       />
       <Route
-        path="/tarife"
+        path="tags/:tagId/settings"
         element={
-          <AppShell title="Tarife">
-            <TariffsPage />
-          </AppShell>
+          <AdminPage title="TAG-Einstellungen">
+            <TagSectionPreviewPage section="settings" />
+          </AdminPage>
         }
       />
       <Route
-        path="/zahlungen"
+        path="tags/:tagId/content"
+        element={
+          <AdminPage title="TAG-Inhalte">
+            <TagSectionPreviewPage section="content" />
+          </AdminPage>
+        }
+      />
+      <Route
+        path="tags/:tagId/ownership"
+        element={
+          <AdminPage title="Besitz & Übergabe">
+            <TagSectionPreviewPage section="ownership" />
+          </AdminPage>
+        }
+      />
+      <Route
+        path="tags/:tagId/dashboard"
+        element={
+          <AdminPage title="TAG-Dashboard">
+            <TagSectionPreviewPage section="dashboard" />
+          </AdminPage>
+        }
+      />
+      <Route
+        path="payments"
         element={
           <AdminPage title="Zahlungen">
             <PaymentsPage />
@@ -492,7 +527,7 @@ export function App() {
         }
       />
       <Route
-        path="/einstellungen"
+        path="configurations"
         element={
           <AdminPage title="Einstellungen">
             <SettingsPage />
@@ -500,11 +535,22 @@ export function App() {
         }
       />
       <Route
-        path="/benachrichtigungen"
+        path="messages"
         element={
           <AdminPage title="Benachrichtigungen">
             <NotificationsPage />
           </AdminPage>
+        }
+      />
+      </Route>
+
+      {/* Tarife bleiben öffentlich (Preis- und Feature-Matrix der Plattform). */}
+      <Route
+        path="/tarife"
+        element={
+          <AppShell title="Tarife">
+            <TariffsPage />
+          </AppShell>
         }
       />
 

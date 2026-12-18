@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { AppShell } from "./AppShell";
-import { RequireSession } from "./RequireSession";
 
 /**
- * Komposition für alle Verwaltungsseiten: erst Sitzung, dann Rahmen.
+ * Rahmen der Verwaltungsseiten.
  *
- * Die Reihenfolge ist wichtig: Ohne Sitzung soll **keine** Seitenleiste mit
- * Kontodaten erscheinen, sondern sofort die Anmeldung (Spezifikation §3).
+ * Die Sitzungsprüfung liegt **einmal** in der `/accounts`-Layout-Route
+ * (`RequireSession` in `App.tsx`). Ohne Sitzung erscheint deshalb keine
+ * Seitenleiste mit Kontodaten, sondern sofort die Anmeldung (Spezifikation §3).
  */
 export interface AdminPageProps {
   title: string;
@@ -14,9 +14,5 @@ export interface AdminPageProps {
 }
 
 export function AdminPage({ title, children }: AdminPageProps) {
-  return (
-    <RequireSession>
-      <AppShell title={title}>{children}</AppShell>
-    </RequireSession>
-  );
+  return <AppShell title={title}>{children}</AppShell>;
 }

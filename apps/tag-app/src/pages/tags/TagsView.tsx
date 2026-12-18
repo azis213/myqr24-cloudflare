@@ -89,7 +89,7 @@ export function TagsView(props: TagsViewProps) {
           <h1>Deine TAGs</h1>
           <p>Jeder TAG, seine Inhalte, sein Status.</p>
         </div>
-        <Link className="button button-primary" to="/tags/new">
+        <Link className="button button-primary" to="/accounts/tags/new">
           + TAG erstellen
         </Link>
       </div>
@@ -196,7 +196,7 @@ export function TagsView(props: TagsViewProps) {
             <button className="button button-secondary" onClick={onReset} type="button">
               Filter zurücksetzen
             </button>
-            <Link className="button button-primary" to="/tags/new">
+            <Link className="button button-primary" to="/accounts/tags/new">
               Ersten TAG anlegen
             </Link>
           </div>

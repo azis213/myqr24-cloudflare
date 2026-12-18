@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AppShell } from "./AppShell";
 import { resetSessionStoreForTests, setSession } from "../session/session";
 
-const render = (title = "Meine Tags", path = "/tags") =>
+const render = (title = "Meine Tags", path = "/accounts/tags") =>
   renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
       <AppShell title={title}>
@@ -42,7 +42,7 @@ describe("AppShell", () => {
   it("bietet ohne Sitzung die Anmeldung an, ohne Kontodaten", () => {
     const html = render();
 
-    expect(html).toContain('href="/auth/start?returnTo=%2Ftags"');
+    expect(html).toContain('href="/auth/start?returnTo=%2Faccounts%2Ftags"');
     expect(html).not.toContain("@example.com");
   });
 

@@ -102,7 +102,7 @@ export function TagCard({ item }: TagCardProps) {
 
       <div className="tag-row-main">
         <h3>
-          <Link className="tag-row-title" to={`/tags/${item.tagId}`}>
+          <Link className="tag-row-title" to={`/accounts/tags/${item.tagId}`}>
             {item.displayName}
           </Link>
           <span className="chip">{ART_LABELS[item.art]}</span>
@@ -127,10 +127,10 @@ export function TagCard({ item }: TagCardProps) {
       </div>
 
       <div className="tag-row-actions">
-        <Link className="button button-secondary" to={`/tags/${item.tagId}`}>
+        <Link className="button button-secondary" to={`/accounts/tags/${item.tagId}`}>
           {item.action === "pay" ? "Zahlung abschließen" : item.action === "details" ? "Details" : "Öffnen →"}
         </Link>
-        <Link className="tag-row-icon-link" to={`/tags/${item.tagId}/settings`}>
+        <Link className="tag-row-icon-link" to={`/accounts/tags/${item.tagId}/settings`}>
           Einstellungen
         </Link>
       </div>

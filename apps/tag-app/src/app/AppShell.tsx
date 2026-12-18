@@ -64,7 +64,7 @@ export function AppShell({ title, children }: AppShellProps) {
           <span aria-hidden="true">☰</span>
           <span className="visually-hidden">Navigation</span>
         </button>
-        <Link className="admin-brand" to={signedIn ? "/tags" : "/"}>
+        <Link className="admin-brand" to={signedIn ? "/accounts/tags" : "/"}>
           <img className="admin-brand-icon" src="/qr-icon-192.png" width={24} height={24} alt="" />
           <span>
             my<span className="brand-accent">QR24</span>
@@ -77,7 +77,7 @@ export function AppShell({ title, children }: AppShellProps) {
               Abmelden
             </button>
           ) : (
-            <Link className="button button-secondary" to="/auth/start?returnTo=%2Ftags">
+            <Link className="button button-secondary" to="/auth/start?returnTo=%2Faccounts%2Ftags">
               Anmelden
             </Link>
           )}

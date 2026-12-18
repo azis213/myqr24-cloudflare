@@ -603,26 +603,31 @@ Blöcke können ein **Veröffentlichungsfenster** erhalten (`publish_from`, `pub
 
 Die Routen der TAG-App stehen hier nur als Übersicht; **verbindlich** ist
 [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md) (dort
-auch `/tags/new` mit Assistent, `/tarife`, `/zahlungen`, `/auth/start`).
+auch `/accounts/tags/new` mit Assistent, `/tarife`, `/accounts/payments`, `/auth/start`).
 
 | Route | Zweck |
 | --- | --- |
-| `/tags` | **Meine Tags**: Gruppen, Suche, Sortierung, Filter (`?q=&sort=&status=&preset=&region=&free=`) |
-| `/tags/new` | Neuer TAG: Preset wählen, Name, Region, Free oder Stufe |
-| `/tags/{tagId}` | Übersicht je TAG-Art (TAG-App-Spez. 7.4–7.7) |
-| `/tags/{tagId}/content` | Editor: Blöcke, Verlauf, Medien, Reihenfolge |
-| `/tags/{tagId}/access` | Zugriff: Owner-PIN, Besucher-PIN, Freigaben (`#freigabe`) |
-| `/tags/{tagId}/ownership` | Übergabe und Besitzverlauf |
-| `/tags/{tagId}/settings` | Einstellungen: Name, Region-Info, Benachrichtigungen, Gefahrenzone |
-| `/tags/{tagId}/dashboard` | Alias auf die Übersicht (API-nah, für Deeplinks) |
+| `/accounts/tags` | **Meine Tags**: Gruppen, Suche, Sortierung, Filter (`?q=&sort=&status=&preset=&region=&free=`) |
+| `/accounts/tags/new` | Neuer TAG: Preset wählen, Name, Region, Free oder Stufe |
+| `/accounts/tags/{tagId}` | Übersicht je TAG-Art (TAG-App-Spez. 7.4–7.7) |
+| `/accounts/tags/{tagId}/content` | Editor: Blöcke, Verlauf, Medien, Reihenfolge |
+| `/accounts/tags/{tagId}/access` | Zugriff: Owner-PIN, Besucher-PIN, Freigaben (`#freigabe`) |
+| `/accounts/tags/{tagId}/ownership` | Übergabe und Besitzverlauf |
+| `/accounts/tags/{tagId}/settings` | Einstellungen: Name, Region-Info, Benachrichtigungen, Gefahrenzone |
+| `/accounts/tags/{tagId}/dashboard` | Alias auf die Übersicht (API-nah, für Deeplinks) |
 | `/claim` | Claim-PIN eingeben (auch direkt nach einem Scan erreichbar) |
 | `/join` | Übergabe-PIN eingeben |
 | `/tag/{tagId}` | öffentliche TAG-Seite (Scan-Ziel) |
 | `/lost-found/{tagId}` | Fundmeldung (Preset `lost-found`) |
 
+Alle Verwaltungsrouten liegen unter `/accounts` und sind dort über **eine** Guard-Route
+sessiongeschützt; eine Anmeldung kehrt an die gewünschte Stelle zurück. Die vier TAG-Bereiche
+`content`, `ownership`, `settings` und `dashboard` zeigen derzeit nur eine Platzhalter-Vorschau.
+`/tarife` bleibt öffentlich.
+
 ### 7.4 API (Ergänzungen zur bestehenden Application API)
 
-Die Verwaltungs-API (`GET/POST /api/v1/tags`, `/tags/{tagId}/dashboard`, `/api/v1/tariffs`,
+Die Verwaltungs-API (`GET/POST /api/v1/tags`, `GET /api/v1/tags/{tagId}/dashboard`, `/api/v1/tariffs`,
 `/purchase`) ist in der TAG-App-Spezifikation Kapitel 11 vollständig beschrieben; hier bleiben nur
 die Endpunkte, die die **Startseite** selbst nutzt (Anmeldung, Tarifanzeige).
 
@@ -1129,7 +1134,7 @@ TAGs ansehen, scannen, anlegen und verwalten:
 | Preise, Grenzen, Laufzeiten, Free-Modell, Entitlements, Erweiterungen | 4.8–4.13 und [`Preis-und-Feature-Matrix.md`](Preis-und-Feature-Matrix.md) |
 | Claim-PIN, Übergabe, Besitz | 5.1–5.3 |
 | Zeitlich begrenzte Freigabe | 6.1–6.6 |
-| Routen der Anwendung (`/tags`, `/tags/new`, `/tag/{tagId}`, …) | 7.3 |
+| Routen der Anwendung (`/accounts/tags`, `/accounts/tags/new`, `/tag/{tagId}`, …) | 7.3 |
 | API der Verwaltung | 7.4 |
 | Anmeldung und Registrierung (account-app) | 11 |
 | Datenmodell-Ergänzungen | Anhang A |
@@ -1412,7 +1417,7 @@ wiederverwendet:
 
 | ID | Kriterium | Prüfung |
 | --- | --- | --- |
-| AC-59 | „Meine Tags" in der Kopfzeile der Startseite führt nach der Anmeldung auf `/tags` der TAG-App | E2E |
+| AC-59 | „Meine Tags" in der Kopfzeile der Startseite führt nach der Anmeldung auf `/accounts/tags` der TAG-App | E2E |
 | AC-60 | Die Preisleiter der Startseite zeigt dieselben Stufen, Preise und Feature-Texte wie `/tarife` der TAG-App | Vertragstest |
 
 ## 17. Offene Entscheidungen
@@ -1476,7 +1481,7 @@ wiederverwendet:
 | **W6 – Freigaben** | `tag_releases`, Sitzungsbindung, Banner, Widerruf, Audit | AC-23…AC-28 |
 | **W6a – Tarife & Erweiterungen** | `price-tiers`/`feature-config`/`addons` in KV, `tag_entitlements`, `tag_addons`, `tag_quota_usage`, Free-Slot (`tag_test_slots`), Upgrade/Verlängerung/Boost | AC-33…AC-39, AC-45, AC-46 |
 | **W6b – Benachrichtigungen** | `myqr24-notify`, Outbox, SMTP, VAPID/Push, Service-Worker-Handler, Präferenzen | AC-47 |
-| **W6c – Meine Tags** | `/tags` mit Gruppen, Suche/Sortierung/Filter, `tag_stats`, Detail-Kopf mit Unter-Navigation, preset-spezifische Übersichten – **umgesetzt in `apps/tag-app`** nach [`Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md) | AC-TAG-07…AC-TAG-23 |
+| **W6c – Meine Tags** | `/accounts/tags` mit Gruppen, Suche/Sortierung/Filter, `tag_stats`, Detail-Kopf mit Unter-Navigation, preset-spezifische Übersichten – **umgesetzt in `apps/tag-app`** nach [`Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md) | AC-TAG-07…AC-TAG-23 |
 | **W7 – Abnahme** | Lighthouse, Tastatur/Screenreader, Link-Crawl, Scan-Test am Gerät, Log-Review | AC-01…AC-58 |
 
 Reihenfolge: W1 → W2 → W3 parallel zu W4; W5/W6/W6a nur nach W4 (Regionstreue), W6b nach W5 (braucht TAG-Ereignisse), W6c nach W6a (braucht Status und Quoten).

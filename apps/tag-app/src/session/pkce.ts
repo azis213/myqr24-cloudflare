@@ -11,17 +11,13 @@
 
 /** Erlaubte Rücksprungziele (Spezifikation §3.4). */
 export const RETURN_TO_PREFIXES = [
-  "/tags",
   "/tarife",
-  "/zahlungen",
-  "/einstellungen",
-  "/benachrichtigungen",
   "/scanlist",
   "/accounts",
   "/scanner",
 ] as const;
 
-export const DEFAULT_RETURN_TO = "/tags";
+export const DEFAULT_RETURN_TO = "/accounts/tags";
 
 /** Ablage des laufenden Anmeldevorgangs. */
 export const PENDING_KEY = "myqr24.pkce";

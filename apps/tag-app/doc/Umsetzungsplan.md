@@ -34,7 +34,7 @@ Kauf → Simulation) live nachgewiesen.
 | **T4** | Tarife: `GET /api/v1/tariffs` aus KV, Modell (`src/tariff/`), Karten + Matrix, `/tarife` | **erledigt** (KV `TAG_CONFIG` gebunden, live `configVersion 1`) |
 | **T5** | TAG-Assistent: 4 Schritte, Entwurf, `POST /api/v1/tags`, `GET /issuance` | **erledigt** |
 | **T6** | TAG-Detail: Kopf, Unter-Navigation, Kennzahlen, **Struktur-Panels** je Art | **erledigt** |
-| **T7** | Checkout (simuliert): `purchase`, `/payments/simulate`, `/zahlungen` | **erledigt** |
+| **T7** | Checkout (simuliert): `purchase`, `/payments/simulate`, `/accounts/payments` | **erledigt** |
 | **T8** | Einstellungen, Benachrichtigungen, Hilfe, Abmelden | **erledigt** |
 | **T9** | Konfigurationsskript, Smoke-Test, Migration, Worker- und Pages-Deploy, Abnahme | **erledigt** |
 
@@ -45,7 +45,7 @@ Kauf → Simulation) live nachgewiesen.
 | Worker | `myqr24-tag-app-api-staging` (Version `d68eba20…)` | Bindings: `TAG_CONFIG`, `APP_DB`, `PRIVATE_CONTENT`, `MEDIA_SIGNER`, `ACCOUNT_API`, `PAYMENT_MODE=simulated` |
 | D1 | `myqr24-stg-db`, Migration 0002 | 22 Tabellen, `tag_routing` erweitert, Kinder unversehrt |
 | KV | `TAG_CONFIG` (`price-tiers`, `feature-config`, `addons`, `configVersion 1`) | `GET /api/v1/tariffs` 200 |
-| Pages | `myqr24-staging-test-pwa` (Branch `staging`) | `/tarife` und `/tags` liefern die Shell |
+| Pages | `myqr24-staging-test-pwa` (Branch `staging`) | `/tarife` und `/accounts/tags` liefern die Shell |
 | Smoke | `npm run smoke:admin` | 6/6 Prüfungen ok (Tarifseite, Tarif-API, 401 auf Tags/Issuance, Shell, öffentliche Ansicht) |
 | E2E | temporäres Konto, danach gelöscht | Token 200, Liste 0, Anlegen `active` (+30 Tage), Kauf 1000 ct aus KV, Simulation `succeeded`, Beleg `SIMULATION` |
 | Deploy-Skript | `apps/tag-app/scripts/deploy-tag-app.ps1` (`npm run release:staging`) | Vorprüfung → Gates → Worker-DryRun → Migration/KV optional → Worker → Pages → Smoke; zweiter Lauf: Worker `d461908f…`, Pages-Deployment `97d1025d…`, Smoke bestanden |
@@ -69,9 +69,9 @@ und §8.4, jeweils Version 1.2) **und umgesetzt**:
 | Etappe | Inhalt | Status |
 | --- | --- | --- |
 | **T10** | Migration **0004** (`session_ttl_seconds`, `pin_version`, `tag_scan_receipts`), Cookie je TAG, `pin_version`-Prüfung, Scan-Quittung, `access/reauth`, `access/revoke`, Owner-Endpunkte `access/pin` | **erledigt** (Tests grün) |
-| **T11** | Scanlist `/scanlist` (IndexedDB `myqr24.tags`, Sortierung/Gruppierung), PIN-Reentry in der TAG-Ansicht, Owner-Karte „Gastzugang (PIN)“ (`/tags/{tagId}/access`) | **erledigt** (Tests grün) |
+| **T11** | Scanlist `/scanlist` (IndexedDB `myqr24.tags`, Sortierung/Gruppierung), PIN-Reentry in der TAG-Ansicht, Owner-Karte „Gastzugang (PIN)“ (`/accounts/tags/{tagId}/access`) | **erledigt** (Tests grün) |
 | **T12** | Migration **0003** (`contributor_*`, `moderation_state`), servergelieferte `actions`, Varianten `small`/`medium` inkl. `?variant=`, Gäste-Upload mit `afterUpload`, Moderation, Galerie-Upload im Client (Canvas-Varianten) | **erledigt** (Tests grün) |
-| **T13** | Migration **0005** (`account_tag_scans`: `account_sub`, `scan_url`, `added_at`), API `GET/PUT/DELETE /api/v1/me/tag-scans`, Anmeldung im Header (`returnTo`-Allowlist), Schalter in der Scanlist, Seite `/tags/scans` im Verwaltungsmenü (Account führt, Cache ergänzt, Filter/Sortierung), `/account/scans` als Alt-Redirect | **erledigt** (Tests grün, durch T14 abgelöst) |
+| **T13** | Migration **0005** (`account_tag_scans`: `account_sub`, `scan_url`, `added_at`), API `GET/PUT/DELETE /api/v1/me/tag-scans`, Anmeldung im Header (`returnTo`-Allowlist), Schalter in der Scanlist, Seite `/tags/scans` im Verwaltungsmenü (Account führt, Cache ergänzt, Filter/Sortierung), `/account/scans` als Alt-Redirect – **beides am 2026-12-18 entfernt**, die Sammlung liegt unter `/accounts/collections/scans` | **erledigt** (Tests grün, durch T14 abgelöst) |
 | **T14** | Migration **0006** (`account_collection_entries`: `id`, `url` 1…255, `added_at`, `UNIQUE (account_sub, url)`), API `GET/POST /api/v1/me/collections/scans` + `DELETE …/{id}` (keine URL-Prüfung, `reachable` nur für Plattform-TAGs, Limit 500), Gruppe MEINE SAMMLUNG (`Meine Scans`, `Scan hinzufügen`), Scanlist nur noch mit „Scans verwalten"-Zeile, Formular ohne Prüfung | **erledigt** (Tests grün) |
 | **T15** | Kamera-Scanner `/scanner` (Lazy-Chunk, `BarcodeDetector` + `jsQR`), Startseiten-CTA, Cache v2 (`scans` + `captures`), WLAN-Parser, zwei Opt-ins (Auto-Sammlung, Position), `TAG speichern` mit Login-Rückweg, Scanlist-Abschnitt „Weitere Scans", Positionsanzeige | **erledigt** (Tests grün) |
 
@@ -82,7 +82,7 @@ Staging. Der Produktions-Build (`npm run build`) und alle Unit-/API-Tests laufen
 
 ### 1.1 Ergebnis (Definition of Done)
 
-- [ ] Angemeldeter Nutzer landet auf `/tags` und sieht die Seitenleiste mit `Meine Tags`,
+- [ ] Angemeldeter Nutzer landet auf `/accounts/tags` und sieht die Seitenleiste mit `Meine Tags`,
       `TAG erstellen`, `Tarife`, `Zahlungen`, `Einstellungen`, `Benachrichtigungen`, `Hilfe`.
 - [ ] Ohne Sitzung führt jeder Verwaltungspfad über die Anmeldung **und danach zurück** an die
       gewünschte Stelle (`returnTo`, PKCE, `state`).
@@ -90,7 +90,7 @@ Staging. Der Produktions-Build (`npm run build`) und alle Unit-/API-Tests laufen
       Filtern (URL-Zustand).
 - [ ] Der Assistent legt TAGs an: Free sofort `active`/`dormant`, bezahlt `draft` bis zur Zahlung.
 - [ ] Ein **bezahlter** TAG wird über den simulierten Checkout `active`; Erfolg, Ablehnung,
-      Abbruch und „offen" sind durchspielbar; `/zahlungen` zeigt den Beleg mit Kennzeichen
+      Abbruch und „offen" sind durchspielbar; `/accounts/payments` zeigt den Beleg mit Kennzeichen
       `SIMULATION`.
 - [ ] Das TAG-Detail zeigt Kopf, Kennzahlen, Unter-Navigation und **alle Struktur-Panels** der
       TAG-Art (Galerie, Dokumente, Wartung, Fundmeldungen, Ziel-URL …) – als Gerüst ohne Inhalte,
@@ -153,7 +153,7 @@ Spezifikations-Entscheidungen (D-50…D-67). Sie ändern die Spezifikation nicht
 
 | ID | Entscheidung | Empfehlung | Auswirkung |
 | --- | --- | --- | --- |
-| **E-01** | Layout der Verwaltung | **eigene Shell** (`AppShell` mit Seitenleiste) für `/tags*`, `/tarife`, `/zahlungen`, `/einstellungen`, `/benachrichtigungen`; `/tag/*` behält die schlanke öffentliche Kopfzeile | eine App, zwei Rahmen; kein Sidebar-Leak in die Scan-Ansicht |
+| **E-01** | Layout der Verwaltung | **eine Shell** (`AppShell` mit Seitenleiste) für **alle** Routen unter `/accounts` (eine Guard-Route) und `/tarife`; `/tag/*` behält die schlanke öffentliche Kopfzeile | eine App, zwei Rahmen; jede neue `/accounts`-Seite ist automatisch sessiongeschützt; kein Sidebar-Leak in die Scan-Ansicht |
 | **E-02** | Sitzungsspeicher | `sessionStorage` je Tab; Token nie in einer URL | passt zu ADR-004 und Verwaltungs-Spez. §3.5 |
 | **E-03** | Session-Prüfung im API-Worker | `GET {ACCOUNT_API}/api/v1/session` mit Bearer, Ergebnis **60 s** gepuffert (`caches.default`) | Widerruf wirkt ≤ 60 s, keine Signaturprüfung im Worker |
 | **E-04** | Datenzugriff im Client | kleine `fetch`-Hülle (`apiFetch`) + Hooks je Seite, `AbortController`; **keine** State-Bibliothek | kleines Bundle, keine neue Abhängigkeit |
@@ -163,7 +163,7 @@ Spezifikations-Entscheidungen (D-50…D-67). Sie ändern die Spezifikation nicht
 | **E-08** | Migration von `tag_routing` | **Tabellenneubau** in Migration 0002 (neue Statuswerte, neue Spalten), Daten kopieren | SQLite kann `CHECK` nicht ändern |
 | **E-09** | Teststrategie | `vitest` + `renderToStaticMarkup` + API-Tests; **kein** jsdom | keine neue Testabhängigkeit |
 | **E-10** | API-Fehlerformat | `{ error: { code, message, field? } }`, `no-store`; Codes aus Spez. §11 | einheitliche Fehlerbehandlung |
-| **E-11** | Direktaufruf von Routen | `_redirects` um `/tags/*` erweitern; **exakte** 200-Rewrites vermeiden (Pages normalisiert sie auf `/`) | Deep-Links funktionieren beim Neuladen |
+| **E-11** | Direktaufruf von Routen | `_redirects` um `/accounts/tags/*` erweitern; **exakte** 200-Rewrites vermeiden (Pages normalisiert sie auf `/`) | Deep-Links funktionieren beim Neuladen |
 | **E-12** | Fixture-Modus | `VITE_TAG_APP_DATA_SOURCE=fixtures` bleibt für lokale Entwicklung | UI ohne laufende API testbar |
 
 
@@ -177,9 +177,11 @@ Spezifikations-Entscheidungen (D-50…D-67). Sie ändern die Spezifikation nicht
 Browser (app-staging.myqr24.com)
   Pages: myqr24-staging-test-pwa (Branch staging) · SPA-Shell
     ├─ /tag/{tagId}            öffentliche Ansicht (unverändert, ohne Seitenleiste)
-    └─ AppShell (Seitenleiste)
-         /tags, /tags/new, /tags/{id}, /tags/{id}/preview,
-         /tarife, /zahlungen, /einstellungen, /benachrichtigungen
+    └─ AppShell (Seitenleiste, eine Guard-Route fuer /accounts)
+         /accounts/tags, /accounts/tags/new, /accounts/tags/{id},
+         /accounts/tags/{id}/{preview,access,content,ownership,settings,dashboard},
+         /accounts/collections/scans(/new),
+         /tarife, /accounts/payments, /accounts/configurations, /accounts/messages
                     │  fetch (Bearer aus sessionStorage)
                     v
   Worker: myqr24-tag-app-staging (Hono, app-api + app-edge)
@@ -202,19 +204,25 @@ Browser (app-staging.myqr24.com)
 | `/tests` | öffentlich (Fußzeile) | – | bestehend |
 | `/tag/{tagId}` | öffentlich | – | bestehend, **unverändert** |
 | `/auth/start`, `/auth/callback` | neutral | – | T1 |
-| `/tags` | Shell | Sitzung | T3 |
-| `/tags/new` (`?art=&tier=&step=`) | Shell | Sitzung | T5 |
-| `/tags/{tagId}` | Shell | Sitzung | T6 |
-| `/tags/{tagId}/preview` | Shell | Sitzung | T1 (Route), T6 (Inhalt) |
-| `/tags/{tagId}/content`, `/access`, `/ownership`, `/settings` | Shell | Sitzung | T6 (Navigation + Struktur), Inhalte später |
+| `/accounts/tags` | Shell | Sitzung | T3 |
+| `/accounts/tags/new` (`?art=&tier=&step=`) | Shell | Sitzung | T5 |
+| `/accounts/tags/{tagId}` | Shell | Sitzung | T6 |
+| `/accounts/tags/{tagId}/preview` | Shell | Sitzung | T1 (Route), T6 (Inhalt) |
+| `/accounts/tags/{tagId}/access` | Shell | Sitzung | T6 |
+| `/accounts/tags/{tagId}/content` | Shell | Sitzung | T6 – **Platzhalter** (Vorschau) |
+| `/accounts/tags/{tagId}/ownership` | Shell | Sitzung | T6 – **Platzhalter** (Vorschau) |
+| `/accounts/tags/{tagId}/settings` | Shell | Sitzung | T8 – **Platzhalter** (Vorschau) |
+| `/accounts/tags/{tagId}/dashboard` | Shell | Sitzung | T6 – **Platzhalter** (Vorschau) |
 | `/tarife` | Shell | optional (öffentlich lesbar) | T4 |
-| `/zahlungen` | Shell | Sitzung | T7 |
-| `/einstellungen` | Shell | Sitzung | T8 |
-| `/benachrichtigungen` | Shell | Sitzung | T8 |
+| `/accounts/payments` | Shell | Sitzung | T7 |
+| `/accounts/configurations` | Shell | Sitzung | T8 |
+| `/accounts/messages` | Shell | Sitzung | T8 |
 | `/claim`, `/join` | neutral | – | später (Claim/Übergabe) |
 
-**Regeln:** Jede Shell-Route ist Deep-Link-fähig (`_redirects`), trägt den URL-Zustand und zeigt bei
-fehlender Sitzung **keine** Inhalte, sondern die Weiterleitung in die Anmeldung mit `returnTo`.
+**Regeln:** Jede Shell-Route ist Deep-Link-fähig (`_redirects` mit `/accounts/*`), trägt den URL-Zustand
+und zeigt bei fehlender Sitzung **keine** Inhalte, sondern die Weiterleitung in die Anmeldung mit
+`returnTo`. Die Sitzungsprüfung liegt **einmal** in der `/accounts`-Layout-Route; alte Routen
+(`/tags*`, `/zahlungen`, `/einstellungen`, `/benachrichtigungen`) sind entfernt.
 
 ### 4.3 Verzeichnisstruktur (neu)
 
@@ -392,16 +400,16 @@ dokumentiert.
 
 | Aufgabe | Dateien | Details |
 | --- | --- | --- |
-| Session-Modul | `session/{session,pkce,useSession,accountApi}.ts` | `sessionStorage`, Ablauf, `state` + Verifier, `returnTo`-Allowlist (`/tags`, `/tarife`, `/zahlungen`, `/einstellungen`, `/benachrichtigungen`) |
+| Session-Modul | `session/{session,pkce,useSession,accountApi}.ts` | `sessionStorage`, Ablauf, `state` + Verifier, `returnTo`-Allowlist (`/accounts/tags`, `/tarife`, `/accounts/payments`, `/accounts/configurations`, `/accounts/messages`) |
 | Anmelde-Handoff | `app/AuthCallbackPage.tsx`, Routen `/auth/start`, `/auth/callback` | `POST /api/v1/token` ohne API-Key, `state` prüfen, Token speichern, zurück auf `returnTo` |
 | Auth-Gate | `app/RequireSession.tsx` | ohne Sitzung `302`-äquivalent auf `/auth/start?returnTo=<pfad inkl. Query>`; während der Prüfung Skelett |
 | Shell | `app/AppShell.tsx`, `app/Sidebar.tsx`, `styles/shell.css` | feste Seitenleiste ≥ 1024 px, Drawer (`<dialog>`) darunter; Gruppen `MEINE TAGS`, `ABRECHNUNG`, `KONTO`, Fußzeile mit Konto; `aria-current` |
 | Routen | `src/App.tsx` | öffentliche Routen unverändert; Verwaltungsrouten unter `<AppShell>`; `*`-Fallback bleibt |
-| Deep-Links | `public/_redirects` | `/tags/* /index.html 200` ergänzen (E-11); **keine** exakten Rewrites |
+| Deep-Links | `public/_redirects` | `/accounts/tags/* /index.html 200` ergänzen (E-11); **keine** exakten Rewrites |
 | Fußzeile | `src/App.tsx` | „Tests" wandert in die Fußzeile (bleibt erreichbar) |
 | Tests | `test/session.test.ts`, `app/Sidebar.test.tsx` | `returnTo`-Allowlist, State-Mismatch, aktive Markierung, Drawer-Markup |
 
-**Exit:** `/tags` ohne Sitzung leitet in die Anmeldung und kehrt zurück; mit Sitzung erscheint die
+**Exit:** `/accounts/tags` ohne Sitzung leitet in die Anmeldung und kehrt zurück; mit Sitzung erscheint die
 Shell mit leerer Seite. `/tag/{tagId}` sieht unverändert aus.
 
 ### T2 – API-Fundament (4 Tage)
@@ -439,7 +447,7 @@ bestehende API-Tests (`app-api.test.ts` u. a.) bleiben grün.
 | Paket | `packages/tariff-model/{package.json,src/model.ts,styles/tariff.css,test/model.test.mjs}` | Typen, `parseTariffs`, `formatPrice`, `applicableTiers`, `diffPrice`, `matrixRows`; Wurzel-`workspaces` um `packages/*` erweitern |
 | Endpunkt | `workers/admin/tariffs.ts` | KV-Projektion, `cache-control: public, max-age=300`, `503 config_invalid` |
 | Client | `api/tariffs.ts`, `pages/tariffs/TariffsPage.tsx` | Karten mit Auswahl, Matrix aufklappbar, `recommended`/`all inclusive` aus der Konfiguration |
-| Kauf-Einstieg | `TariffsPage.tsx` | `Nimm <Stufe>` → `/tags/new?tier=<tier>`; nicht angemeldet → Anmeldung mit `returnTo` |
+| Kauf-Einstieg | `TariffsPage.tsx` | `Nimm <Stufe>` → `/accounts/tags/new?tier=<tier>`; nicht angemeldet → Anmeldung mit `returnTo` |
 | Vertragstest | `test/tariffs-contract.test.ts` | Stufen, Preise, Laufzeiten, Feature-Texte identisch zu einem Fixture-Modell |
 | T4b (Folgeplan) | – | Startseite auf dasselbe Modell umstellen (eigener Plan in `apps/home-app`) |
 
@@ -470,7 +478,7 @@ bestehende API-Tests (`app-api.test.ts` u. a.) bleiben grün.
 | Navigation | `detail/DetailNav.tsx` | `Übersicht`, `Inhalte`, `Zugriff`, `Freigaben`, `Besitz`, `Einstellungen`; nicht zutreffende Punkte ausgeblendet |
 | Kennzahlen | `detail/Metrics.tsx`, `api/tags.ts` (`dashboard`) | eine Anfrage; heute Nullen, Karten blenden sich aus, wenn kein Wert |
 | **Struktur-Panels** | `detail/structure/structure.ts`, `StructurePanel.tsx`, `panels/*` | je TAG-Art die Elemente aus Kapitel 8; alle mit `data-structure="true"` und Badge „Struktur" |
-| Aktionen | `DetailHeader.tsx` | `Vorschau` → `/tags/{tagId}/preview` (Besitzer-Weg, Rendering-Spez. §2.2); `QR` lädt das SVG aus der Scan-Domain |
+| Aktionen | `DetailHeader.tsx` | `Vorschau` → `/accounts/tags/{tagId}/preview` (Besitzer-Weg, Rendering-Spez. §2.2); `QR` lädt das SVG aus der Scan-Domain |
 | Ändern/Löschen | `settings`-Tab, `api/tags.ts` | `PATCH` Name/Untertitel/Art-Felder; `DELETE` nur `draft` |
 | Tests | `detail/*.test.tsx` | Kopf-Chips, ausgeblendete Navigationspunkte, alle Panels je Art vorhanden, **keine** Inhalts-Requests |
 
@@ -507,7 +515,7 @@ bestehende API-Tests (`app-api.test.ts` u. a.) bleiben grün.
 | --- | --- |
 | Tests | `npm run test --workspace=@myqr24/tag-app`, `npx tsc -b`, `git diff --check` |
 | Deploy | `pwsh -NoProfile -File apps/tag-app/scripts/deploy-tag-app.ps1 -Target staging` (oder `npm run release:staging`); der Skriptweg prueft Gates, validiert die Bindings mit `--dry-run`, prueft die Migration und deployt Worker + Pages. Alternativ einzeln: Worker `wrangler deploy --config wrangler.app-api.toml --env staging`, SPA `npm run deploy:staging` |
-| Smoke | Skript `scripts/smoke-admin.mjs`: `/tags` ohne Sitzung → Anmelde-Redirect, `/tarife` 200, `/api/v1/tariffs` 200 mit `configVersion`, `/api/v1/tags` ohne Token `401`, fremdes TAG `404`, `/tag/{tagId}` unverändert 200; das Deploy-Skript wiederholt den Lauf bei Bedarf |
+| Smoke | Skript `scripts/smoke-admin.mjs`: `/accounts/tags` ohne Sitzung → Anmelde-Redirect, `/tarife` 200, `/api/v1/tariffs` 200 mit `configVersion`, `/api/v1/tags` ohne Token `401`, fremdes TAG `404`, `/tag/{tagId}` unverändert 200; das Deploy-Skript wiederholt den Lauf bei Bedarf |
 | Doku | `docs/40-Implementation/tag-app/STATUS.md` (Arbeitspakete, Evidenz), `apps/tag-app/doc/README.md` (Umsetzungsplan verlinken), Spezifikation §15 „Ist-Stand" nachziehen |
 | Abnahme | manuelle Liste Kapitel 10 |
 
@@ -644,13 +652,13 @@ Wegwerf-Aufwand.
 | API | `vitest` + `handleAppApiRequest` | Endpunkte inklusive Fehlerfälle und Header |
 | Schema | `vitest` + D1-Miniflare | Migration 0002, Constraints, Cascade |
 | E2E (manuell) | Staging-Browser | Sitzung, Assistent, Checkout, Vorschau |
-| Smoke (Skript) | Node | `/tags`-Redirect, `/tarife` 200, `/api/v1/tags` 401, fremdes TAG 404 |
+| Smoke (Skript) | Node | `/accounts/tags`-Redirect, `/tarife` 200, `/api/v1/tags` 401, fremdes TAG 404 |
 
 ### 9.2 Testfälle (Auszug)
 
 | ID | Fall | Stufe |
 | --- | --- | --- |
-| `TC-ADM-01` | `/tags` ohne Sitzung → `/auth/start?returnTo=/tags` | Unit + E2E |
+| `TC-ADM-01` | `/accounts/tags` ohne Sitzung → `/auth/start?returnTo=/tags` | Unit + E2E |
 | `TC-ADM-02` | `returnTo` mit fremdem Host wird verworfen | Unit |
 | `TC-ADM-03` | `state`-Mismatch beim Callback → keine Sitzung | Unit |
 | `TC-ADM-04` | `GET /api/v1/tags` liefert nur eigene TAGs, `counts` korrekt | API |
@@ -673,7 +681,7 @@ Wegwerf-Aufwand.
 | `TC-ADM-21` | `PAYMENT_MODE=manual` → Simulator `404`, Button „Freischaltung anfragen" | API + Unit |
 | `TC-ADM-22` | Alle Verwaltungsantworten `no-store` + `nosniff` | API |
 | `TC-ADM-23` | Migration 0002 erhält bestehende `tag_routing`-Werte | Schema |
-| `TC-ADM-24` | `public/_redirects` enthält `/tags/*`, keine exakten Rewrites | Unit |
+| `TC-ADM-24` | `public/_redirects` enthält `/accounts/tags/*`, keine exakten Rewrites | Unit |
 
 ### 9.3 Abdeckung der Akzeptanzkriterien
 
@@ -717,7 +725,7 @@ npx tsx apps/tag-app/scripts/smoke-admin.mjs --base https://app-staging.myqr24.c
 ```
 
 Erwartet: `/tarife` `200`, `/api/v1/tariffs` `200` mit `configVersion`, `/api/v1/tags` ohne Token
-`401`, `/tags` ohne Sitzung `200` (Shell) mit anschließendem Redirect, `/tag/{tagId}` unverändert.
+`401`, `/accounts/tags` ohne Sitzung `200` (Shell) mit anschließendem Redirect, `/tag/{tagId}` unverändert.
 
 ### 10.3 Reset
 
@@ -741,7 +749,7 @@ Worker-Version in Cloudflare auf die vorherige zurücksetzen; die Migration ist 
 
 | # | Risiko | Wirkung | Gegenmaßnahme |
 | --- | --- | --- | --- |
-| R1 | Pages normalisiert exakte 200-Rewrites auf `/` (bekannt aus `public/_redirects`) | Deep-Link `/tarife` landet auf `/` | Wildcard-Regeln (`/tags/*`), Test auf Staging in T1/T9 (E-11) |
+| R1 | Pages normalisiert exakte 200-Rewrites auf `/` (bekannt aus `public/_redirects`) | Deep-Link `/tarife` landet auf `/` | Wildcard-Regeln (`/accounts/tags/*`), Test auf Staging in T1/T9 (E-11) |
 | R2 | `tag_routing`-Neubau bricht bestehende Scans/Publish | Staging-Scan defekt | Kopie vor Migration, Vergleichstest `TC-ADM-23`, additive Spalten, Rollback nur Worker |
 | R3 | Session-Prüfung je Request erhöht Latenz | langsame Listen | 60-s-Cache (E-03), `Cache-Control` im Upstream beachtet |
 | R4 | Zwei Tarif-Renderer driften | unterschiedliche Preise in Startseite und App | `packages/tariff-model` + Vertragstest (`TC-ADM-14`, AC-TAG-26) |

@@ -185,15 +185,15 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
           {result.validUntil ? ` · gültig bis ${new Date(result.validUntil).toLocaleDateString("de-DE")}` : ""}
         </p>
         <div className="wizard-actions">
-          <Link className="button button-primary" to={`/tags/${result.tagId}`}>
+          <Link className="button button-primary" to={`/accounts/tags/${result.tagId}`}>
             TAG öffnen
           </Link>
           {result.status === "draft" && (
-            <Link className="button button-secondary" to="/zahlungen">
+            <Link className="button button-secondary" to="/accounts/payments">
               Zahlung abschließen
             </Link>
           )}
-          <Link className="button button-secondary" to="/tags/new">
+          <Link className="button button-secondary" to="/accounts/tags/new">
             Weiteren TAG anlegen
           </Link>
         </div>
@@ -334,7 +334,7 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
             {submitting ? "Wird angelegt …" : "TAG erstellen"}
           </button>
         )}
-        <Link className="button button-secondary" to="/tags">
+        <Link className="button button-secondary" to="/accounts/tags">
           Abbrechen
         </Link>
       </div>

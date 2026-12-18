@@ -635,7 +635,7 @@ Damit prüfbar: `entitlement.expiring` (30 Tage vor Ablauf), `expired` + 90 Tage
 | `/staging/payments` | letzte 20 Intents: Status, Produkt, Betrag, `simulation_case`, Event-Anzahl, Belegnummer |
 | Tarif-Sheet in der App | Kauf-Button heißt bei `PAYMENT_MODE=simulated` „Kaufen (Simulation)" |
 | Beleg | Nummer `SIM-JJJJ-NNNN`, Fußzeile `Simulierter Beleg – keine Zahlung erfolgt` |
-| Nach dem Erfolg | gleiche Zielseite wie im Echtbetrieb (`/tags/{id}`), Banner bleibt sichtbar |
+| Nach dem Erfolg | gleiche Zielseite wie im Echtbetrieb (`/accounts/tags/{id}`), Banner bleibt sichtbar |
 
 ### 12.8 Absicherung
 
