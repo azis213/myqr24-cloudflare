@@ -453,6 +453,7 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 | Links           | Burger (nur Gerät) → öffnet den Drawer                                                             |
 | Mitte           | Seitentitel der aktuellen Route (nicht in der Seitenleiste doppelt)                                   |
 | Rechts          | Umgebungs-Label (`Staging · TAG-App`), `Scanlist`, Konto-Menü (Anmelden bzw. E-Mail + Abmelden) |
+| Abmelden        | Beendet die Sitzung und wechselt zur **öffentlichen Startseite `/`** (nicht in die Anmeldung) |
 | Nicht vorhanden | globale Suche, Benachrichtigungsglocke (beides später; kein Platzhalter)                             |
 
 #### 4.2.1 Öffentliche Kopfzeile (`PublicHeader`)
@@ -1452,6 +1453,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-64 | Alle Routen unter `/accounts` liegen hinter **einer** Guard-Route; ohne Sitzung erscheint keine Verwaltung, sondern die Anmeldung mit `returnTo`. Entfernte Alt-Pfade (`/tags*`, `/zahlungen`, `/einstellungen`, `/benachrichtigungen`) fallen auf `/`; die TAG-Bereiche `settings`, `content`, `ownership` und `dashboard` zeigen eine Platzhalter-Vorschau mit TAG-ID und Rückweg | Unit-Test + Sichtprüfung |
 | AC-TAG-65 | TAG-Kopf (Name, Kennung, Status, Region, Stufe), Status-Hinweis und Tab-Leiste bleiben auf **allen** TAG-Bereichen sichtbar; die Tabs sind Links mit `aria-current="page"`, die Leiste ist sticky, `/preview` zeigt keine Tabs. Die Übersicht enthält nur die Struktur-Panels | Unit-Test (`TagLayout`, `TagOverview`) + Sichtprüfung |
 | AC-TAG-66 | Die öffentliche Kopfzeile zeigt `Meine Tags` (Link auf `/accounts/tags`) auf allen öffentlichen Seiten **außer** `/tag/{tagId}`; ohne Sitzung führt der Klick über die Guard-Route in die Anmeldung mit `returnTo`, mit Sitzung direkt in die Verwaltung. Die E-Mail bleibt Text, `Abmelden` bleibt | Unit-Test (`PublicHeader`) + Sichtprüfung |
+| AC-TAG-67 | `Abmelden` aus der Verwaltung (Kopfzeile, Seitenleiste oder Konto-Einstellungen) beendet die Sitzung und zeigt die öffentliche Startseite `/`; ein Fehler beim Beenden der IdP-Sitzung verhindert den Wechsel nicht | Unit-Test (`signOutToHome`) + Sichtprüfung |
 
 
 ---
@@ -1498,6 +1500,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.12    | 2026-12-18 | **Verwaltung unter `/accounts`:** `/accounts/tags(/new/{tagId}/preview/access)` sowie `/accounts/configurations`, `/accounts/messages` und `/accounts/payments`; eine Guard-Route schützt den gesamten `/accounts`-Baum. Alte Routen (`/tags*`, `/einstellungen`, `/benachrichtigungen`, `/zahlungen`, `/account/scans`, `/tags/scans`) sind ersatzlos entfernt. Neu: Platzhalter-Vorschauen für `content`, `ownership`, `settings` und `dashboard`; `_redirects` mit `/accounts/*` (4.3, AC-TAG-51/64) |
 | 1.13    | 2026-12-18 | **TAG-Layout mit dauerhaftem Kopf und Tabs:** `TagLayout` lädt den TAG einmal und zeigt Kopf, Status-Hinweis und Tab-Leiste auf allen Bereichen; Tabs sind Links mit `aria-current`, die Leiste ist sticky. `TagOverview` enthält nur noch die Struktur-Panels; `TagAccessPage` und die Platzhalter liefern nur ihren Inhalt. `/preview` bleibt ohne Tabs (7.1–7.3, 7.8, AC-TAG-65) |
 | 1.14    | 2026-12-18 | **Einstieg in die Verwaltung aus der öffentlichen Kopfzeile:** `PublicHeader` (aus `App.tsx` ausgelagert) zeigt `Meine Tags` → `/accounts/tags` auf allen öffentlichen Seiten außer `/tag/{tagId}` (E-01); ohne Sitzung übernimmt die Guard-Route die Anmeldung mit `returnTo`. Die E-Mail bleibt Text, `Abmelden` bleibt; Kopfzeile bricht mobil um (4.2.1, AC-TAG-66) |
+| 1.15    | 2026-12-18 | **Abmelden führt zur Startseite:** `signOutToHome` beendet die Sitzung und wechselt anschließend auf `/`; verwendet in Verwaltungs-Kopfzeile, Seitenleiste und Konto-Einstellungen. Ein IdP-Fehler blockiert den Wechsel nicht (4.2, AC-TAG-67) |
 
 
 

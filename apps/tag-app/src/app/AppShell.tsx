@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "../session/useSession";
+import { signOutToHome } from "../session/signOut";
 import { Sidebar } from "./Sidebar";
 import "../styles/shell.css";
 
@@ -22,9 +23,19 @@ export interface AppShellProps {
 export function AppShell({ title, children }: AppShellProps) {
   const { status, session, signOut } = useSession();
   const location = useLocation();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const sidebarRef = useRef<HTMLDivElement | null>(null);
+
+  /*
+   * Abmelden aus der Verwaltung führt zur öffentlichen Startseite. Ohne den
+   * Wechsel würde die Guard-Route sofort die Anmeldung anzeigen.
+   */
+  const leaveToHome = useCallback(
+    () => signOutToHome(signOut, () => navigate("/", { replace: true })),
+    [signOut, navigate],
+  );
 
   // Ein Seitenwechsel schließt den mobilen Drawer, sonst bliebe er über dem Inhalt.
   useEffect(() => {
@@ -73,7 +84,7 @@ export function AppShell({ title, children }: AppShellProps) {
         <p className="admin-title">{title}</p>
         <div className="admin-account">
           {signedIn ? (
-            <button className="admin-signout" onClick={() => void signOut()} type="button">
+            <button className="admin-signout" onClick={() => void leaveToHome()} type="button">
               Abmelden
             </button>
           ) : (
@@ -93,7 +104,7 @@ export function AppShell({ title, children }: AppShellProps) {
           }}
           ref={sidebarRef}
         >
-          <Sidebar email={signedIn ? email : undefined} onSignOut={() => void signOut()} />
+          <Sidebar email={signedIn ? email : undefined} onSignOut={() => void leaveToHome()} />
         </div>
         <main className="admin-main">{children}</main>
       </div>
