@@ -19,5 +19,13 @@
 - Neuer Test `apps/tag-app/test/design-tokens.test.ts` sichert Tokens,
   Font-Stack und das Fehlen von Altfarben ab.
 
+### Nachtrag: Buttons auf der TAG-Startseite
+
+- „NFC-TAG scannen" und „Testfälle öffnen" übernehmen die Blau-Füllung von
+  „QR-TAG scannen" (`--mq-blue-500`, Hover `--mq-blue-600`), weil transparente
+  Buttons auf dem Navy-Panel nicht lesbar waren.
+- Deaktivierte Buttons sind auf 55 % gedimmt (`cursor: not-allowed`); der
+  „bald"-Chip nutzt `--mq-blue-050` mit Navy-Text.
+
 Geplant: eigene TAG-Paletten (siehe `palettes/README.md`), danach Rückfluss in
 beide Apps als bewusster Schritt.

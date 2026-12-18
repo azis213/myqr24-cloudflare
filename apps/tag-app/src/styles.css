@@ -553,8 +553,28 @@ a {
   border: 1px solid var(--mq-border);
 }
 
-.button-secondary:hover {
+.button-secondary:hover:not(:disabled) {
   border-color: var(--mq-blue-500);
+}
+
+/*
+ * Sekundäre Buttons auf dunklen Markenflächen tragen dieselben Farben wie der
+ * Primärbutton „QR-TAG scannen". Transparent/Navy wäre dort nicht lesbar.
+ */
+.intro-panel .button-secondary {
+  color: var(--mq-on-accent);
+  background: var(--mq-blue-500);
+  border-color: var(--mq-blue-500);
+}
+
+.intro-panel .button-secondary:hover:not(:disabled) {
+  background: var(--mq-blue-600);
+  border-color: var(--mq-blue-600);
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .feature-bar {
@@ -1212,7 +1232,8 @@ a {
 .scan-badge {
   padding: 0.15rem 0.5rem;
   border-radius: 999px;
-  background: var(--mq-paper);
+  background: var(--mq-blue-050);
+  color: var(--mq-navy-900);
   font-size: 0.7rem;
   font-weight: 700;
 }

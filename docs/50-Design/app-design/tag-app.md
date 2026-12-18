@@ -46,7 +46,9 @@ Weitere Angleichungen:
 - Font-Stacks und Gewichte wie die home-app (700 statt 750/800, Monospace nur
   für Kennungen/URLs).
 - Buttons: primär Cyber Blue (Hover `--mq-blue-600`), sekundär transparent mit
-  `--mq-border`; die goldene Schaltfläche entfällt.
+  `--mq-border`; die goldene Schaltfläche entfällt. Auf dunklen Markenflächen
+  (Startseiten-Panel) tragen auch sekundäre Buttons die Blau-Füllung des
+  Primärbuttons; deaktivierte Buttons sind auf 55 % gedimmt.
 - Radien über `--radius-card`/`--radius-input`; Karten und Panels ohne Schatten.
 - Öffentliche Startseite: Navy-Panel mit Blueprint-Raster (24 px) und Cyan-Hairline.
 - Headline-Größen wie die home-app (`clamp(2rem, 5vw, 3.2rem)`).
