@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { RenderElementStyle, RenderTheme } from "./types";
+import { BRAND_PALETTE } from "./palette";
 import { isHexColor, asFiniteNumber } from "./values";
 
 /** Innenabstand je Element-Stil (`style.padding`). */
@@ -29,16 +30,18 @@ export function themeVariables(theme: RenderTheme | undefined): CSSProperties {
   const headingScale = asFiniteNumber(typography.headingScale);
   const bodySize = asFiniteNumber(typography.bodySize);
   const lineHeight = asFiniteNumber(typography.lineHeight);
+  // Ohne TAG-Theme gilt die Markenpalette (identisch mit den CSS-Tokens).
+  const palette = BRAND_PALETTE[dark ? "dark" : "light"].colors;
 
   return {
-    "--tag-bg": color(colors.background, dark ? "#17211b" : "#f5f7f3"),
-    "--tag-surface": color(colors.surface, dark ? "#222e26" : "#ffffff"),
-    "--tag-text": color(colors.text, dark ? "#edf4ee" : "#1c2820"),
-    "--tag-muted": color(colors.mutedText, dark ? "#bac8bd" : "#59675f"),
-    "--tag-heading": color(colors.heading, dark ? "#ffffff" : "#12372a"),
-    "--tag-accent": color(colors.accent, "#24543e"),
-    "--tag-accent-text": color(colors.accentText, "#ffffff"),
-    "--tag-border": color(colors.border, dark ? "#49594d" : "#dbe1da"),
+    "--tag-bg": color(colors.background, palette.background),
+    "--tag-surface": color(colors.surface, palette.surface),
+    "--tag-text": color(colors.text, palette.text),
+    "--tag-muted": color(colors.mutedText, palette.mutedText),
+    "--tag-heading": color(colors.heading, palette.heading),
+    "--tag-accent": color(colors.accent, palette.accent),
+    "--tag-accent-text": color(colors.accentText, palette.accentText),
+    "--tag-border": color(colors.border, palette.border),
     "--tag-heading-scale": headingScale && headingScale >= 0.8 && headingScale <= 1.5 ? headingScale : 1,
     "--tag-body-size": bodySize && bodySize >= 12 && bodySize <= 24 ? `${bodySize}px` : "1rem",
     "--tag-line-height": lineHeight && lineHeight >= 1 && lineHeight <= 2 ? lineHeight : 1.6,

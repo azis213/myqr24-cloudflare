@@ -18,6 +18,14 @@
   --mq-focus: #0066FF;
   --mq-danger: #B3261E;
   --mq-ok: #0E7A5F;
+  /* Semantische Flächen und Text auf Markenflächen (identisch mit der TAG-App). */
+  --mq-on-accent: #ffffff;
+  --mq-ok-050: #E3F4EE;
+  --mq-warn: #8A5B00;
+  --mq-warn-050: #FFF6DD;
+  --mq-info: #1A4C8B;
+  --mq-info-050: #E8F1FC;
+  --mq-danger-050: #FBEAE8;
 
   --radius-card: 14px;
   --radius-input: 10px;
@@ -339,7 +347,7 @@ a:hover {
 
 .btn-primary {
   background: var(--mq-blue-500);
-  color: #fff;
+  color: var(--mq-on-accent);
   border: 1px solid var(--mq-blue-500);
 }
 
@@ -401,13 +409,13 @@ a:hover {
   background-image:
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 24px),
     repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 24px);
-  color: #fff;
+  color: var(--mq-on-accent);
   border-top: 2px solid var(--mq-cyan-400);
 }
 
 .section-closing h2,
 .section-closing a {
-  color: #fff;
+  color: var(--mq-on-accent);
 }
 
 .section-closing .lead {
@@ -415,7 +423,7 @@ a:hover {
 }
 
 .section-closing .btn-secondary {
-  color: #fff;
+  color: var(--mq-on-accent);
   border-color: rgba(255, 255, 255, 0.4);
 }
 
@@ -508,7 +516,7 @@ a:hover {
   overflow: hidden;
   display: grid;
   place-items: center;
-  background: #fff;
+  background: var(--mq-surface);
   border: 1px solid var(--mq-border);
   border-radius: var(--radius-card);
   padding: var(--space-3);

@@ -696,6 +696,11 @@ Einbindung:
 | `--mq-focus` | `#0066FF` | Fokusring |
 | `--mq-danger` | `#B3261E` | Fehler, Sperren |
 | `--mq-ok` | `#0E7A5F` | aktiv, freigegeben (Semantik bleibt grün) |
+| `--mq-on-accent` | `#FFFFFF` | Text auf Markenflächen (Navy, Blau, Violett) |
+| `--mq-ok-050` | `#E3F4EE` | Fläche zu „aktiv/freigegeben" |
+| `--mq-warn` / `--mq-warn-050` | `#8A5B00` / `#FFF6DD` | Hinweise, ausstehende Schritte |
+| `--mq-info` / `--mq-info-050` | `#1A4C8B` / `#E8F1FC` | neutrale Information |
+| `--mq-danger-050` | `#FBEAE8` | Fläche zu Fehlern und Sperren |
 
 Kontrast (WCAG 2.2 AA, ≥ 4.5:1 auf Weiß): Navy 15,6 · Blau 4,8 · Violett 7,1 · Sekundärtext 5,4 · OK 5,0.
 Cyan (`#00F2FE`) erreicht auf Weiß nur ~1,2:1 und ist deshalb **ausschließlich** Dekoration (Linien, Glow), nie Text oder Fläche mit Text.

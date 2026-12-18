@@ -21,19 +21,19 @@
   flex-direction: column;
   gap: 0.5rem;
   padding: 1rem;
-  border: 1px solid #dbe1da;
-  border-radius: 1rem;
-  background: #fff;
+  border: 1px solid var(--mq-border);
+  border-radius: var(--radius-card);
+  background: var(--mq-surface);
 }
 
 .tariff-card[data-recommended="true"] {
-  border-color: #24543e;
-  box-shadow: 0 0 0 1px #24543e inset;
+  border-color: var(--mq-blue-600);
+  border-width: 2px;
 }
 
 .tariff-card[data-selected="true"] {
-  border-color: #12372a;
-  box-shadow: 0 0 0 2px #12372a inset;
+  border-color: var(--mq-navy-900);
+  border-width: 2px;
 }
 
 .tariff-card header {
@@ -46,14 +46,14 @@
 .tariff-card h3 {
   margin: 0;
   font-size: 1.05rem;
-  color: #12372a;
+  color: var(--mq-navy-900);
 }
 
 .tariff-badge {
   padding: 0.1rem 0.4rem;
   border-radius: 999px;
-  background: #12372a;
-  color: #fff;
+  background: var(--mq-navy-900);
+  color: var(--mq-on-accent);
   font-size: 0.65rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -66,20 +66,20 @@
   gap: 0.35rem;
   font-size: 1.6rem;
   font-weight: 700;
-  color: #18221d;
+  color: var(--mq-text);
 }
 
 .tariff-price span {
   font-size: 0.75rem;
   font-weight: 400;
-  color: #66766a;
+  color: var(--mq-text-2);
 }
 
 .tariff-term,
 .tariff-renewal {
   margin: 0;
   font-size: 0.8rem;
-  color: #66766a;
+  color: var(--mq-text-2);
 }
 
 .tariff-features {
@@ -92,11 +92,11 @@
 }
 
 .tariff-feature {
-  color: #2c3a31;
+  color: var(--mq-text);
 }
 
 .tariff-feature--off {
-  color: #8d6b63;
+  color: var(--mq-text-2);
 }
 
 .tariff-action {
@@ -104,10 +104,10 @@
   display: inline-flex;
   justify-content: center;
   padding: 0.5rem 0.75rem;
-  border: 1px solid #12372a;
+  border: 1px solid var(--mq-navy-900);
   border-radius: 999px;
-  background: #fff;
-  color: #12372a;
+  background: var(--mq-surface);
+  color: var(--mq-navy-900);
   font: inherit;
   font-weight: 600;
   text-decoration: none;
@@ -116,30 +116,30 @@
 
 .tariff-action:hover,
 .tariff-action:focus-visible {
-  background: #eef3ee;
+  background: var(--mq-blue-050);
 }
 
 .tariff-action.is-selected {
-  background: #12372a;
-  border-color: #12372a;
-  color: #fff;
+  background: var(--mq-navy-900);
+  border-color: var(--mq-navy-900);
+  color: var(--mq-on-accent);
 }
 
 .tariff-note {
   margin: 0;
   font-size: 0.78rem;
-  color: #66766a;
+  color: var(--mq-text-2);
 }
 
 .tariff-matrix {
-  border-top: 1px solid #e3e9e3;
+  border-top: 1px solid var(--mq-border);
   padding-top: 0.5rem;
 }
 
 .tariff-matrix > summary {
   cursor: pointer;
   font-weight: 600;
-  color: #24543e;
+  color: var(--mq-blue-600);
 }
 
 .tariff-matrix-scroll {
@@ -156,19 +156,19 @@
 .tariff-matrix th,
 .tariff-matrix td {
   padding: 0.35rem 0.5rem;
-  border-bottom: 1px solid #eef3ee;
+  border-bottom: 1px solid var(--mq-blue-050);
   text-align: left;
   vertical-align: top;
 }
 
 .tariff-matrix thead th {
-  color: #66766a;
+  color: var(--mq-text-2);
   font-weight: 600;
 }
 
 .tariff-matrix-group th {
-  background: #f3f6f3;
-  color: #3d4a42;
+  background: var(--mq-blue-050);
+  color: var(--mq-text-2);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-size: 0.7rem;

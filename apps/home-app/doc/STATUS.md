@@ -7,6 +7,10 @@ liegt jetzt bei der App: [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../tag
 Kapitel 12 dieser Spezifikation ist nur noch eine Kurzfassung mit Verweis; die Preisleiter der
 Startseite und die Matrix bleiben hier führend.
 
+**Gestaltung:** Farben, Typografie und Formen sind zentral dokumentiert in
+[`docs/50-Design/app-design/`](../../../docs/50-Design/app-design/README.md)
+(`tokens.md`, `home-app.md`). Die App führt ihre Kopie in `src/styles/site.css`.
+
 ## Umgebung
 
 | Umgebung | Seite | Projekt | Branch | Index |

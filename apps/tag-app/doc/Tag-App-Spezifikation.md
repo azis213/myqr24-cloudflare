@@ -1301,6 +1301,29 @@ Die Dateinamen sind mit der home-app identisch (`apps/home-app/public/brand/`). 
 Änderungen sind immer ein Deploy; liegen Icons im `APP_SHELL` des Service Workers, wird
 dabei der `CACHE_NAME` erhöht.
 
+### 14.2 Gestaltung: Farben, Schriften, Form
+
+Die TAG-App nutzt seit 2026-12-18 dieselbe Marke wie die home-app. Verbindliche Quelle
+ist [`docs/50-Design/app-design/tokens.md`](../../../docs/50-Design/app-design/tokens.md);
+die Designbeschreibung der App liegt in
+[`docs/50-Design/app-design/tag-app.md`](../../../docs/50-Design/app-design/tag-app.md).
+
+- **Farben:** Deep Navy `#0A2540`, Cyber Blue `#0066FF`/`#0052CC`, Blue 050 `#EAF2FF`,
+  Scan Cyan `#00F2FE` (nur dekorativ), Digital Purple `#7B2CBF`, Paper `#F4F7FC`,
+  Text `#0F1B2D`, Sekundärtext `#5A6B84`, Rahmen `#DCE4F0`; Semantik `ok/warn/info/danger`
+  mit `-050`-Flächen. Gold und Grün der ersten Fassung entfallen.
+- **Schriften:** `Inter` für Text und Überschriften, `JetBrains Mono` für Kennungen,
+  URLs und Codes. Beide Apps nutzen denselben Stack ohne Webfont-Download.
+- **Form:** Radien 14 px (Karten) und 10 px (Buttons/Eingaben), Chips als Pille,
+  Kanten statt Schatten, Blueprint-Raster auf dunklen Markenflächen.
+- **Wortmarke:** Icon (`/qr-icon-192.png`) plus `my`/`QR24` im Verlauf Blau → Violett,
+  mit einfarbigem Fallback und `forced-colors`-Regel.
+- **TAG-Themes behalten Vorrang:** `--mq-*` (App) → `BRAND_PALETTE` (Standard) →
+  `RenderTheme.colors` (Nutzdaten) → Element-Overrides. Eigene TAG-Paletten folgen
+  später (`docs/50-Design/app-design/palettes/`).
+- **Absicherung:** `test/design-tokens.test.ts` prüft Token-Werte, Font-Stack,
+  TS-Palette und das Fehlen der Altfarben.
+
 ---
 
 ## 15. Umsetzungsetappen
@@ -1392,6 +1415,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-60 | WLAN-QR-Codes werden als eigener Typ erkannt (SSID, Sicherheit, versteckt, `hasPassword`); das Passwort wird **nicht** gespeichert, nur im Ergebnis-Screen kopierbar; kein Auto-Connect | Unit-Test + manuell |
 | AC-TAG-61 | Die App enthält genau fünf Icon-Dateien mit den zentralen Namen (`qr-icon-192.png`, `qr-icon-512.png`, `qr-icon-1024.png`, `apple-touch-icon-180.png`, `maskable-512.png`); Manifest deklariert 192/512 als `any` und `maskable` als `maskable`, Favicon ist `qr-icon-192.png` | Unit-Test (`test/pwa-manifest.test.ts`) |
 | AC-TAG-62 | Im App-Verzeichnis liegen **keine** Design-Vorlagen und **kein** Icon-Generierungsskript; `npm run icons:check` meldet die App als aktuell | Repo-Prüfung |
+| AC-TAG-63 | Farben und Schriften entsprechen der Marke der home-app: `test/design-tokens.test.ts` bestätigt die Token-Werte, den Font-Stack, die Gleichheit mit `BRAND_PALETTE` und das Fehlen von Grün/Gold; Wortmarke zeigt Icon + Verlauf | Unit-Test + Sichtprüfung |
 
 
 ---
@@ -1434,6 +1458,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.8     | 2026-12-17 | **Sammlung als Favoritenliste:** neue Gruppe MEINE SAMMLUNG (`Meine Scans`, `Scan hinzufügen`), Pfade `/accounts/collections/scans(/new)`; beliebige URL/Scan-Text 1…255 Zeichen ohne Prüfung, stabile `id`, Limit 500 mit `used`/`limit`; Übernahme aus dem Cache nur noch in der Sammlung (Scanlist zeigt „Scans verwalten: Login/Meine Sammlung“); TAG-Löschung entfernt nichts mehr, sondern markiert `reachable=false`; Migration 0006 `account_collection_entries` (3.6–3.8, 4.1, 4.3, 11, 13, AC-TAG-50…54, D-73/D-74) |
 | 1.9     | 2026-12-17 | **Kamera-Scanner:** `/scanner` als Lazy-Chunk (Scanner + `jsQR` erst beim Aufruf), großer Startseiten-Button „QR-TAG scannen", NFC deaktiviert; **jeder** Scan landet zuerst im Cache (`scans` für TAGs ohne Modus, neuer Store `captures` für fremde Links/Text/WLAN), Optionen „automatisch in Sammlung" (grau ohne Login) und „Position merken" (lokal, nie API), WLAN-QR als eigener Typ ohne Passwort-Speicherung, „TAG speichern" inkl. Login-Rückweg, fremde Links im neuen Tab (3.6, 3.9, 4.1, 4.3, 11, 13, AC-TAG-55…60, D-75…77) |
 | 1.10    | 2026-12-18 | **Icons zentralisiert und umbenannt:** Design-Master, `make-icons.mjs` (Erzeugung) und `sync-icons.mjs` (Verteilung + `--check`) liegen in `docs/50-Design/app-icons`; die App enthält nur die generierten PNGs. `qr-icon.png` → `qr-icon-1024.png`, Dateinamen identisch zur home-app, Manifest mit `maskable`, Service-Worker-Cache `v7` (14.1, AC-TAG-61/62) |
+| 1.11    | 2026-12-18 | **Marke der home-app übernommen:** Farben (Deep Navy/Cyber Blue/Scan Cyan/Digital Purple), Font-Stack und Formregeln identisch; Gold und Grün entfallen, semantische Tokens `ok/warn/info/danger` ergänzt; Wortmarke mit Icon und Verlauf; `rendering/palette.ts` als Standardpalette und Andockpunkt für spätere TAG-Paletten; Design-Doku in `docs/50-Design/app-design` (14.2, AC-TAG-63) |
 
 
 

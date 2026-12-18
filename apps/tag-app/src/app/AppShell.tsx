@@ -65,7 +65,10 @@ export function AppShell({ title, children }: AppShellProps) {
           <span className="visually-hidden">Navigation</span>
         </button>
         <Link className="admin-brand" to={signedIn ? "/tags" : "/"}>
-          myQR24
+          <img className="admin-brand-icon" src="/qr-icon-192.png" width={24} height={24} alt="" />
+          <span>
+            my<span className="brand-accent">QR24</span>
+          </span>
         </Link>
         <p className="admin-title">{title}</p>
         <div className="admin-account">

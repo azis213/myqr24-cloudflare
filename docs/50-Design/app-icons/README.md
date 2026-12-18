@@ -4,6 +4,10 @@ Dieser Ordner ist die **einzige Quelle** für die App-Icons von TAG-App und home
 Die Anwendungen enthalten ausschließlich die generierten PNGs in ihrem `public/` und
 kennen weder Design-Vorlagen noch Generierungsschritte.
 
+**Siehe auch:** Farben, Typografie und Formen liegen in
+[`../app-design/`](../app-design/README.md). Icons und Gestaltung bleiben getrennt:
+hier entstehen die Bilder, dort die Markenregeln.
+
 ## Aufbau
 
 ```text

@@ -35,6 +35,7 @@
 | Vault | typisierte öffentliche Blöcke: Hero, Text, Callout, Galerie, Dokumente und externer Link; Hochzeits-Fixtures mit Tabs und Einzelbild-Öffnung | nur nicht sensible Staging-Daten; keine private Sichtbarkeitsentscheidung im Client |
 | Hochzeits-Demo | `trauung1` mit Galerie, Speisekarte, Einladung, angekündigtem Dankeschön und lokaler Zugangscode-/Upload-UX; `fest2026` ohne Gastuploads; `menue202` als Dokumentvariante | Zugangscode wird nicht geprüft, Uploads leben nur im Browser, Download- und Löschrechte sind nicht serverseitig autorisiert |
 | PWA | Manifest, Icon, Produktions-Service-Worker, minimaler Shell-Cache und Installationsstatus im Footer jeder Seite (`InstallStatus`, Anleitung plattformspezifisch für Desktop, Android und iOS) | keine Offline-Tag-Daten oder privaten Cache-Inhalte |
+| Gestaltung | Farben, Schriften und Formen wie die home-app (2026-12-18): Tokens in `src/styles.css`, Standardpalette in `rendering/palette.ts`, Doku in `docs/50-Design/app-design` | TAG-Themes aus Nutzdaten behalten Vorrang; eigene TAG-Paletten folgen |
 | Staging-Pages | `app-staging.myqr24.com` ist eine Worker-Custom-Domain (`app-edge`): PWA und `/api/*` same-origin, kein CORS | weitere Custom Domains müssen bewusst ergänzt werden |
 | API / Owner / weitere Features | nicht vorhanden | als `planned` geführt |
 

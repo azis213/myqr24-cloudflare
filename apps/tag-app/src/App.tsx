@@ -54,10 +54,10 @@ function AppHeader() {
   return (
     <header className="app-header">
       <Link className="brand" to="/" aria-label="myQR24 Startseite">
-        <span className="brand-mark" aria-hidden="true">
-          QR
+        <img className="brand-mark" src="/qr-icon-192.png" width={32} height={32} alt="" />
+        <span>
+          my<span className="brand-accent">QR24</span>
         </span>
-        <span>myQR24</span>
       </Link>
       <nav className="app-nav" aria-label="Hauptnavigation">
         <Link className="app-nav-link" to="/scanlist">Scanlist</Link>
