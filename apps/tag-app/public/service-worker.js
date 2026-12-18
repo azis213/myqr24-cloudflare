@@ -1,4 +1,4 @@
-const CACHE_NAME = "myqr24-tag-app-shell-v5";
+const CACHE_NAME = "myqr24-tag-app-shell-v7";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",

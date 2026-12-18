@@ -100,7 +100,7 @@ function header(site: Site, path: string): string {
   return `<header class="site-header">
   <div class="wrap header-inner">
     <a class="brand" href="/de/" aria-label="myQR24 Startseite">
-      <img src="/brand/icon.svg" width="28" height="28" alt="" />
+      <img src="/brand/qr-icon-192.png" width="32" height="32" alt="" />
       ${brandMarkup()}
     </a>
     <nav class="site-nav" aria-label="Hauptnavigation">
@@ -135,7 +135,7 @@ function footer(site: Site): string {
   return `<footer class="site-footer">
   <div class="wrap footer-inner">
     <div class="footer-brand">
-      <img src="/brand/icon.svg" width="28" height="28" alt="" />
+      <img src="/brand/qr-icon-192.png" width="32" height="32" alt="" />
       ${brandMarkup()}
       <span class="brand-sub">QR Scanner &amp; Generator</span>
       <p>NFC- und QR-TAGs mit Inhalten, die sich ändern lassen – einmalig bezahlt, ohne Abo.</p>
@@ -185,7 +185,6 @@ export function layout({
 ${robots}
 ${canonical}
 <meta name="theme-color" content="#0A2540" />
-<link rel="icon" href="/brand/icon.svg" type="image/svg+xml" />
 <link rel="icon" href="/brand/qr-icon-192.png" sizes="192x192" type="image/png" />
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon-180.png" />
 <link rel="manifest" href="/manifest.webmanifest" />

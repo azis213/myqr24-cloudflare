@@ -75,7 +75,7 @@ Die Shell-Testdaten umfassen nur:
  /service-worker.js
 ```
 
-Diese Ressourcen entsprechen dem Service-Worker-Cache `myqr24-tag-app-shell-v5`. `qr-icon.png` (1024×1024, ~123 KB) gehört bewusst **nicht** dazu: Die Datei bleibt als Ableitungsquelle im Deployment und ist unter `/qr-icon.png` abrufbar, wird aber nicht vorab gecacht. API-Daten, Tag-Views, persönliche Daten und private Medien sind keine Shell-Testdaten.
+Diese Ressourcen entsprechen dem Service-Worker-Cache `myqr24-tag-app-shell-v7`. `qr-icon.png` (1024×1024, ~291 KB) gehört bewusst **nicht** dazu: Die Datei bleibt als Ableitungsquelle im Deployment und ist unter `/qr-icon.png` abrufbar, wird aber nicht vorab gecacht. API-Daten, Tag-Views, persönliche Daten und private Medien sind keine Shell-Testdaten.
 
 Für die Installierbarkeit gelten zusätzlich diese Prüfwerte (`test/20-test-staging/check-pwa-installability.ps1`):
 
@@ -84,7 +84,7 @@ Für die Installierbarkeit gelten zusätzlich diese Prüfwerte (`test/20-test-st
 | `/manifest.webmanifest` | `200`, `Content-Type: application/manifest+json`, `Cache-Control: no-cache` |
 | `id` | `"/"` — identisch zum historischen impliziten Wert `https://app-staging.myqr24.com/` |
 | `start_url` | `/?source=pwa`, liegt innerhalb `scope: "/"` |
-| Icons | `192x192` und `512x512` als echte PNGs (Breite/Höhe aus dem IHDR-Kopf) |
+| Icons | `192x192` und `512x512` als echte PNGs (Breite/Höhe aus dem IHDR-Kopf), zusätzlich eine `maskable`-Fassung in `512x512` ohne Alpha-Kanal |
 | `/service-worker.js` | `200`, JavaScript, `Service-Worker-Allowed: /` |
 | Startseite | `<link rel="manifest">`, `apple-touch-icon`, Favicon `/qr-icon-192.png` |
 

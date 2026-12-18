@@ -16,8 +16,8 @@
   Cache-Control: no-cache
   Service-Worker-Allowed: /
 
-# Icons aendern sich nur mit einem Deploy. `qr-icon.png` ist die Quelldatei
-# (1024x1024) und wird nicht vorab gecacht, bleibt aber abrufbar.
+# Icons aendern sich nur mit einem Deploy. Quelle ist der Design-Master
+# (1024x1024); erzeugt mit `node scripts/make-icons.mjs`.
 /qr-icon.png
   Cache-Control: public, max-age=604800
 
@@ -25,4 +25,10 @@
   Cache-Control: public, max-age=604800
 
 /qr-icon-512.png
+  Cache-Control: public, max-age=604800
+
+/maskable-512.png
+  Cache-Control: public, max-age=604800
+
+/apple-touch-icon-180.png
   Cache-Control: public, max-age=604800

@@ -176,16 +176,20 @@ Tokens in `src/styles/site.css`; die Wortmarke „my**QR24**" trägt den Verlauf
 per `background-clip: text` (einfarbiger Fallback inklusive), Hero und Abschluss-Sektion
 zeigen das Blueprint-Raster, die Startseite nummeriert ihre Kapitel `01 | …`.
 
-Design-Quelle für alle Icons ist `assets/Desing/MyQR24_APP_ICON.jpeg`; daraus entsteht
-`public/brand/icon.svg`. Nach einer Änderung daran:
+Design-Quelle für alle Icons ist `assets/Desing/MyQR24_APP_ICON_1024.png` – derselbe
+Master wie in der TAG-App. Es gibt bewusst **kein** `icon.svg`: Header und Footer nutzen
+`/brand/qr-icon-192.png` (32 px), damit überall dasselbe Motiv erscheint. Nach einer
+Änderung am Master:
 
 ```pwsh
 npm run brand:assets --workspace=@myqr24/home-app
 ```
 
-Das erzeugt `qr-icon-192.png`, `qr-icon-512.png`, `apple-touch-icon-180.png` und
-`app-icon-1024.png` neu (nutzt `sharp`). Es ist **kein** Build-Schritt: die PNGs liegen im
-Repository, Vite kopiert `public/` beim Build nur nach `dist/`.
+Das erzeugt `qr-icon-192.png`, `qr-icon-512.png`, `apple-touch-icon-180.png`,
+`maskable-512.png` und `app-icon-1024.png` neu (nutzt `sharp`; die Kachelgrenzen werden
+aus dem Alpha-Kanal gemessen). Es ist **kein** Build-Schritt: die PNGs liegen im
+Repository, Vite kopiert `public/` beim Build nur nach `dist/`. `/brand/*` wird mit
+7 Tagen Cache ausgeliefert (feste Dateinamen, deshalb kein `immutable`).
 
 ## Deploy-Skripte
 

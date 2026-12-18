@@ -123,7 +123,7 @@ ${site.noindex ? "  X-Robots-Tag: noindex, nofollow\n" : ""}
   Cache-Control: public, max-age=31536000, immutable
 
 /brand/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=604800
 
 /de/*
   Cache-Control: public, max-age=0, must-revalidate
@@ -184,6 +184,7 @@ function manifestFor(): string {
       icons: [
         { src: "/brand/qr-icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
         { src: "/brand/qr-icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+        { src: "/brand/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       ],
     },
     null,

@@ -14,6 +14,7 @@ Skript prueft deshalb Inhalte statt Statuscodes:
 * jedes Icon ist ein echtes PNG mit den im Manifest deklarierten Massen
   (Breite/Hoehe werden aus dem IHDR-Kopf gelesen, nicht aus dem Dateinamen),
 * mindestens ein Icon hat 192x192 und eines 512x512,
+* ein `maskable`-Icon ist deklariert und hat keinen Alpha-Kanal,
 * `/service-worker.js` wird als JavaScript ausgeliefert und enthaelt `CACHE_NAME`,
 * `/` referenziert Manifest und Apple-Touch-Icon.
 
@@ -82,8 +83,10 @@ function Get-PngDimensions {
 
     $width = [int]$Bytes[16] * 16777216 + [int]$Bytes[17] * 65536 + [int]$Bytes[18] * 256 + [int]$Bytes[19]
     $height = [int]$Bytes[20] * 16777216 + [int]$Bytes[21] * 65536 + [int]$Bytes[22] * 256 + [int]$Bytes[23]
+    # Farbtyp steht im IHDR an Byte 25: 0 Graustufen, 2 RGB, 3 Palette, 4 Graustufen+Alpha, 6 RGBA.
+    $colorType = [int]$Bytes[25]
 
-    return [pscustomobject]@{ Width = $width; Height = $height }
+    return [pscustomobject]@{ Width = $width; Height = $height; ColorType = $colorType }
 }
 
 function New-EmptyResponse {
@@ -271,12 +274,27 @@ function Invoke-PwaCheck {
                         Write-Host "  Icon $($icon.src): $($dimensions.Width)x$($dimensions.Height) echtes PNG" -ForegroundColor Green
                     }
                 }
+
+                if (([string]$icon.purpose) -match 'maskable' -and $dimensions.ColorType -eq 6) {
+                    $problems.Add(
+                        "Icon $($icon.src): maskable mit Alpha-Kanal - Android maskiert sonst ueber schwarzem Grund"
+                    )
+                }
             }
 
             foreach ($size in $requiredIconSizes) {
                 if ($declaredSizes -notcontains $size) {
                     $problems.Add("Manifest: Icon $size fehlt (Chrome verlangt 192 und 512)")
                 }
+            }
+
+            $maskableIcons = @($icons | Where-Object { ([string]$_.purpose) -match 'maskable' })
+
+            if ($maskableIcons.Count -eq 0) {
+                $warnings.Add('Manifest: kein purpose "maskable" - runde Launcher setzen das Icon auf eigenen Hintergrund')
+            }
+            else {
+                Write-Host "  Manifest: $($maskableIcons.Count) maskable-Icon(s) deklariert" -ForegroundColor Green
             }
         }
     }

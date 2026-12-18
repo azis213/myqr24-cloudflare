@@ -1,50 +1,159 @@
 #!/usr/bin/env node
 /**
- * Erzeugt die PNG-Fassungen der Marke aus `public/brand/icon.svg`.
+ * Erzeugt die Marken-PNGs der home-app aus dem Design-Master.
  *
- * Die PNGs sind eingecheckt; der Build kopiert sie nur. Dieses Skript läuft
- * deshalb **nicht** im Build, sondern nur nach einer Änderung am SVG:
+ * Master: `assets/Desing/MyQR24_APP_ICON_1024.png`
+ *   – quadratisch mit Alpha; die abgerundete Kachel füllt die Datei nahezu
+ *     vollständig. Die Kachelgrenzen werden aus dem Alpha-Kanal **gemessen**
+ *     (keine festen Pixelwerte), damit ein neuer Export nicht beschnitten wird.
+ *     Es ist dieselbe Datei wie in der TAG-App.
  *
- *   npm run brand:assets --workspace=@myqr24/home-app
+ * Ausgaben in `public/brand/` (im Build unverändert nach `dist/brand/` kopiert):
  *
- * Erzeugt werden die Installationsgrößen (192/512), das Apple-Touch-Icon (180),
- * die Quelldatei für Presse/OG (1024) und optional eine Maskable-Fassung mit
- * Safe-Zone. `sharp` wird aus dem Workspace-Root aufgelöst (dort über
- * `wrangler` vorhanden).
+ *   qr-icon-192.png          Favicon, Kopfzeile/Footer, Manifest `any`
+ *   qr-icon-512.png          Manifest `any`
+ *   apple-touch-icon-180.png iOS-Homescreen, ohne Alpha
+ *   maskable-512.png         Android-Maske: Motiv auf 80 %, ohne Alpha
+ *   app-icon-1024.png        Quelle/Pressemappe, nicht im Seitenaufruf
+ *
+ * Kein Vektor: `icon.svg` gibt es bewusst nicht mehr, damit Header und
+ * App-Icon dasselbe Motiv zeigen.
+ *
+ * Gleiche Logik wie `apps/tag-app/scripts/make-icons.mjs` – beide Apps müssen
+ * dieselben Dateien erzeugen.
+ *
+ * Aufruf:
+ *   npm run brand:assets
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 
 import { APP_ROOT } from "../src/site.ts";
 
+const MASTER = join(APP_ROOT, "assets", "Desing", "MyQR24_APP_ICON_1024.png");
 const BRAND = join(APP_ROOT, "public", "brand");
 
-interface Target {
-  file: string;
-  size: number;
+/** Randfarbe für flachgelegte Fassungen (iOS/Maskable). */
+const BACKDROP = "#0A2540";
+/** Motivgröße im maskable-Icon. */
+const MASKABLE_SCALE = 0.8;
+/** PNG-Ausgabe: verlustfrei, maximale Kompression. */
+const PNG_OPTIONS = { compressionLevel: 9, effort: 10 };
+/** Alpha-Schwelle, ab der ein Pixel als Motiv gilt. */
+const ALPHA_THRESHOLD = 8;
+
+interface Bounds {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 }
 
-const TARGETS: Target[] = [
-  { file: "qr-icon-192.png", size: 192 },
-  { file: "qr-icon-512.png", size: 512 },
-  { file: "apple-touch-icon-180.png", size: 180 },
-  { file: "app-icon-1024.png", size: 1024 },
-];
+/** Misst die Kachel über den Alpha-Kanal (Bounding-Box). */
+async function tileBounds(buffer: Buffer): Promise<Bounds> {
+  const { data, info } = await sharp(buffer)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
 
-const svg = await readFile(join(BRAND, "icon.svg"));
+  const { width, height, channels } = info;
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
 
-for (const target of TARGETS) {
-  /* density 72 = 192 px aus dem 192er-viewBox; höhere Ziele skalieren mit. */
-  const density = Math.round((72 * target.size) / 192);
-  const png = await sharp(svg, { density })
-    .resize(target.size, target.size)
-    .png({ compressionLevel: 9 })
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const alpha = data[(y * width + x) * channels + 3] ?? 0;
+
+      if (alpha > ALPHA_THRESHOLD) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxX < 0) {
+    throw new Error("Der Master ist vollständig transparent – falsche Datei?");
+  }
+
+  return { left: minX, top: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+}
+
+const master = await readFile(MASTER);
+const bounds = await tileBounds(master);
+
+console.log(
+  `  Master ${bounds.width}x${bounds.height} px, Rand links ${bounds.left} / oben ${bounds.top}`,
+);
+
+/** Kachel ohne transparenten Rand. */
+const tile = () => sharp(master).extract(bounds);
+
+/** Ganze Datei, proportional in ein Quadrat (transparente Ränder bleiben). */
+const full = (size: number) =>
+  sharp(master).resize(size, size, {
+    fit: "contain",
+    background: { r: 0, g: 0, b: 0, alpha: 0 },
+  });
+
+/**
+ * Opaquer Hintergrund aus dem eigenen Motiv: unscharf hochskaliert, damit die
+ * transparenten Kachelecken ohne harten Farbrand gefüllt werden.
+ */
+async function backdrop(size: number, sigma: number): Promise<Buffer> {
+  return sharp(master)
+    .flatten({ background: BACKDROP })
+    .extract(bounds)
+    .resize(size, size)
+    .blur(sigma)
     .toBuffer();
-
-  await writeFile(join(BRAND, target.file), png);
-  console.log(`  ${target.file}  ${(png.byteLength / 1024).toFixed(1)} KB`);
 }
+
+async function write(name: string, pipeline: Sharp): Promise<void> {
+  const buffer = await pipeline.png(PNG_OPTIONS).toBuffer();
+
+  await writeFile(join(BRAND, name), buffer);
+  console.log(`  ${name.padEnd(26)} ${(buffer.byteLength / 1024).toFixed(1)} KB`);
+}
+
+/* Manifest-Icons und Kopfzeile: Kachel mit transparenten Ecken, Alpha bleibt. */
+for (const size of [192, 512]) {
+  await write(`qr-icon-${size}.png`, full(size));
+}
+
+/* Quelle und Pressemappe: Master 1:1, nur neu komprimiert. */
+await write("app-icon-1024.png", sharp(master));
+
+/* iOS: ohne Alpha, Ecken mit weichem Eigenmotiv gefüllt. */
+const appleSize = 180;
+await write(
+  "apple-touch-icon-180.png",
+  sharp(await backdrop(appleSize, 15))
+    .composite([{ input: await tile().resize(appleSize, appleSize).toBuffer() }])
+    .removeAlpha(),
+);
+
+/* Android-Maske: Motiv auf 80 %, zentriert, ohne Alpha. */
+const maskSize = 512;
+const inner = Math.round(maskSize * MASKABLE_SCALE);
+const offset = Math.round((maskSize - inner) / 2);
+
+await write(
+  "maskable-512.png",
+  sharp(await backdrop(maskSize, 40))
+    .composite([
+      {
+        input: await tile().resize(inner, inner).toBuffer(),
+        left: offset,
+        top: offset,
+      },
+    ])
+    .removeAlpha(),
+);
 
 console.log("Marken-PNGs neu erzeugt.");

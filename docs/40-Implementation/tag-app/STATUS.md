@@ -115,6 +115,18 @@ Nach dem Entfernen des Launcher-Icons bot Chrome weder „App installieren" noch
 
 **Nachweis (2026-12-09):** `npm run deploy:staging` grün, `_headers` mitdeployt. `check-pwa-installability.ps1` meldet für `https://app-staging.myqr24.com` und `https://myqr24-staging-test-pwa.pages.dev` jeweils `OK`; Manifest `Content-Type: application/manifest+json`, `Cache-Control: no-cache`, `"id": "/"`, `"start_url": "/?source=pwa"`, Icons `192x192` und `512x512` als echte PNGs. `npm test --workspace=@myqr24/tag-app` 158 Tests grün (davon 21 neu: `installState.test.ts` 11, `InstallPrompt.test.tsx` 6, `service-worker-shell.test.ts` 4).
 
+### Icon-Refresh aus dem Design-Master (2026-12-18)
+
+- `apps/tag-app/doc/assets/MyQR24-Design/MyQR24-Icon-1024.png` ist der Master (947×943 px, Alpha; die Kachel wird im Alpha-Kanal gemessen und füllt die Datei nahezu vollständig).
+- Neues Skript `apps/tag-app/scripts/make-icons.mjs` (`npm run icons`) erzeugt daraus verlustfrei: `public/qr-icon-192.png` (15,6 KB), `qr-icon-512.png` (86,9 KB), `qr-icon.png` (290,7 KB), `apple-touch-icon-180.png` (14,5 KB, ohne Alpha) und `maskable-512.png` (73,3 KB, Motiv auf 80 %, ohne Alpha). Die mitgelieferten Exporte 192/512 werden nicht direkt ausgeliefert — die Ableitung aus dem Master ist kleiner und einheitlich skaliert.
+- `apps/tag-app/public/manifest.webmanifest`: 192/512 mit `purpose: "any"` plus `maskable-512.png` mit `purpose: "maskable"`; `id`, `start_url`, `scope` unverändert.
+- `apps/tag-app/index.html`: SVG-Favicon entfernt (das Design hat keinen Vektor); Favicon `qr-icon-192.png`, Apple-Touch `apple-touch-icon-180.png`.
+- `apps/tag-app/public/service-worker.js`: Cache `myqr24-tag-app-shell-v7` (Icons liegen im `APP_SHELL`).
+- `apps/tag-app/public/_headers`: Wochen-Cache zusätzlich für `maskable-512.png` und `apple-touch-icon-180.png`.
+- Neuer Regressionstest `apps/tag-app/test/pwa-manifest.test.ts`: App-Identität, 192/512/`maskable`, echte PNG-Maße aus dem IHDR-Kopf, kein Alpha für `maskable`/Apple-Touch, kein `icon.svg` mehr.
+- `test/20-test-staging/check-pwa-installability.ps1`: prüft zusätzlich ein deklariertes `maskable`-Icon und dessen Alpha-Kanal (Farbtyp im IHDR).
+- Bewusster Kompromiss: Bei 80 % liegt das Motiv bei ~42 % des Canvas-Radius (Safe-Zone 40 %) — auf exakt runden Launcher-Masken können die Klammernspitzen minimal angeschnitten werden.
+
 ## Blocker
 
 | ID | Betroffener Bereich | Beschreibung | Auflösungskriterium |

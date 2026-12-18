@@ -217,7 +217,9 @@ apps/tag-app/
 │   ├── service-worker.js
 │   ├── qr-icon.png
 │   ├── qr-icon-192.png
-│   └── qr-icon-512.png
+│   ├── qr-icon-512.png
+│   ├── maskable-512.png
+│   └── apple-touch-icon-180.png
 ├── vite.config.ts
 ├── package.json
 └── wrangler.toml
@@ -332,11 +334,11 @@ Die spätere API muss erlaubte Protokolle, öffentliche URLs, Medien-MIME-Typen 
 
 ### 8.1 Installierbarkeit
 
-- `manifest.webmanifest` beschreibt Name, Standalone-Anzeigeart, Scope und Icons in 192×192 sowie 512×512 Pixeln.
+- `manifest.webmanifest` beschreibt Name, Standalone-Anzeigeart, Scope und Icons in 192×192 und 512×512 (`purpose: "any"`) sowie eine `maskable`-Fassung (512×512).
 - **`id` ist explizit auf `/` gesetzt und darf sich nie ändern.** Ohne `id` leitet Chrome die App-Identität aus `start_url` ab; jede Änderung von `start_url` würde dann eine *neue* App erzeugen (doppeltes Icon, kein Update für bestehende Installationen). Mit `id` ist `start_url` frei wählbar — aktuell `/?source=pwa`, damit ein Start aus der installierten App erkennbar ist.
-- `index.html` verweist auf das Manifest und stellt iOS-Web-App-Metadaten sowie ein Apple-Touch-Icon (`apple-touch-icon-180.png`) bereit. Das Favicon ist `qr-icon-192.png` (plus `icon.svg`); `qr-icon.png` (1024×1024, ~123 KB) bleibt als Quelldatei abrufbar, wird aber nicht bei jedem Erstaufruf geladen.
+- `index.html` verweist auf das Manifest und stellt iOS-Web-App-Metadaten sowie ein Apple-Touch-Icon (`apple-touch-icon-180.png`, ohne Alpha) bereit. Das Favicon ist `qr-icon-192.png`; `qr-icon.png` (1024×1024, ~291 KB) bleibt als Quelldatei abrufbar, wird aber nicht bei jedem Erstaufruf geladen.
 - `main.tsx` registriert den Service Worker.
-- Die Installationsicons werden aus `public/qr-icon.png` abgeleitet. Es gibt bewusst **kein** `purpose: "maskable"`: Das Motiv reicht bis an die abgerundeten Ecken und läge außerhalb der Safe-Zone; Chrome würde es beschneiden.
+- Die Installationsicons werden aus dem Design-Master `doc/assets/MyQR24-Design/MyQR24-Icon-1024.png` erzeugt (`node scripts/make-icons.mjs`). Die Kachelgrenzen werden dazu im **Alpha-Kanal gemessen** (aktuell 944×943 px bei einer 947×943-Datei) – ein neuer Export wird dadurch nicht beschnitten. Für `maskable` wird das Motiv auf **80 %** skaliert und auf einem unscharfen Eigenmotiv-Hintergrund flachgelegt; auf exakt runden Launcher-Masken können die Klammernspitzen dadurch minimal angeschnitten werden (bewusst akzeptiert). `maskable` und Apple-Touch haben keinen Alpha-Kanal.
 - `public/_headers` setzt für Pages `application/manifest+json` und `Cache-Control: no-cache` (Manifest, Service Worker) sowie eine Woche Cache für die Icons.
 - `useInstallPrompt` (`src/pwa/install.ts`) leitet aus `display-mode`, User-Agent und `beforeinstallprompt` ab, ob die App installierbar, installiert oder in einem WebView läuft; `InstallPrompt` zeigt nur dann einen Hinweis. Der Betriebsfall „WebAPK registriert, Icon gelöscht" ist in [`CLOUDFLARE_PWA_COMPONENT.md`](CLOUDFLARE_PWA_COMPONENT.md) beschrieben.
 - Der Installationsstatus steht zusätzlich als kompakte Zeile im Footer (`InstallStatus`) und ist damit auf **jeder** Seite sichtbar — auch auf einer TAG-Ansicht, die über einen Scan geöffnet wurde. `installed` wird dort bewusst angezeigt (grün) statt ausgeblendet: „schon installiert“ ist eine Information, kein Grund zu schweigen. Die Anleitung liegt in einem `<details>` und ist plattformspezifisch: Desktop → Installations-Symbol in der Adressleiste bzw. Menü „App installieren“; Android → WebAPK-Reste, App-Übersicht, `chrome://webapks`; iOS → nur Safari über das Teilen-Menü.
@@ -344,7 +346,7 @@ Die spätere API muss erlaubte Protokolle, öffentliche URLs, Medien-MIME-Typen 
 
 ### 8.2 Aktueller Service Worker
 
-Der Service Worker verwendet den Cache `myqr24-tag-app-shell-v4` und legt diese App-Shell-Ressourcen ab:
+Der Service Worker verwendet den Cache `myqr24-tag-app-shell-v7` und legt diese App-Shell-Ressourcen ab:
 
 ```text
 /
@@ -353,7 +355,7 @@ Der Service Worker verwendet den Cache `myqr24-tag-app-shell-v4` und legt diese 
  /qr-icon-512.png
 ```
 
-`/qr-icon.png` ist bewusst nicht mehr Teil der Shell: 1,2 MB auf mobiler Verbindung gefährden die Installation des Service Workers, und Favicons hält der Browser in seinem eigenen Icon-Cache. Jede Ressource wird einzeln über `cache.add` abgelegt (Fehler werden ignoriert), weil `cache.addAll` alles-oder-nichts ist und eine einzige fehlende Datei die komplette Installation scheitern ließe — eine PWA ohne aktiven Service Worker gilt in Chrome als nicht installierbar.
+`/qr-icon.png` ist bewusst nicht mehr Teil der Shell: ~291 KB auf mobiler Verbindung gefährden die Installation des Service Workers, und Favicons hält der Browser in seinem eigenen Icon-Cache. Jede Ressource wird einzeln über `cache.add` abgelegt (Fehler werden ignoriert), weil `cache.addAll` alles-oder-nichts ist und eine einzige fehlende Datei die komplette Installation scheitern ließe — eine PWA ohne aktiven Service Worker gilt in Chrome als nicht installierbar.
 
 `/manifest.webmanifest` liegt zwar im Precache, wird im `fetch`-Handler aber **nicht** cache-first bedient: Es entscheidet über die Installierbarkeit und muss nach einem Deploy sofort die neue Fassung liefern. Ergänzend setzt `public/_headers` dort `Cache-Control: no-cache`.
 

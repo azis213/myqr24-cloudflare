@@ -649,32 +649,33 @@ Fehler-Codes (Auszug): `claim_invalid`, `claim_locked`, `claim_expired`, `transf
 
 ### 8.1 Logo und Icons
 
-Vorhandene Originaldateien (Design-Quelle: `apps/home-app/assets/Desing/MyQR24_APP_ICON.jpeg`; abgeleitet über `public/brand/icon.svg`):
+Vorhandene Originaldateien (Design-Quelle: `apps/home-app/assets/Desing/MyQR24_APP_ICON_1024.png`; derselbe Master wie in der TAG-App):
 
 | Datei | Größe | Verwendung |
 | --- | --- | --- |
-| `qr-icon-192.png` | 192 × 192 | Favicon, PWA-Icon klein |
-| `qr-icon-512.png` | 512 × 512 | PWA-Icon groß, Social-Vorschau-Basis |
-| `apple-touch-icon-180.png` | 180 × 180 | iOS-Homescreen |
+| `qr-icon-192.png` | 192 × 192 | Favicon, Kopfzeile/Footer (32 px), Manifest `any` |
+| `qr-icon-512.png` | 512 × 512 | Manifest `any`, Social-Vorschau-Basis |
+| `apple-touch-icon-180.png` | 180 × 180 | iOS-Homescreen (ohne Alpha) |
+| `maskable-512.png` | 512 × 512 | Manifest `maskable`, Motiv auf 80 % (ohne Alpha) |
 | `app-icon-1024.png` | 1024 × 1024 | **nicht** im Seitenaufruf; nur Download/Pressemappe |
-| `icon.svg` | 192 × 192, vektoriell | Logo-Marke in Kopfzeile und Footer (bevorzugt), SVG-Favicon |
+
+Ein Vektor-Icon gibt es bewusst nicht: Kopfzeile, Favicon und App-Icon zeigen dasselbe Motiv.
 
 **Ablage in der home-app:** `apps/home-app/public/brand/`, im Build unverändert nach `dist/brand/` kopiert (Vite `publicDir`).
 
 Einbindung:
 
 ```html
-<link rel="icon" href="/brand/icon.svg" type="image/svg+xml" />
 <link rel="icon" href="/brand/qr-icon-192.png" sizes="192x192" type="image/png" />
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon-180.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
 ```
 
-- Die Marke besteht aus **Icon + Wortmarke**: „my" in Deep Navy (`#0A2540`), „QR24" als Verlauf von Cyber Blue (`#0066FF`) nach Digital Purple (`#7B2CBF`), Unterzeile „QR Scanner & Generator" nur im Footer. Icon 28 px, Wortmarke 1,15 rem/700, `letter-spacing -0.03em`, Abstand 10 px.
+- Die Marke besteht aus **Icon + Wortmarke**: „my" in Deep Navy (`#0A2540`), „QR24" als Verlauf von Cyber Blue (`#0066FF`) nach Digital Purple (`#7B2CBF`), Unterzeile „QR Scanner & Generator" nur im Footer. Icon 32 px, Wortmarke 1,15 rem/700, `letter-spacing -0.03em`, Abstand 10 px.
 - **Fallback der Wortmarke:** ohne `background-clip: text` (alte Browser, Windows-Kontrastmodus) erscheint „QR24" einfarbig in Cyber Blue. Der Text ist nie unsichtbar; der Verlauf liegt ausschließlich im Stylesheet (keine Inline-Styles, CSP `style-src 'self'`).
-- Das Icon wird **nicht** verzerrt oder beschnitten. Es bringt seinen eigenen Verlaufs-Hintergrund mit (Radius 24 % = 46 px bei 192 px), funktioniert also auf hellem wie dunklem Grund.
-- `og:image` (1200 × 630) wird aus `icon.svg` + Wortmarke erzeugt (Build-Schritt), nicht aus dem 1,2-MB-Original.
-- Nach einer Änderung an `icon.svg`: `npm run brand:assets --workspace=@myqr24/home-app` erzeugt `qr-icon-192.png` und `qr-icon-512.png` neu (nutzt `sharp` aus dem Workspace). Die PNGs sind eingecheckt; der Build braucht `sharp` nicht.
+- Das Icon wird **nicht** verzerrt oder beschnitten. Es bringt seinen eigenen Verlaufs-Hintergrund mit (abgerundete Kachel, transparente Ecken), funktioniert also auf hellem wie dunklem Grund. `apple-touch-icon` und `maskable` werden ohne Alpha flachgelegt.
+- `og:image` (1200 × 630) wird aus `app-icon-1024.png` + Wortmarke erzeugt (Build-Schritt), nicht aus dem großen Design-Original.
+- Nach einer Änderung am Master: `npm run brand:assets --workspace=@myqr24/home-app` erzeugt `qr-icon-192.png`, `qr-icon-512.png`, `apple-touch-icon-180.png`, `maskable-512.png` und `app-icon-1024.png` neu (nutzt `sharp`, misst die Kachelgrenzen im Alpha-Kanal). Die PNGs sind eingecheckt; der Build braucht `sharp` nicht.
 
 ### 8.2 Farbtokens (aus dem Logo abgeleitet)
 
@@ -771,7 +772,7 @@ S14 Abschluss-CTA + Sticky-CTA + Footer
 
 | Aspekt | Festlegung |
 | --- | --- |
-| Links | Icon (`/brand/icon.svg`, 28 px) + Wortmarke `myQR24` |
+| Links | Icon (`/brand/qr-icon-192.png`, 32 px) + Wortmarke `myQR24` |
 | Navigation | `Funktionen` → `/de/funktionen`, `Regionen` → `/de/regionen`, `Preise` → `/de/preise`, `Für Organisationen` → `/de/fuer-organisationen`, `Hilfe` → `/de/hilfe` |
 | Rechts | Sprachumschalter (ab 2 Sprachen sichtbar), `Anmelden` (Textlink), `Registrieren` (Primärbutton) |
 | Verhalten | sticky, 56 px, 1-px-Unterkante, kein Blur |
@@ -1030,7 +1031,7 @@ Direkt unter der Preisleiter, gleiche Breite, vier kompakte Karten:
 
 | Sektion | Inhalt | Assets | Abhängig von |
 | --- | --- | --- | --- |
-| S1 Header | Navigation | `icon.svg` | – |
+| S1 Header | Navigation | `qr-icon-192.png` | – |
 | S2 Hero | Copy + Beispiel-TAG | `qr-icon` nicht nötig; QR-SVG | `EXAMPLE_TAG_ID` (D-7) |
 | S3 Presets | 3 Karten | – | Preset-Namen (D-5) |
 | S4 Schritte | 4 Schritte | – | – |
@@ -1043,7 +1044,7 @@ Direkt unter der Preisleiter, gleiche Breite, vier kompakte Karten:
 | S11 Regionen | Tabelle | – | Kapitel 3 |
 | S12 Preise | 6-Stufen-Leiste | – | Preis-Matrix (4.8) |
 | S13 FAQ | 8 Einträge | – | – |
-| S14 Abschluss/Footer | Copy + Spalten | `icon.svg` | – |
+| S14 Abschluss/Footer | Copy + Spalten | `qr-icon-192.png` | – |
 
 ### 9.2 Länge
 
@@ -1197,7 +1198,7 @@ apps/home-app/
   doc/Plattform-Spezifikation.md
   assets/screenshots/          (Referenzmaterial, nicht deployen)
   content/de/                  (Seiteninhalte, Markdown + Frontmatter)
-  public/brand/                (icon.svg, qr-icon-192.png, qr-icon-512.png, apple-touch-icon-180.png, app-icon-1024.png)
+  public/brand/                (qr-icon-192.png, qr-icon-512.png, apple-touch-icon-180.png, maskable-512.png, app-icon-1024.png)
   public/fonts/                (Inter, JetBrains Mono)
   src/layout/                  (Header, Footer, Cards, Mockups)
   src/pages/                   (je Seite ein Template)
@@ -1221,7 +1222,7 @@ Neue bzw. erweiterte Tabellen in der TAG-Datenbank: `tag_ownership`, `ownership_
 | `<title>` | `myQR24 – QR- und NFC-TAGs mit Inhalten, die mitwachsen` |
 | `meta description` | `Ein TAG für Wartung, Fundmeldung oder Veranstaltung: Inhalte jederzeit ändern, ohne App beim Scan, Zugriff per PIN, befristet freigebbar, Daten in deiner Region.` |
 | `canonical` | selbstreferenziell, absolute URL |
-| Open Graph | `og:title`, `og:description`, `og:image` (1200 × 630 aus `icon.svg`), `og:locale=de_DE` |
+| Open Graph | `og:title`, `og:description`, `og:image` (1200 × 630 aus `app-icon-1024.png`), `og:locale=de_DE` |
 | Strukturierte Daten | `Organization`, `WebSite`, `FAQPage` (S13) |
 | `robots.txt` | `Allow: /` + `Sitemap:`; Anwendungs- und Auth-Routen `noindex` |
 | `sitemap.xml` | nur `200`-Seiten, `lastmod` aus dem Build |
@@ -1321,7 +1322,7 @@ Breit gesammelt, **nicht** Teil von v1. Jede Zeile nennt die Voraussetzung, dami
 | --- | --- | --- |
 | AC-01 | `/de/` liefert `200`, genau ein `h1`: „Ein TAG. Jeder Zweck. Ein Scan.“ | HTML-Test |
 | AC-02 | Sektionen S1–S14 in der festgelegten Reihenfolge | HTML-Test |
-| AC-03 | Header zeigt `icon.svg` + Wortmarke; Favicon ist `qr-icon-192.png` | HTML-Test |
+| AC-03 | Header zeigt `qr-icon-192.png` (32 px) + Wortmarke; Favicon ist dieselbe PNG | HTML-Test |
 | AC-04 | Kein Request an einen Drittanbieter-Host | Netzwerkprotokoll |
 | AC-05 | Primär-CTA führt auf `{ACCOUNT_BASE_URL}/register` mit `redirect_uri`, `state`, `lang=de` | Klick-Test |
 | AC-06 | Der QR der Hero-Karte öffnet die echte Beispiel-TAG-Seite; ohne `EXAMPLE_TAG_ID` entfällt QR und Bildunterschrift | manueller Scan + Konfigurationstest |
@@ -1883,11 +1884,11 @@ CREATE INDEX IF NOT EXISTS notification_log_outbox_idx
 
 | Asset | Quelle | Verwendung |
 | --- | --- | --- |
-| `icon.svg` | `apps/home-app/public/brand/icon.svg` (abgeleitet aus `assets/Desing/MyQR24_APP_ICON.jpeg`) | Logo-Marke, Header, Footer, SVG-Favicon, Basis für `og:image` |
-| `qr-icon-192.png` | `apps/home-app/public/brand/qr-icon-192.png` | Favicon (PNG), Header, Manifest |
-| `qr-icon-512.png` | `apps/home-app/public/brand/qr-icon-512.png` | Manifest (PWA), Social-Vorschau |
-| `apple-touch-icon-180.png` | `apps/home-app/public/brand/apple-touch-icon-180.png` | iOS-Homescreen |
-| `app-icon-1024.png` | `apps/home-app/public/brand/app-icon-1024.png` | nur Download und Pressemappe |
+| `qr-icon-192.png` | `apps/home-app/public/brand/qr-icon-192.png` (aus `assets/Desing/MyQR24_APP_ICON_1024.png`) | Favicon, Header, Footer, Manifest `any` |
+| `qr-icon-512.png` | `apps/home-app/public/brand/qr-icon-512.png` | Manifest `any`, Social-Vorschau |
+| `apple-touch-icon-180.png` | `apps/home-app/public/brand/apple-touch-icon-180.png` | iOS-Homescreen (ohne Alpha) |
+| `maskable-512.png` | `apps/home-app/public/brand/maskable-512.png` | Manifest `maskable` (Motiv 80 %, ohne Alpha) |
+| `app-icon-1024.png` | `apps/home-app/public/brand/app-icon-1024.png` | nur Download und Pressemappe, Basis für `og:image` |
 | Beispiel-QR | Build aus `EXAMPLE_TAG_ID` | Hero-Karte (S2), Claim-Block (S6) |
 
 ## Anhang C – Änderungshistorie

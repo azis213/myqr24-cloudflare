@@ -51,9 +51,11 @@ describe("Build-Artefakte (AC-01, AC-03)", () => {
 
   it("liefert Marken-Assets und gebündelte Ressourcen", async () => {
     for (const asset of [
-      "brand/icon.svg",
       "brand/qr-icon-192.png",
       "brand/qr-icon-512.png",
+      "brand/apple-touch-icon-180.png",
+      "brand/maskable-512.png",
+      "brand/app-icon-1024.png",
       assetPath(".css"),
       assetPath(".js"),
       "manifest.webmanifest",
@@ -85,10 +87,6 @@ describe("Build-Artefakte (AC-01, AC-03)", () => {
     expect(html).toContain('class="eyebrow-index"');
     /* Verläufe liegen im Stylesheet, nicht als Inline-Style (CSP style-src 'self'). */
     expect(html).not.toContain('style="');
-
-    const icon = await read("brand/icon.svg");
-
-    expect(icon).toContain("linearGradient");
   });
 
   it("hält das JavaScript klein (Client-Budget)", async () => {

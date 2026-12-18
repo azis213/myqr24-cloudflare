@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "seed:config": "pwsh -NoProfile -File scripts/seed-config.ps1 -Target staging",
+    "icons": "node scripts/make-icons.mjs",
     "smoke:admin": "node scripts/smoke-admin.mjs --base https://app-staging.myqr24.com",
     "release:staging": "pwsh -NoProfile -File scripts/deploy-tag-app.ps1 -Target staging",
     "release:staging:dry": "pwsh -NoProfile -File scripts/deploy-tag-app.ps1 -Target staging -DryRun",
