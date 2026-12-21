@@ -1,24 +1,19 @@
-import { describe, expect, it, vi } from "vitest";
-import { signOutToHome } from "./signOut";
+import { describe, expect, it } from "vitest";
+import { SIGN_OUT_STATE, isSignOutRequest } from "./signOut";
 
-describe("signOutToHome", () => {
-  it("meldet ab und wechselt danach zur Startseite", async () => {
-    const signOut = vi.fn().mockResolvedValue(undefined);
-    const navigateHome = vi.fn();
-
-    await signOutToHome(signOut, navigateHome);
-
-    expect(signOut).toHaveBeenCalledTimes(1);
-    expect(navigateHome).toHaveBeenCalledTimes(1);
-    expect(signOut.mock.invocationCallOrder[0]).toBeLessThan(navigateHome.mock.invocationCallOrder[0]);
+describe("signOut", () => {
+  it("erkennt die Abmelde-Absicht im Router-State", () => {
+    expect(isSignOutRequest(SIGN_OUT_STATE)).toBe(true);
+    expect(isSignOutRequest({ signOut: true })).toBe(true);
   });
 
-  it("wechselt auch dann zur Startseite, wenn das Abmelden fehlschlägt", async () => {
-    const signOut = vi.fn().mockRejectedValue(new Error("Netzwerk"));
-    const navigateHome = vi.fn();
-
-    await expect(signOutToHome(signOut, navigateHome)).resolves.toBeUndefined();
-
-    expect(navigateHome).toHaveBeenCalledTimes(1);
+  it("ignoriert fremde, fehlende oder falsche Zustände", () => {
+    expect(isSignOutRequest(null)).toBe(false);
+    expect(isSignOutRequest(undefined)).toBe(false);
+    expect(isSignOutRequest({})).toBe(false);
+    expect(isSignOutRequest({ signOut: false })).toBe(false);
+    expect(isSignOutRequest({ signOut: "true" })).toBe(false);
+    expect(isSignOutRequest("signOut")).toBe(false);
+    expect(isSignOutRequest([])).toBe(false);
   });
 });

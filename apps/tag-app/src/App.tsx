@@ -6,6 +6,7 @@ import { AppShell } from "./app/AppShell";
 import { AuthCallbackPage } from "./app/AuthCallbackPage";
 import { AuthStartPage } from "./app/AuthStartPage";
 import { PublicHeader } from "./app/PublicHeader";
+import { SignOutOnHome } from "./app/SignOutOnHome";
 import { RequireSession } from "./app/RequireSession";
 import { InstallStatus } from "./components/InstallStatus";
 import { TagStatusPanel, type StatusRequest } from "./components/TagStatusPanel";
@@ -24,6 +25,7 @@ import { PaymentsPage } from "./pages/payments/PaymentsPage";
 import { SettingsPage } from "./pages/settings/SettingsPage";
 import { TariffsPage } from "./pages/tariffs/TariffsPage";
 import { useInstallPrompt, type InstallController } from "./pwa/install";
+import { ACCOUNTS_HOME } from "./routes";
 import { TagContentRenderer } from "./rendering/TagContentRenderer";
 import { summarizeRenderDocument } from "./rendering/document";
 import type { TagRenderDocument } from "./rendering/types";
@@ -330,7 +332,9 @@ export function App() {
   const install = useInstallPrompt();
 
   return (
-    <Routes>
+    <>
+      <SignOutOnHome />
+      <Routes>
       {/* Öffentlicher Rahmen: schlanke Kopfzeile, kein Verwaltungsmenü (E-01). */}
       <Route
         path="/"
@@ -391,7 +395,7 @@ export function App() {
           </RequireSession>
         }
       >
-        <Route index element={<Navigate replace to="/accounts/tags" />} />
+        <Route index element={<Navigate replace to={ACCOUNTS_HOME} />} />
 
         <Route
           path="tags"
@@ -488,7 +492,8 @@ export function App() {
       />
 
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </>
   );
 }
 

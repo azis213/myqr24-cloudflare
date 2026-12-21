@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import { AUTH_START } from "../routes";
 import { sanitizeReturnTo } from "../session/pkce";
 import { useSession } from "../session/useSession";
 
@@ -15,7 +16,7 @@ import { useSession } from "../session/useSession";
 /** Ziel-Pfad für die Anmeldung inklusive Rücksprung. */
 export function startPathFor(location: { pathname: string; search: string }): string {
   const returnTo = sanitizeReturnTo(`${location.pathname}${location.search}`);
-  return `/auth/start?returnTo=${encodeURIComponent(returnTo)}`;
+  return `${AUTH_START}?returnTo=${encodeURIComponent(returnTo)}`;
 }
 
 export interface RequireSessionProps {
@@ -31,7 +32,7 @@ export function RequireSession({ children, returnTo }: RequireSessionProps) {
   if (status === "authenticated") return <>{children}</>;
 
   const target = returnTo
-    ? `/auth/start?returnTo=${encodeURIComponent(sanitizeReturnTo(returnTo))}`
+    ? `${AUTH_START}?returnTo=${encodeURIComponent(sanitizeReturnTo(returnTo))}`
     : startPathFor(location);
 
   return <Navigate replace to={target} />;

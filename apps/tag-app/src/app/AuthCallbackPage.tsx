@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ACCOUNTS_HOME, AUTH_START } from "../routes";
 import { AccountApiError, callbackUrl, exchangeCode } from "../session/accountApi";
 import { matchPending, parseCallback } from "../session/pkce";
 import { clearPending, readPending } from "../session/pending";
@@ -58,6 +59,8 @@ export function AuthCallbackPage() {
     })();
   }, [navigate, params]);
 
+  const retryPath = `${AUTH_START}?returnTo=${encodeURIComponent(ACCOUNTS_HOME)}`;
+
   return (
     <main className="status-page auth-page">
       <p className="eyebrow">Anmeldung</p>
@@ -75,7 +78,7 @@ export function AuthCallbackPage() {
             alter oder fremder Link wird bewusst nicht akzeptiert.
           </p>
           <p className="intro-actions">
-            <Link className="button button-primary" to="/auth/start?returnTo=%2Faccounts%2Ftags">
+            <Link className="button button-primary" to={retryPath}>
               Erneut anmelden
             </Link>
           </p>
@@ -86,7 +89,7 @@ export function AuthCallbackPage() {
           <h1>Die Anmeldung konnte nicht abgeschlossen werden.</h1>
           <p>Der Code war ungültig oder bereits verwendet. Bitte melde dich erneut an.</p>
           <p className="intro-actions">
-            <Link className="button button-primary" to="/auth/start?returnTo=%2Faccounts%2Ftags">
+            <Link className="button button-primary" to={retryPath}>
               Erneut anmelden
             </Link>
           </p>
@@ -96,7 +99,7 @@ export function AuthCallbackPage() {
         <>
           <h1>Anmeldung erfolgreich.</h1>
           <p>
-            Du wirst weitergeleitet. Falls nicht, <Link to="/accounts/tags">geht es hier weiter</Link>.
+            Du wirst weitergeleitet. Falls nicht, <Link to={ACCOUNTS_HOME}>geht es hier weiter</Link>.
           </p>
         </>
       )}

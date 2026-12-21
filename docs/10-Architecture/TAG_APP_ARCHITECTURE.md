@@ -192,6 +192,77 @@ Zwei Folgen, die bewusst in Kauf genommen werden:
 - In der installierten App verlässt der Klick kurz den PWA-Scope. Der `302` führt zurück auf `app-staging.myqr24.com` und Chrome holt die Ansicht wieder in das App-Fenster.
 - Die Liste enthält je Testfall eine feste ID. Ändert sich die Staging-D1, muss `src/data/testTags.ts` nachgezogen werden (`22-TEST-DATA.md`).
 
+### 4.4 Sitzungsschutz der Verwaltung (`/accounts`)
+
+Alle Verwaltungsrouten liegen unter `/accounts`. Der Schutz ist **eine einzige Layout-Route**,
+nicht eine Prüfung je Seite (`apps/tag-app/src/App.tsx`):
+
+```tsx
+<Route
+  path="/accounts"
+  element={
+    <RequireSession>
+      <Outlet />
+    </RequireSession>
+  }
+>
+  <Route index element={<Navigate replace to="/accounts/tags" />} />
+  <Route path="tags" element={<AdminPage title="Meine Tags">…</AdminPage>} />
+  <Route path="tags/:tagId" element={<TagLayout />}>…</Route>
+  …
+</Route>
+```
+
+`AdminPage` ist nur noch der Rahmen (`AppShell`), nicht der Schutz. Neue Seiten unter `/accounts`
+erben die Prüfung automatisch.
+
+**Entscheidung im Render** (`apps/tag-app/src/app/RequireSession.tsx`): `useSession()` liefert
+`authenticated`, `anonymous` oder `expired`. Nur `authenticated` rendert die Kinder; sonst wird
+`<Navigate replace>` auf `/auth/start?returnTo=…` gerendert. `sanitizeReturnTo` lässt ausschließlich
+eigene, erlaubte Pfade zu (Allowlist `/accounts`, `/tarife`, `/scanlist`, `/scanner`; Default
+`/accounts/tags`).
+
+**Woher der Status kommt** (`apps/tag-app/src/session/session.ts`, `useSession.ts`):
+
+- Der Store liegt in `sessionStorage` (`myqr24.session`) und wird beim ersten Zugriff synchron
+  gelesen; ohne Storage arbeitet er rein im Speicher.
+- `setSession()`/`clearSession()` benachrichtigen alle Abonnenten; `useSession` liest ihn über
+  `useSyncExternalStore`.
+- Die Guard prüft **lokal** (Token vorhanden, nicht abgelaufen) – ohne Netzaufruf und ohne
+  Ladezustand. Deshalb greift sie sofort beim Direktaufruf und bei jedem Session-Reset.
+- `expired` wird wie „nicht angemeldet" behandelt; fehlendes `expiresAt` gilt als gültig, das
+  endgültige Urteil fällt serverseitig (`401`).
+
+**Login:** Guard → `/auth/start` → PKCE vorbereiten → `window.location.replace(<Account-Login>)`
+(`AuthStartPage`) → `/auth/callback` → `setSession()` → Rücksprung auf `returnTo`.
+**Logout:** Der Klick (`useRequestSignOutHome`) navigiert **nur** nach `/` und markiert die Absicht
+im Router-State (`SIGN_OUT_STATE`). Die Sitzung bleibt dabei bestehen, damit die Guard-Route ruhig
+bleibt und `/` normal committet. Auf der Startseite führt `SignOutOnHome` das `signOut()` in einem
+`useLayoutEffect` aus (also nach dem Commit, aber vor dem Paint): Die Kopfzeile wird sofort mit
+„Anmelden" gezeichnet. Ohne diese Reihenfolge leert `signOut` die Sitzung, während noch eine
+`/accounts`-Route aktiv ist; die Guard rendert `/auth/start`, und die IdP-Weiterleitung überschreibt
+den SPA-Wechsel.
+
+**Sicherheit:** Die Guard ist Komfort, keine Autorisierung. Die API antwortet ohne gültigen
+Bearer mit `401`, `apiFetch` meldet dann ab. Ein manipulierter Client gewinnt dadurch nichts.
+
+| Datei | Rolle |
+| --- | --- |
+| `src/App.tsx` | Layout-Route `/accounts` mit `RequireSession` um `<Outlet/>`; mountet `SignOutOnHome` |
+| `src/routes.ts` | Zentrale Pfade (`HOME`, `ACCOUNTS_HOME`, `AUTH_START`) |
+| `src/app/RequireSession.tsx` | Inhalt oder `<Navigate>` inklusive `returnTo` |
+| `src/session/useSession.ts` | Status und `signOut` für die Oberfläche |
+| `src/session/useRequestSignOutHome.ts` | Klick: nur nach `/` navigieren, Absicht im State setzen |
+| `src/app/SignOutOnHome.tsx` | führt `signOut()` auf `/` aus (Layout-Effekt, vor dem Paint) |
+| `src/session/signOut.ts` | `SIGN_OUT_STATE` und `isSignOutRequest()` |
+| `src/session/session.ts` | Store, `emit()`, `isExpired()` |
+| `src/session/pkce.ts` | `sanitizeReturnTo`, Allowlist, Default-Ziel |
+| `src/app/AuthStartPage.tsx` | PKCE-Start und IdP-Weiterleitung |
+
+Nachweise: `src/app/RequireSession.test.tsx` (anonym, angemeldet, abgelaufen),
+`src/session/signOut.test.ts` (State-Erkennung), `src/app/PublicHeader.test.tsx`
+(Einstieg in die Verwaltung).
+
 ---
 
 ## 5. Code-Struktur und Verantwortlichkeiten

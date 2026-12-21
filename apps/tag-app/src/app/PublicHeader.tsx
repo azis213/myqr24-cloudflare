@@ -1,4 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
+import { ACCOUNTS_HOME, HOME } from "../routes";
 import { startPathFor } from "./RequireSession";
 import { useSession } from "../session/useSession";
 
@@ -19,7 +20,7 @@ export function PublicHeader() {
 
   return (
     <header className="app-header">
-      <Link className="brand" to="/" aria-label="myQR24 Startseite">
+      <Link className="brand" to={HOME} aria-label="myQR24 Startseite">
         <img className="brand-mark" src="/qr-icon-192.png" width={32} height={32} alt="" />
         <span>
           my<span className="brand-accent">QR24</span>
@@ -28,7 +29,7 @@ export function PublicHeader() {
       <nav className="app-nav" aria-label="Hauptnavigation">
         <Link className="app-nav-link" to="/scanlist">Scanlist</Link>
         {!inTagView && (
-          <Link className="app-nav-link" to="/accounts/tags">Meine Tags</Link>
+          <Link className="app-nav-link" to={ACCOUNTS_HOME}>Meine Tags</Link>
         )}
         {authenticated ? (
           <>

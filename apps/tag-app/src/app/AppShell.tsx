@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { ACCOUNTS_HOME, HOME } from "../routes";
 import { useSession } from "../session/useSession";
-import { signOutToHome } from "../session/signOut";
+import { useRequestSignOutHome } from "../session/useRequestSignOutHome";
 import { Sidebar } from "./Sidebar";
 import "../styles/shell.css";
 
@@ -21,21 +22,12 @@ export interface AppShellProps {
 }
 
 export function AppShell({ title, children }: AppShellProps) {
-  const { status, session, signOut } = useSession();
+  const { status, session } = useSession();
   const location = useLocation();
-  const navigate = useNavigate();
+  const requestSignOut = useRequestSignOutHome();
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const sidebarRef = useRef<HTMLDivElement | null>(null);
-
-  /*
-   * Abmelden aus der Verwaltung führt zur öffentlichen Startseite. Ohne den
-   * Wechsel würde die Guard-Route sofort die Anmeldung anzeigen.
-   */
-  const leaveToHome = useCallback(
-    () => signOutToHome(signOut, () => navigate("/", { replace: true })),
-    [signOut, navigate],
-  );
 
   // Ein Seitenwechsel schließt den mobilen Drawer, sonst bliebe er über dem Inhalt.
   useEffect(() => {
@@ -75,7 +67,7 @@ export function AppShell({ title, children }: AppShellProps) {
           <span aria-hidden="true">☰</span>
           <span className="visually-hidden">Navigation</span>
         </button>
-        <Link className="admin-brand" to={signedIn ? "/accounts/tags" : "/"}>
+        <Link className="admin-brand" to={signedIn ? ACCOUNTS_HOME : HOME}>
           <img className="admin-brand-icon" src="/qr-icon-192.png" width={24} height={24} alt="" />
           <span>
             my<span className="brand-accent">QR24</span>
@@ -84,7 +76,7 @@ export function AppShell({ title, children }: AppShellProps) {
         <p className="admin-title">{title}</p>
         <div className="admin-account">
           {signedIn ? (
-            <button className="admin-signout" onClick={() => void leaveToHome()} type="button">
+            <button className="admin-signout" onClick={requestSignOut} type="button">
               Abmelden
             </button>
           ) : (
@@ -104,7 +96,7 @@ export function AppShell({ title, children }: AppShellProps) {
           }}
           ref={sidebarRef}
         >
-          <Sidebar email={signedIn ? email : undefined} onSignOut={() => void leaveToHome()} />
+          <Sidebar email={signedIn ? email : undefined} onSignOut={requestSignOut} />
         </div>
         <main className="admin-main">{children}</main>
       </div>

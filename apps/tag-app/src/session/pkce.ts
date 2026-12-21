@@ -8,6 +8,7 @@
  * ohne Browser testbar sind. Was den Browser braucht (`window.location`),
  * steht in `accountApi.ts` und in den Auth-Seiten.
  */
+import { ACCOUNTS_HOME } from "../routes";
 
 /** Erlaubte Rücksprungziele (Spezifikation §3.4). */
 export const RETURN_TO_PREFIXES = [
@@ -17,7 +18,7 @@ export const RETURN_TO_PREFIXES = [
   "/scanner",
 ] as const;
 
-export const DEFAULT_RETURN_TO = "/accounts/tags";
+export const DEFAULT_RETURN_TO = ACCOUNTS_HOME;
 
 /** Ablage des laufenden Anmeldevorgangs. */
 export const PENDING_KEY = "myqr24.pkce";
