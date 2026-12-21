@@ -291,6 +291,18 @@
   color: inherit;
 }
 
+.admin-build {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--mq-text-2);
+}
+
+.admin-perf {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--mq-text-2);
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -316,39 +328,47 @@
     padding: 0.5rem 1rem;
   }
 
-  /* Panel von rechts: Schleier über der Arbeitsfläche, Menü gleitet ein. */
-  .admin-sidebar-wrap {
+  /*
+   * Mobiles Menü als nativer Dialog: Top Layer, die Seite dahinter ist inert
+   * und der Hit-Test geht direkt an das Panel (WebAPK-Bug umgangen).
+   */
+  .admin-drawer {
     position: fixed;
-    inset: var(--admin-topbar-h) 0 0 0;
-    z-index: 20;
-    width: auto;
-    height: auto;
-    padding: 0;
-    background: rgba(10, 37, 64, 0.35);
-    border-right: 0;
-    display: flex;
-    justify-content: flex-end;
-    visibility: hidden;
-    transition: visibility 0s linear 160ms;
-  }
-
-  .admin-sidebar-wrap.is-open {
-    visibility: visible;
-    transition-delay: 0s;
-  }
-
-  .admin-sidebar-wrap .sidebar {
+    inset: var(--admin-topbar-h) 0 0 auto;
     width: min(20rem, 86vw);
-    height: 100%;
-    border-radius: 0;
-    overflow-y: auto;
-    touch-action: pan-y;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    background: transparent;
+    color: var(--mq-text);
     transform: translateX(100%);
     transition: transform 160ms ease-out;
   }
 
-  .admin-sidebar-wrap.is-open .sidebar {
+  .admin-drawer[open] {
     transform: translateX(0);
+  }
+
+  @starting-style {
+    .admin-drawer[open] {
+      transform: translateX(100%);
+    }
+  }
+
+  .admin-drawer::backdrop {
+    background: rgba(10, 37, 64, 0.35);
+  }
+
+  .admin-drawer .sidebar {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    overflow-y: auto;
+    touch-action: pan-y;
   }
 
   .sidebar-head {

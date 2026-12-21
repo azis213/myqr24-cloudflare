@@ -23,6 +23,10 @@ verhindert ein doppeltes Ausfuehren der nicht-idempotenten Migration 0002. Danac
 prueft `scripts/smoke-admin.mjs` die Staging-Domain (`npm run smoke:admin`).
 
 
+> **Vor dem Production-Release:** Das Diagnose-Monitoring (Build-Stempel,
+> `PerformanceBadge`, `src/performance/*`) wieder entfernen – Checkliste
+> [Umsetzungsplan](./Umsetzungsplan.md), Punkt **O-7**.
+
 | Dokument | Inhalt |
 | --- | --- |
 | [`Tag-App-Spezifikation.md`](Tag-App-Spezifikation.md) | **TAG-Verwaltung**: Zugang, Seitenleiste, Meine Tags, **Scanlist `/scanlist`**, TAG-Assistent, TAG-Detail, Tarife, Checkout, Laufzeit, API, Akzeptanzkriterien |
