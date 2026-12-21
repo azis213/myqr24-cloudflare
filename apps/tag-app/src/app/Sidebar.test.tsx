@@ -66,6 +66,18 @@ describe("Sidebar", () => {
     expect(onScans).not.toMatch(/aria-current="page"[^>]*>Meine Tags/);
   });
 
+  it("zeigt das Schließen nur, wenn onClose gesetzt ist", () => {
+    expect(render()).not.toContain("Menü schließen");
+
+    const panel = render({ onClose: () => {} });
+    expect(panel).toContain('aria-label="Menü schließen"');
+    expect(panel).toContain('class="sidebar-close"');
+  });
+
+  it("enthält keine eigene Marke (die steht in der Kopfzeile)", () => {
+    expect(render()).not.toContain("sidebar-brand");
+  });
+
   it("zeigt die Sitzung mit Abmelden oder eine Anmeldung", () => {
     const signedIn = render({ email: "anna@example.com" });
     expect(signedIn).toContain("anna@example.com");

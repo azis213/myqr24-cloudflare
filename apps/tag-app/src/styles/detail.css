@@ -92,12 +92,14 @@
  */
 .detail-tabs {
   position: sticky;
-  top: 0;
-  z-index: 5;
+  /* Unter der sticky Kopfzeile der Verwaltung bleiben (Höhe aus shell.css). */
+  top: var(--admin-topbar-h, 0px);
+  z-index: 4;
   margin: 0 -0.25rem;
   padding: 0.4rem 0.25rem;
   background: var(--mq-surface);
   border-bottom: 1px solid var(--mq-border);
+  scroll-margin-top: calc(var(--admin-topbar-h, 0px) + 1rem);
 }
 
 .detail-tabs ul {

@@ -11,8 +11,15 @@ import { AppShell } from "./AppShell";
 export interface AdminPageProps {
   title: string;
   children: ReactNode;
+  /** Optionale rechte Spalte (ab 1280 px), z. B. TAG-Konfiguration. */
+  aside?: ReactNode;
+  asideLabel?: string;
 }
 
-export function AdminPage({ title, children }: AdminPageProps) {
-  return <AppShell title={title}>{children}</AppShell>;
+export function AdminPage({ title, children, aside, asideLabel }: AdminPageProps) {
+  return (
+    <AppShell aside={aside} asideLabel={asideLabel} title={title}>
+      {children}
+    </AppShell>
+  );
 }

@@ -216,6 +216,15 @@ nicht eine Prüfung je Seite (`apps/tag-app/src/App.tsx`):
 `AdminPage` ist nur noch der Rahmen (`AppShell`), nicht der Schutz. Neue Seiten unter `/accounts`
 erben die Prüfung automatisch.
 
+Der Rahmen (`apps/tag-app/src/app/AppShell.tsx`, `src/styles/shell.css`) hat eine **Kopfzeile über
+die volle Breite** mit Marke `myQR24` und Seitentitel (`--admin-topbar-h`, sticky). Darunter liegt
+links die Seitenleiste als Fläche (`--admin-sidebar-w`) und rechts die Arbeitsfläche mit
+zentriertem Inhalt; Konto und `Abmelden` stehen nur in der Seitenleiste. `.admin-page` bringt keinen
+eigenen Rahmen mehr mit – Karten bleiben den Inhalten vorbehalten. `AppShell`/`AdminPage` nehmen
+optional eine rechte Spalte auf (`aside`, `asideLabel`); ab 1280 px steht sie neben dem Inhalt,
+darunter rutscht sie unter den Inhalt. Auf dem Gerät bleibt die Kopfzeile gleich; die Seitenleiste
+öffnet als Panel von rechts (X, Schleier, `Esc`, Wisch nach rechts).
+
 **Entscheidung im Render** (`apps/tag-app/src/app/RequireSession.tsx`): `useSession()` liefert
 `authenticated`, `anonymous` oder `expired`. Nur `authenticated` rendert die Kinder; sonst wird
 `<Navigate replace>` auf `/auth/start?returnTo=…` gerendert. `sanitizeReturnTo` lässt ausschließlich

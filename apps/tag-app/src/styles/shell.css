@@ -1,11 +1,20 @@
 /**
- * Rahmen der TAG-Verwaltung (Umsetzungsplan T1).
+ * Rahmen der TAG-Verwaltung.
  *
- * Bewusst getrennt von `styles.css`: Die öffentliche TAG-Ansicht behält ihr
- * Aussehen, die Verwaltung bekommt Seitenleiste, Kopfzeile und Inhaltsspalte.
- * Alle Farben und Abstände kommen aus denselben Tokens (`--tag-*`), damit ein
- * TAG-Theme weiterhin nur innerhalb des Panels wirkt.
+ * Aufbau: Kopfzeile über die volle Breite (Marke + Titel), darunter links die
+ * Seitenleiste und rechts die Arbeitsfläche. Beide sind Flächen, keine Karten –
+ * `.admin-page` bringt deshalb keinen eigenen Rahmen mit.
+ *
+ * Auf dem Gerät bleibt die Kopfzeile identisch; die Seitenleiste wird zum
+ * Panel von rechts (Burger rechts, X im Panel, Wisch nach rechts schließt).
+ * `--admin-sidebar-w` und `--admin-topbar-h` nutzt auch `detail.css`
+ * (sticky TAG-Tab-Leiste).
  */
+
+:root {
+  --admin-sidebar-w: 17rem;
+  --admin-topbar-h: 3.75rem;
+}
 
 .admin-shell {
   min-height: 100vh;
@@ -16,14 +25,21 @@
 }
 
 .admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.6rem 1rem;
+  min-height: var(--admin-topbar-h);
+  padding: 0.5rem 1.5rem;
   background: var(--mq-surface);
+  background: color-mix(in srgb, var(--mq-surface) 92%, transparent);
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--mq-border);
 }
 
+/* Marke: auf Desktop und Gerät dieselbe Kopfzeile. */
 .admin-brand {
   display: inline-flex;
   align-items: center;
@@ -32,6 +48,7 @@
   letter-spacing: -0.03em;
   text-decoration: none;
   color: var(--mq-navy-900);
+  flex: 0 0 auto;
 }
 
 .admin-brand-icon {
@@ -43,19 +60,17 @@
 
 .admin-title {
   margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
   color: var(--mq-text-2);
 }
 
-.admin-account {
+.admin-burger {
   margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.admin-burger,
-.admin-signout {
+  display: none;
   border: 1px solid var(--mq-border);
   border-radius: var(--radius-input);
   background: var(--mq-surface);
@@ -65,43 +80,62 @@
   cursor: pointer;
 }
 
-.admin-burger {
-  display: none;
-}
-
-.admin-body {
+.admin-layout {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr);
-  gap: 1.5rem;
-  width: min(100% - 2rem, 84rem);
-  margin: 0 auto;
-  padding: 1.5rem 0 2rem;
+  grid-template-columns: var(--admin-sidebar-w) minmax(0, 1fr);
 }
 
+/* Linke Fläche: beginnt unter der Kopfzeile, Trennlinie statt Karte. */
 .admin-sidebar-wrap {
   min-width: 0;
+  align-self: start;
+  position: sticky;
+  top: var(--admin-topbar-h);
+  height: calc(100vh - var(--admin-topbar-h));
+  background: var(--mq-surface);
+  border-right: 1px solid var(--mq-border);
 }
 
 .sidebar {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  padding: 1rem;
+  height: 100%;
+  padding: 1.25rem 1rem;
+  overflow-y: auto;
   background: var(--mq-surface);
-  border: 1px solid var(--mq-border);
-  border-radius: var(--radius-card);
-  position: sticky;
-  top: 1rem;
 }
 
-.sidebar-brand {
-  display: flex;
+/* Panel-Kopf nur auf dem Gerät: Titel und X. */
+.sidebar-head {
+  display: none;
   align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
-  margin: 0;
-  font-size: 1.05rem;
-  color: var(--mq-navy-900);
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--mq-border);
+}
+
+.sidebar-head-title {
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mq-text-2);
+}
+
+.sidebar-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--mq-border);
+  border-radius: var(--radius-input);
+  background: var(--mq-surface);
+  color: var(--mq-text);
+  font: inherit;
+  cursor: pointer;
 }
 
 .sidebar-group {
@@ -169,17 +203,34 @@
   color: var(--mq-danger);
 }
 
+.admin-content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - var(--admin-topbar-h));
+}
+
+.admin-workspace {
+  flex: 1;
+  display: grid;
+  gap: 1.5rem;
+  align-items: start;
+  width: min(100% - 3rem, 84rem);
+  margin-inline: auto;
+  padding: 1.75rem 0 2.5rem;
+}
+
 .admin-main {
   min-width: 0;
 }
 
+/*
+ * Die Arbeitsfläche ist eine Fläche, keine Karte: Seiten bringen ihren Inhalt
+ * direkt ein. Karten bleiben TAG-Zeilen, Panels und Formularen vorbehalten.
+ */
 .admin-page {
   display: grid;
   gap: 0.6rem;
-  padding: 1.25rem;
-  background: var(--mq-surface);
-  border: 1px solid var(--mq-border);
-  border-radius: var(--radius-card);
 }
 
 .admin-page h1 {
@@ -198,6 +249,28 @@
   color: var(--mq-text-2);
 }
 
+/* Rechte Spalte: vorbereitet für TAG-Konfiguration, ab 1280 px sichtbar. */
+.admin-aside {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  padding: 1rem;
+  background: var(--mq-surface);
+  border: 1px solid var(--mq-border);
+  border-radius: var(--radius-card);
+}
+
+@media (min-width: 80rem) {
+  .admin-workspace.has-aside {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+  }
+
+  .admin-aside {
+    position: sticky;
+    top: calc(var(--admin-topbar-h) + 1.5rem);
+  }
+}
+
 .auth-page {
   margin: 3rem auto;
 }
@@ -207,9 +280,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
-  width: min(100% - 2rem, 84rem);
-  margin: 0 auto;
-  padding: 1rem 0 2rem;
+  width: min(100% - 3rem, 84rem);
+  margin-inline: auto;
+  padding: 0 0 2rem;
   color: var(--mq-text-2);
   font-size: 0.85rem;
 }
@@ -231,40 +304,55 @@
 }
 
 @media (max-width: 1023px) {
+  .admin-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .admin-burger {
     display: inline-flex;
   }
 
-  .admin-body {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
+  .admin-topbar {
+    padding: 0.5rem 1rem;
   }
 
+  /* Panel von rechts: Schleier über der Arbeitsfläche, Menü gleitet ein. */
   .admin-sidebar-wrap {
     position: fixed;
-    inset: 0 auto 0 0;
+    inset: var(--admin-topbar-h) 0 0 0;
     z-index: 20;
-    width: min(20rem, 86vw);
-    background: rgba(10, 37, 64, 0.35);
+    width: auto;
+    height: auto;
     padding: 0;
-    transform: translateX(-100%);
+    background: rgba(10, 37, 64, 0.35);
+    border-right: 0;
+    display: flex;
+    justify-content: flex-end;
     visibility: hidden;
-    transition: transform 120ms ease-in;
+    transition: visibility 0s linear 160ms;
   }
 
   .admin-sidebar-wrap.is-open {
-    transform: translateX(0);
     visibility: visible;
-    width: 100%;
-    display: flex;
-    justify-content: flex-start;
+    transition-delay: 0s;
   }
 
   .admin-sidebar-wrap .sidebar {
-    position: static;
-    height: 100%;
     width: min(20rem, 86vw);
+    height: 100%;
     border-radius: 0;
     overflow-y: auto;
+    touch-action: pan-y;
+    transform: translateX(100%);
+    transition: transform 160ms ease-out;
+  }
+
+  .admin-sidebar-wrap.is-open .sidebar {
+    transform: translateX(0);
+  }
+
+  .sidebar-head {
+    display: flex;
   }
 }
+

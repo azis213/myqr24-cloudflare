@@ -7,9 +7,9 @@ import { NavLink } from "react-router-dom";
  * Der aktive Eintrag wird von `NavLink` gesetzt (`aria-current="page"`);
  * `end` verhindert, dass „Meine Tags" auch bei `/accounts/tags/new` markiert wird.
  *
- * Auf dem Gerät liegt dieselbe Liste off-canvas; die Sichtbarkeit steuert
- * `AppShell` über `data-open`. Es gibt bewusst **eine** Navigationsliste im
- * DOM – zwei (Desktop + Drawer) würden doppelte Links und IDs erzeugen.
+ * Die Marke steht in der Kopfzeile (`AppShell`), nicht hier. Auf dem Gerät
+ * liegt dieselbe Liste als Panel von rechts; `onClose` rendert dann das X im
+ * Panel-Kopf. Es gibt bewusst **eine** Navigationsliste im DOM.
  */
 
 interface SidebarItem {
@@ -66,20 +66,31 @@ export interface SidebarProps {
   email?: string;
   /** Wird beim Klick auf „Abmelden" aufgerufen. */
   onSignOut?: () => void;
+  /** Schließt das mobile Panel; ohne Wert erscheint kein X. */
+  onClose?: () => void;
   className?: string;
 }
 
-export function Sidebar({ email, onSignOut, className }: SidebarProps) {
+export function Sidebar({ email, onSignOut, onClose, className }: SidebarProps) {
   return (
     <aside
       aria-label="Seitenleiste"
       className={className ? `sidebar ${className}` : "sidebar"}
       id="app-sidebar"
     >
-      <p className="sidebar-brand">
-        <span aria-hidden="true">QR</span>
-        <strong>myQR24</strong>
-      </p>
+      {onClose ? (
+        <div className="sidebar-head">
+          <span className="sidebar-head-title">Menü</span>
+          <button
+            aria-label="Menü schließen"
+            className="sidebar-close"
+            onClick={onClose}
+            type="button"
+          >
+            <span aria-hidden="true">✕</span>
+          </button>
+        </div>
+      ) : null}
 
       {SIDEBAR_GROUPS.map((group) => (
         <section className="sidebar-group" key={group.id} aria-labelledby={`sidebar-${group.id}`}>

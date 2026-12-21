@@ -24,6 +24,23 @@ TS-Konstanten lesen. `test/design-tokens.test.ts` gleicht beide Seiten ab.
   Windows-Kontrastmodus ohne Verlauf.
 - Die frühere Goldkachel mit „QR" entfällt.
 
+## Verwaltungs-Layout (seit 2026-12-18)
+
+- **Kopfzeile über die volle Breite** (`--admin-topbar-h: 3.75rem`, sticky) mit Marke `myQR24`
+  (Icon + Wortmarke) und Seitentitel; Konto und `Abmelden` stehen dort nicht.
+- Darunter links die **Seitenleiste** als Fläche (`--admin-sidebar-w: 17rem`, `border-right`, kein
+  Kartenrahmen, sticky unter der Kopfzeile), rechts die **Arbeitsfläche** mit zentriertem Inhalt
+  (`min(100% - 3rem, 84rem)`).
+- Konto und `Abmelden` liegen unten in der Seitenleiste.
+- `.admin-page` ist nur noch ein Inhaltsraster (ohne Hintergrund, Rahmen, Padding); Karten bleiben
+  TAG-Zeilen, Struktur-Panels und Formularen vorbehalten.
+- `AppShell`/`AdminPage` können optional eine **rechte Spalte** aufnehmen (`aside`, `asideLabel`):
+  ab 80 rem (1280 px) neben dem Inhalt und mitsticky, darunter unter dem Inhalt.
+- **Mobil** bleibt die Kopfzeile identisch (Marke, Titel, Burger rechts); das Menü ist
+  standardmäßig ausgeblendet und öffnet als scrollbares **Panel von rechts**. Schließen per X,
+  Schleier, `Esc` oder Wisch nach rechts.
+- Die TAG-Tab-Leiste klebt unter der Kopfzeile (`top: var(--admin-topbar-h)`).
+
 ## Mapping Alt → Neu
 
 | Alt (grün/gold) | Neu |
@@ -58,7 +75,7 @@ Weitere Angleichungen:
 | Bereich | Datei | Besonderheit |
 | --- | --- | --- |
 | Kopfzeile öffentlich | `styles.css` (`.app-header`, `.brand`) | Icon + Gradient-Wortmarke |
-| Verwaltungsrahmen | `styles/shell.css` | Topbar, Sidebar, Drawer, aktive Seite in Navy |
+| Verwaltungsrahmen | `styles/shell.css` | Seitenleiste als Fläche über die volle Höhe, sticky Kopfzeile, optionale rechte Spalte, Drawer mobil; aktive Seite in Navy |
 | Meine Tags | `styles/tags.css` | Zeilen, Chips, Filter, Speicherbalken |
 | TAG-Detail | `styles/detail.css` | Panels, Struktur-Gerüste, Banner (info/warn/danger) |
 | Tarife | `styles/tariff.css` | Empfehlung/ausgewählt über 2-px-Rahmen statt Innenring |

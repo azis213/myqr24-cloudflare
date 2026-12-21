@@ -409,7 +409,19 @@ Rückkehr wird er einmalig übernommen. `http(s)` ist die einzige öffnungsfähi
 
 Die App bekommt eine **feste Seitenleiste links** (Vorlage:
 [`assets/Screenshot 2026-12-11 215459.png`](<assets/Screenshot%202026-12-11%20215459.png>)).
-Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
+Inhaltsspalte rechts, maximal 84 rem, linksbündig.
+
+Seit 1.19 liegt die **Kopfzeile über die volle Breite** (Marke `myQR24` + Titel) und klebt beim
+Scrollen oben; darunter beginnt links die Seitenleiste (`17rem`, Trennlinie, ohne eigenen Rahmen)
+und rechts die Arbeitsfläche. Konto und `Abmelden` stehen ausschließlich im Konto-Bereich der
+Seitenleiste. Beide Bereiche sind **Flächen statt Karten**; `.admin-page` bringt keinen Rahmen und
+kein Padding mehr mit. Karten bleiben TAG-Zeilen, Struktur-Panels und Formularen vorbehalten. Ab
+1280 px kann die Arbeitsfläche eine **rechte Spalte** (`aside`, z. B. TAG-Konfiguration) aufnehmen;
+darunter rutscht sie unter den Inhalt.
+
+Auf dem Gerät bleibt die Kopfzeile identisch (Marke, Titel, Burger **rechts**). Die Seitenleiste ist
+standardmäßig ausgeblendet und öffnet als **Panel von rechts**; es ist scrollbar und schließt über
+das **X** oben rechts, den Schleier, `Esc` oder einen **Wisch nach rechts**.
 
 ```text
 +----------------------+----------------------------------------------------------------+
@@ -450,9 +462,9 @@ Inhaltsspalte rechts, maximal 68 rem, linksbündig; Kopfzeile bleibt schlank.
 
 | Element         | Inhalt                                                                                                |
 | --------------- | ----------------------------------------------------------------------------------------------------- |
-| Links           | Burger (nur Gerät) → öffnet den Drawer                                                             |
-| Mitte           | Seitentitel der aktuellen Route (nicht in der Seitenleiste doppelt)                                   |
-| Rechts          | Umgebungs-Label (`Staging · TAG-App`), `Scanlist`, Konto-Menü (Anmelden bzw. E-Mail + Abmelden) |
+| Links           | Marke `myQR24` (Icon + Wortmarke) → `/accounts/tags`; daneben der Seitentitel |
+| Rechts          | Burger **nur auf dem Gerät** (3 Striche) → öffnet das Menü-Panel von rechts |
+| Konto           | ausschließlich unten in der Seitenleiste (E-Mail + `Abmelden`), nicht in der Kopfzeile |
 | Abmelden        | Beendet die Sitzung und wechselt zur **öffentlichen Startseite `/`** (nicht in die Anmeldung) |
 | Nicht vorhanden | globale Suche, Benachrichtigungsglocke (beides später; kein Platzhalter)                             |
 
@@ -1503,6 +1515,8 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.15    | 2026-12-18 | **Abmelden führt zur Startseite:** `signOutToHome` committet den Wechsel auf `/` synchron (`flushSync`) und beendet **danach** die Sitzung. Ohne den synchronen Commit rendert die `/accounts`-Guard-Route bei React Router 7 zuerst `/auth/start`, und die IdP-Weiterleitung überschreibt den SPA-Wechsel. Verwendet in Verwaltungs-Kopfzeile, Seitenleiste und Konto-Einstellungen; ein IdP-Fehler blockiert den Wechsel nicht (4.2, AC-TAG-67) |
 | 1.16    | 2026-12-18 | **Abmelde- und Pfadlogik gebündelt:** neuer Hook `useSignOutHome()` kapselt `flushSync` + `signOutToHome` (eine API für Kopfzeile, Seitenleiste, Konto-Einstellungen); zentrale Pfadkonstanten in `src/routes.ts` (`HOME`, `ACCOUNTS_HOME`, `AUTH_START`) ersetzen verstreute Literale. Kein Verhaltenswechsel (4.2, AC-TAG-67) |
 | 1.17    | 2026-12-18 | **Abmelden auf der Startseite statt `flushSync`:** `flushSync` kann Router-Transitions (React Router 7) nicht flushen. Neuer Ablauf: Klick setzt `SIGN_OUT_STATE` und navigiert nach `/`; `SignOutOnHome` ruft dort `signOut()` im Layout-Effekt auf. Damit ist `/` garantiert zuerst gerendert, die Kopfzeile zeigt sofort „Anmelden", die Guard-Route bleibt außen vor. `useSignOutHome`/`signOutToHome` entfallen (4.2, AC-TAG-67) |
+| 1.18    | 2026-12-18 | **Verwaltungs-Layout entkoppelt:** Seitenleiste (volle Höhe, `--admin-sidebar-w`) und Arbeitsfläche (sticky Kopfzeile `--admin-topbar-h`, scrollender Inhalt) sind **Flächen statt Karten**; `.admin-page` bringt keinen Rahmen und kein Padding mehr mit. `AppShell`/`AdminPage` nehmen optional eine rechte Spalte (`aside`, `asideLabel`) auf, ab 1280 px neben dem Inhalt. Mobil bleibt die Seitenleiste ein Drawer (4.1, 4.2) |
+| 1.19    | 2026-12-18 | **Kopfzeile mit Marke, mobiles Menü von rechts:** Die Kopfzeile liegt wieder über die volle Breite (Marke `myQR24` + Titel); Konto/`Abmelden` nur noch im Konto-Bereich der Seitenleiste. Auf dem Gerät ist das Menü standardmäßig ausgeblendet und öffnet per Burger **rechts** als scrollbares Panel **von rechts** (X, Schleier, `Esc`, Wisch nach rechts). Die Notiz `doc/refinements/app-design.md` ist damit umgesetzt und entfernt (4.1, 4.2) |
 
 
 
