@@ -23,9 +23,11 @@ verhindert ein doppeltes Ausfuehren der nicht-idempotenten Migration 0002. Danac
 prueft `scripts/smoke-admin.mjs` die Staging-Domain (`npm run smoke:admin`).
 
 
-> **Vor dem Production-Release:** Das Diagnose-Monitoring (Build-Stempel,
-> `PerformanceBadge`, `src/performance/*`) wieder entfernen – Checkliste
-> [Umsetzungsplan](./Umsetzungsplan.md), Punkt **O-7**.
+> **Vor dem Production-Release:** Diagnose-Monitoring und Staging-Reste
+> (Build-Stempel, `PerformanceBadge`, `src/performance/*`, Testseite
+> `src/pages/TestsPage.tsx`, `myQR24 Staging`-Label) wieder entfernen – Checkliste
+> [Umsetzungsplan](./Umsetzungsplan.md), Punkt **O-7**. Der Deploy bricht bei
+> `-Target production` ab, solange eine Bedingung offen ist.
 
 | Dokument | Inhalt |
 | --- | --- |

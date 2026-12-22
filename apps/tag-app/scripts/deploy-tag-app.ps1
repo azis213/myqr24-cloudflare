@@ -5,6 +5,8 @@ Deployt die myQR24 TAG-App (Verwaltung) nach `staging` oder `production`.
 .DESCRIPTION
 Fuehrt in dieser Reihenfolge aus:
 
+  0. Production-Gate: prueft Quellbaum und dist auf Diagnose-/Staging-Reste
+     (nur bei -Target production; O-7 im Umsetzungsplan)
   1. Vorpruefung der Wrangler-Konfiguration (Zielabschnitt, D1, KV, Pages-Ziel)
   2. Qualitaetsgates: `tsc -b`, `vite build` und `vitest run`
   3. Worker-Validierung ohne Upload (`wrangler deploy --dry-run`)
@@ -17,7 +19,8 @@ Fuehrt in dieser Reihenfolge aus:
   8. Smoke-Test (`scripts/smoke-admin.mjs`) mit Wiederholung
 
 Production ist ohne `-AllowProduction` gesperrt und braucht zusaetzlich einen
-`[env.production]`-Abschnitt in `wrangler.app-api.toml`.
+`[env.production]`-Abschnitt in `wrangler.app-api.toml`. Bei `-Target production`
+bricht der Deploy ab, solange die Production-Checks (O-7) nicht gruen sind.
 
 .PARAMETER Target
 Zielumgebung: `staging` oder `production`.
@@ -48,10 +51,11 @@ Ueberspringt den Smoke-Test.
 Bricht bei fehlgeschlagenem Smoke-Test ab, statt zu warnen.
 
 .PARAMETER AllowProduction
-Production ohne diese Freigabe ist gesperrt (vorher Staging abnehmen).
+Production ohne diese Freigabe ist gesperrt; zusaetzlich muessen die
+Production-Checks (O-7) gruen sein.
 
 .PARAMETER DryRun
-Baut, testet und validiert nur; es wird nichts hochgeladen.
+Baut, testet und validiert nur; die Production-Checks laufen mit.
 
 .EXAMPLE
 # Aus dem Repository-Wurzelverzeichnis
@@ -355,12 +359,172 @@ function Invoke-Smoke {
     return $false
 }
 
+<#
+Prueft den Quellbaum vor einem Production-Deploy auf Diagnose- und
+Staging-Reste. Die Listen sind deklarativ und lassen sich erweitern.
+#>
+function Assert-ProductionReady {
+    param([Parameter(Mandatory = $true)][string]$AppPath)
+
+    $forbiddenPaths = @(
+        @{ Relative = 'src\performance'; Reason = 'Diagnose-Monitoring (O-7)' },
+        @{ Relative = 'src\build.ts'; Reason = 'Build-Stempel (O-7)' },
+        @{ Relative = 'src\build.test.ts'; Reason = 'Build-Stempel-Test (O-7)' },
+        @{ Relative = 'src\pages\TestsPage.tsx'; Reason = 'Staging-Testseite' },
+        @{ Relative = 'public\overlay-test.html'; Reason = 'Overlay-Testseite' },
+        @{ Relative = 'src\app\hitTestRefresh.ts'; Reason = 'Hit-Test-Workaround' },
+        @{ Relative = 'src\app\compositorRefresh.ts'; Reason = 'Scroll-Nudge-Workaround' }
+    )
+
+    $forbiddenPatterns = @(
+        @{ Relative = 'src\app\AppShell.tsx'; Pattern = '<PerformanceBadge'; Reason = 'PerformanceBadge (O-7)' },
+        @{ Relative = 'src\app\AppShell.tsx'; Pattern = 'from "../performance'; Reason = 'PerformanceBadge-Import (O-7)' },
+        @{ Relative = 'src\app\AppShell.tsx'; Pattern = 'buildId('; Reason = 'Build-Stempel (O-7)' },
+        @{ Relative = 'src\app\AppShell.tsx'; Pattern = 'from "../build'; Reason = 'Build-Stempel-Import (O-7)' },
+        @{ Relative = 'src\app\AppShell.tsx'; Pattern = 'Testf'; Reason = 'Testfaelle-Link' },
+        @{ Relative = 'src\app\AppShell.tsx'; Pattern = 'myQR24 Staging'; Reason = 'Staging-Label' },
+        @{ Relative = 'src\App.tsx'; Pattern = 'TestsPage'; Reason = 'Testseiten-Route' },
+        @{ Relative = 'src\App.tsx'; Pattern = '"/tests"'; Reason = 'Testseiten-Route' },
+        @{ Relative = 'src\styles\shell.css'; Pattern = '.admin-build'; Reason = 'Build-Stempel-CSS (O-7)' },
+        @{ Relative = 'src\styles\shell.css'; Pattern = '.admin-perf'; Reason = 'Monitoring-CSS (O-7)' }
+    )
+
+    $requiredPaths = @(
+        @{ Relative = 'src\app\useIsMobileLayout.ts'; Reason = 'Mobile-Dialog-Layout' }
+    )
+
+    $requiredPatterns = @(
+        @{ Relative = 'src\app\AppShell.tsx'; Pattern = 'showModal'; Reason = 'modales Menue' },
+        @{ Relative = 'src\app\AppShell.tsx'; Pattern = 'admin-drawer'; Reason = 'Dialog-Klasse' },
+        @{ Relative = 'src\app\AppShell.tsx'; Pattern = 'useIsMobileLayout'; Reason = 'Mobile-Dialog-Layout' },
+        @{ Relative = 'src\styles\shell.css'; Pattern = '.admin-drawer'; Reason = 'Dialog-CSS' }
+    )
+
+    $problems = @()
+
+    foreach ($entry in $forbiddenPaths) {
+        $fullPath = Join-Path $AppPath $entry.Relative
+        if (Test-Path -LiteralPath $fullPath) {
+            $problems += ("{0} vorhanden ({1})" -f $entry.Relative, $entry.Reason)
+        }
+    }
+
+    foreach ($entry in $forbiddenPatterns) {
+        $fullPath = Join-Path $AppPath $entry.Relative
+        if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) { continue }
+        if (Select-String -LiteralPath $fullPath -SimpleMatch -Pattern $entry.Pattern -Quiet) {
+            $problems += ("{0}: '{1}' gefunden ({2})" -f $entry.Relative, $entry.Pattern, $entry.Reason)
+        }
+    }
+
+    foreach ($entry in $requiredPaths) {
+        $fullPath = Join-Path $AppPath $entry.Relative
+        if (-not (Test-Path -LiteralPath $fullPath)) {
+            $problems += ("{0} fehlt ({1})" -f $entry.Relative, $entry.Reason)
+        }
+    }
+
+    foreach ($entry in $requiredPatterns) {
+        $fullPath = Join-Path $AppPath $entry.Relative
+        if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
+            $problems += ("{0} fehlt ({1})" -f $entry.Relative, $entry.Reason)
+            continue
+        }
+        if (-not (Select-String -LiteralPath $fullPath -SimpleMatch -Pattern $entry.Pattern -Quiet)) {
+            $problems += ("{0}: '{1}' fehlt ({2})" -f $entry.Relative, $entry.Pattern, $entry.Reason)
+        }
+    }
+
+    if ($problems.Count -gt 0) {
+        Write-Note 'Production-Quellchecks fehlgeschlagen:'
+        foreach ($problem in $problems) { Write-Note ("  - " + $problem) }
+        throw 'Production enthaelt Diagnose-/Staging-Reste. Erst O-7 im Umsetzungsplan abarbeiten.'
+    }
+}
+
+<#
+Prueft das gebaute dist vor einem Production-Deploy. Faengt auch den Fall ab,
+dass mit -SkipTests ein altes Staging-dist deployt wuerde.
+#>
+function Assert-ProductionArtifacts {
+    param([Parameter(Mandatory = $true)][string]$DistPath)
+
+    $problems = @()
+    $assetsPath = Join-Path $DistPath 'assets'
+
+    if (Test-Path -LiteralPath (Join-Path $DistPath 'overlay-test.html')) {
+        $problems += 'dist/overlay-test.html vorhanden (Overlay-Testseite)'
+    }
+
+    if (-not (Test-Path -LiteralPath $assetsPath -PathType Container)) {
+        throw "Production-dist unvollstaendig: $assetsPath fehlt."
+    }
+
+    $bundles = @(Get-ChildItem -LiteralPath $assetsPath -Filter '*.js' -File)
+    $styles = @(Get-ChildItem -LiteralPath $assetsPath -Filter '*.css' -File)
+
+    foreach ($file in $bundles) {
+        if ($file.Name -like 'TestsPage-*.js') {
+            $problems += ("dist/assets/{0} vorhanden (Staging-Testseite)" -f $file.Name)
+        }
+        foreach ($pattern in @('Long Tasks', 'Testf', 'myQR24 Staging', '/tests')) {
+            if (Select-String -LiteralPath $file.FullName -SimpleMatch -Pattern $pattern -Quiet) {
+                $problems += ("dist/assets/{0}: '{1}' gefunden" -f $file.Name, $pattern)
+            }
+        }
+    }
+
+    foreach ($file in $styles) {
+        foreach ($pattern in @('.admin-build', '.admin-perf')) {
+            if (Select-String -LiteralPath $file.FullName -SimpleMatch -Pattern $pattern -Quiet) {
+                $problems += ("dist/assets/{0}: '{1}' gefunden" -f $file.Name, $pattern)
+            }
+        }
+    }
+
+    $indexBundles = @($bundles | Where-Object { $_.Name -like 'index-*.js' })
+    $hasShowModal = $false
+    foreach ($file in $indexBundles) {
+        if (Select-String -LiteralPath $file.FullName -SimpleMatch -Pattern 'showModal' -Quiet) {
+            $hasShowModal = $true
+            break
+        }
+    }
+    if (-not $hasShowModal) {
+        $problems += 'showModal fehlt im index-Bundle (Dialog-Menue)'
+    }
+
+    $indexStyles = @($styles | Where-Object { $_.Name -like 'index-*.css' })
+    $hasDrawerCss = $false
+    foreach ($file in $indexStyles) {
+        if (Select-String -LiteralPath $file.FullName -SimpleMatch -Pattern '.admin-drawer' -Quiet) {
+            $hasDrawerCss = $true
+            break
+        }
+    }
+    if (-not $hasDrawerCss) {
+        $problems += '.admin-drawer fehlt im index-CSS (Dialog-Menue)'
+    }
+
+    if ($problems.Count -gt 0) {
+        Write-Note 'Production-Artefakt-Checks fehlgeschlagen:'
+        foreach ($problem in $problems) { Write-Note ("  - " + $problem) }
+        throw 'Das Production-dist enthaelt Diagnose-/Staging-Reste oder nicht den Dialog-Fix.'
+    }
+}
+
 # ------------------------------------------------------------------ Vorpruefung
 
 Write-Step "Zielumgebung: $Target"
 
 if ($Target -eq 'production' -and -not $AllowProduction) {
     throw 'Production ist gesperrt: erst Staging abnehmen, dann mit -AllowProduction erneut starten.'
+}
+
+if ($Target -eq 'production') {
+    Write-Step 'Production-Quellchecks (O-7)'
+    Assert-ProductionReady -AppPath $appPath
+    Write-Ok 'Keine Diagnose-/Staging-Reste im Quellbaum.'
 }
 
 $wrangler = Get-WranglerConfig -Path $wranglerPath -Environment $Target
@@ -420,6 +584,12 @@ if ((Get-Content -LiteralPath $redirects -Raw) -notmatch '/accounts') {
 }
 
 Write-Ok 'Build ist vollstaendig (index.html, _redirects).'
+
+if ($Target -eq 'production') {
+    Write-Step 'Production-Artefakt-Checks (O-7)'
+    Assert-ProductionArtifacts -DistPath $distPath
+    Write-Ok 'Keine Diagnose-/Staging-Reste im dist.'
+}
 
 # ----------------------------------------------- Worker-Validierung (kein Upload)
 

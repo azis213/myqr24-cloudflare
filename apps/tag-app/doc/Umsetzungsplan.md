@@ -788,7 +788,7 @@ Worker-Version in Cloudflare auf die vorherige zurücksetzen; die Migration ist 
 | O-4 | Checkliste „Vor dem Tag" lokal oder serverseitig? | **lokal** (`localStorage` je TAG), später serverseitig | T6 |
 | O-5 | Tarifseite ohne Anmeldung erlaubt? | **ja** (öffentlich), Kauf führt zur Anmeldung | T4 |
 | O-6 | Benachrichtigungen speichern? | v1 nur Anzeige, Speicherung mit `myqr24-notify` | T8 |
-| O-7 | **Diagnose-Monitoring vor dem Production-Release entfernen** | Build-Stempel, `PerformanceBadge`, `src/build.ts`, `build.test.ts`, `src/performance/*` und `.admin-build`/`.admin-perf` entfernen; Checkliste im Deployment-Runbook | **Production** |
+| O-7 | **Diagnose- und Staging-Reste vor dem Production-Release entfernen** | Build-Stempel, `PerformanceBadge`, `src/build.ts`, `build.test.ts`, `src/performance/*`, `.admin-build`/`.admin-perf`, die Staging-Testseite `src/pages/TestsPage.tsx` inkl. `/tests`-Route und Footer-Link sowie das `myQR24 Staging`-Label entfernen; der Deploy prüft das automatisch (`deploy-tag-app.ps1`: Quellbaum + dist) | **Production** |
 
 ---
 
