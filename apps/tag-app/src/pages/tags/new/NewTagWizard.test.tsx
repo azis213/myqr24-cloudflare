@@ -27,7 +27,7 @@ describe("NewTagWizard", () => {
     expect(html).toContain("3. Tarif");
     expect(html).toContain("4. Prüfen");
 
-    for (const art of ["Veranstaltung", "Content Vault", "Lost &amp; Found", "Dynamic Link"]) {
+    for (const art of ["Veranstaltung", "Inhalte", "Lost &amp; Found", "Weiterleitung"]) {
       expect(html).toContain(art);
     }
     expect(html).toContain('role="radiogroup"');
@@ -43,11 +43,11 @@ describe("NewTagWizard", () => {
     expect(html).toContain("Veranstaltungsdatum");
     expect(html).toContain("Galerie");
     expect(html).toContain("Gästebuch aktivieren");
-    expect(html).not.toContain("Content Vault</strong>");
+    expect(html).not.toContain("Inhalte</strong>");
   });
 
   it("zeigt die artfremden Felder nicht", () => {
-    const html = render("/accounts/tags/new?art=dynamic-link&step=2");
+    const html = render("/accounts/tags/new?art=redirect&step=2");
 
     expect(html).toContain("Ziel-URL");
     expect(html).not.toContain("Veranstaltungsdatum");

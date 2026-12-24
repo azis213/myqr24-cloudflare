@@ -21,7 +21,7 @@ const receipt: PaymentReceipt = {
 
 const draft: TagListItem = {
   tagId: "2c8x1r",
-  art: "dynamic-link",
+  tagType: "redirect",
   displayName: "Hundehalsband",
   status: "draft",
   tier: "comfort",

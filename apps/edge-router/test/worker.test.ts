@@ -45,7 +45,7 @@ function createEnv(
   entries: Record<string, unknown>,
   reads: string[] = [],
   environment: ScanEnvironment = "production",
-  vars: Pick<Env, "RANGE_CHECK" | "RANGE_FALLBACK_GROUP_ID"> = {},
+  vars: Pick<Env, "RANGE_CHECK" | "RANGE_FALLBACK_GROUP_ID" | "HOME_APP_PATH"> = {},
 ): Env {
   const hasInternalFixture = Object.values(entries).some(
     (entry) => typeof entry === "object" && entry !== null && (entry as { type?: unknown }).type === "json",
@@ -150,7 +150,7 @@ async function workerResponse(
   entries: Record<string, unknown>,
   reads: string[] = [],
   environment: ScanEnvironment = "production",
-  vars: Pick<Env, "RANGE_CHECK" | "RANGE_FALLBACK_GROUP_ID"> = {},
+  vars: Pick<Env, "RANGE_CHECK" | "RANGE_FALLBACK_GROUP_ID" | "HOME_APP_PATH"> = {},
 ): Promise<Response> {
   return handleRequest(
     request as Parameters<typeof handleRequest>[0],
@@ -760,6 +760,129 @@ describe("features, templates and worker responses", () => {
         secrets.REDIRECT_SIGNING_SECRET,
       ),
     ).resolves.toBeNull();
+  });
+
+  it("renders the optional range type into the redirect template", async () => {
+    const feature: RedirectFeature = {
+      id: "claim-entry",
+      type: "redirect",
+      enabled: true,
+      urlTemplate: "https://app.example.test/tag/{tagId}?type={rangeType}",
+    };
+
+    const response = await toSafeRedirect(
+      feature,
+      {
+        tagId: "abc123",
+        decodedValue: "123",
+        length: "6",
+        groupId: "group-default",
+        rangeType: "claimable",
+      },
+      secrets.REDIRECT_SIGNING_SECRET,
+    );
+
+    expect(response?.status).toBe(302);
+    const location = new URL(response?.headers.get("location") ?? "");
+    expect(location.pathname).toBe("/tag/abc123");
+    expect(location.searchParams.get("type")).toBe("claimable");
+  });
+
+  it("renders an empty type when the range has none", async () => {
+    const feature: RedirectFeature = {
+      id: "claim-entry",
+      type: "redirect",
+      enabled: true,
+      urlTemplate: "https://app.example.test/tag/{tagId}?type={rangeType}",
+    };
+
+    const response = await toSafeRedirect(
+      feature,
+      { tagId: "abc123", decodedValue: "123", length: "6", groupId: "group-default" },
+      secrets.REDIRECT_SIGNING_SECRET,
+    );
+
+    expect(response?.status).toBe(302);
+    const location = new URL(response?.headers.get("location") ?? "");
+    expect(location.searchParams.get("type")).toBe("");
+  });
+
+  it("accepts an optional range type and rejects an invalid one", () => {
+    const base = range("type-check", 36n ** 4n, 6);
+
+    expect(isValidRangeIndex([{ ...base, type: "claimable" }])).toBe(true);
+    expect(isValidRangeIndex([{ ...base, type: "Claimable" }])).toBe(false);
+    expect(isValidRangeIndex([{ ...base, type: "" }])).toBe(false);
+  });
+
+  it("forwards the range type to the TAG app", async () => {
+    const tag = await sixTag();
+    const entries = {
+      ...rangeIndex([{ ...range("type-forward", tag.value, 6), type: "claimable" }]),
+      "group:group-default": { id: "group-default", featureIds: ["claim-entry"] },
+      "feature:claim-entry": {
+        id: "claim-entry",
+        type: "redirect",
+        enabled: true,
+        urlTemplate: "https://app.example.test/tag/{tagId}?type={rangeType}",
+      },
+    };
+
+    const response = await workerResponse(requestFor(tag.id), entries);
+
+    expect(response.status).toBe(302);
+    const location = new URL(response.headers.get("location") ?? "");
+    expect(location.pathname).toBe(`/tag/${tag.id}`);
+    expect(location.searchParams.get("type")).toBe("claimable");
+  });
+
+  it("redirects a decodable TAG outside every range to the home app", async () => {
+    const tag = await sixTag();
+
+    const response = await workerResponse(requestFor(tag.id), rangeIndex([]), [], "production", {
+      HOME_APP_PATH: "https://home.example.test/",
+    });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("https://home.example.test/");
+  });
+
+  it("answers 404 outside every range when HOME_APP_PATH is missing", async () => {
+    const tag = await sixTag();
+
+    const response = await workerResponse(requestFor(tag.id), rangeIndex([]));
+
+    expect(response.status).toBe(404);
+  });
+
+  it("keeps an inactive range fail-closed instead of redirecting home", async () => {
+    const tag = await sixTag();
+    const entries = {
+      ...rangeIndex([{ ...range("inactive", tag.value, 6), active: false }]),
+      "group:group-default": { id: "group-default", featureIds: ["claim-entry"] },
+      "feature:claim-entry": {
+        id: "claim-entry",
+        type: "redirect",
+        enabled: true,
+        url: "https://app.example.test/",
+      },
+    };
+
+    const response = await workerResponse(requestFor(tag.id), entries, [], "production", {
+      HOME_APP_PATH: "https://home.example.test/",
+    });
+
+    expect(response.status).toBe(404);
+  });
+
+  it("ignores an insecure HOME_APP_PATH", async () => {
+    const tag = await sixTag();
+
+    const response = await workerResponse(requestFor(tag.id), rangeIndex([]), [], "production", {
+      HOME_APP_PATH: "http://home.example.test/",
+    });
+
+    expect(response.status).toBe(404);
   });
 
   it("TC-REDIRECT-SIGN-001 creates a short-lived signed redirect URL", async () => {

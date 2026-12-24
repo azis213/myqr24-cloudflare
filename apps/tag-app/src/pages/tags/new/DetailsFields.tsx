@@ -1,4 +1,4 @@
-import type { TagArt } from "../../../api/types";
+import type { TagType } from "../../../api/types";
 import { fieldsForArt, type DetailField, type DetailFieldName, type DraftFields } from "./artFields";
 
 /**
@@ -9,7 +9,7 @@ import { fieldsForArt, type DetailField, type DetailFieldName, type DraftFields 
  */
 
 export interface DetailsFieldsProps {
-  art: TagArt;
+  tagType: TagType;
   fields: DraftFields;
   errors: Partial<Record<DetailFieldName, string>>;
   onChange: (name: DetailFieldName, value: string | boolean) => void;
@@ -103,10 +103,10 @@ function renderField(field: DetailField, props: DetailsFieldsProps) {
   );
 }
 
-export function DetailsFields({ art, fields, errors, onChange }: DetailsFieldsProps) {
+export function DetailsFields({ tagType, fields, errors, onChange }: DetailsFieldsProps) {
   return (
     <div className="wizard-fields">
-      {fieldsForArt(art).map((field) => renderField(field, { art, fields, errors, onChange }))}
+      {fieldsForArt(tagType).map((field) => renderField(field, { tagType, fields, errors, onChange }))}
     </div>
   );
 }

@@ -6,6 +6,15 @@ compatibility_date = "2026-10-03"
 
 # Local-only seed data is created through the worker's own D1/R2 bindings.
 
+[vars]
+# Oeffentliche App-Origin fuer Default-Redirects (`/info/<tagId>`).
+TAG_APP_ORIGIN = "http://localhost:8786"
+# Claiming (Spezifikation Tag-Claiming § 6.3). Lokal dieselbe kurze Sperre wie
+# in Staging, damit Tests die 5-Versuche-Regel sehen koennen.
+CLAIM_TAG_LOCK_SECONDS = "60"
+CLAIM_CLIENT_LOCK_SECONDS = "1800"
+CLAIM_MAX_ATTEMPTS_PER_TAG = "5"
+
 [[d1_databases]]
 binding = "APP_DB"
 database_name = "11111111-2222-4333-8444-555555555555"
@@ -19,6 +28,13 @@ bucket_name = "myqr24-private-content-local"
 [[services]]
 binding = "MEDIA_SIGNER"
 service = "myqr24-media-signer-local"
+
+# Lokaler Codec-Worker fuer das serverseitige Decode der Claim-API.
+# Der Service-Key kommt lokal aus `.dev.vars` als `TAG_CODEC_API_KEY_S01`
+# (Fallback-Name im Code; es gibt lokal kein Secrets-Store-Binding).
+[[services]]
+binding = "CODEC"
+service = "myqr24-tag-codec-local"
 
 # Local secrets are read from apps/tag-app/.dev.vars (ignored):
 # APP_BOOTSTRAP_SECRET_S01, APP_PIN_PEPPER_S01, APP_MEDIA_SIGNER_KEY_S01,

@@ -10,11 +10,12 @@ import { formatDate } from "../TagCard";
  * Die Tab-Leiste liegt darunter in `TagTabs`.
  */
 
-export const ART_LABELS: Record<TagDetail["art"], string> = {
+export const ART_LABELS: Record<TagDetail["tagType"], string> = {
   event: "Veranstaltung",
-  "content-vault": "Content Vault",
+  content: "Inhalte",
+  text: "Text",
   "lost-found": "Lost & Found",
-  "dynamic-link": "Dynamic Link",
+  redirect: "Weiterleitung",
 };
 
 export const TIER_LABELS: Record<TagDetail["tier"], string> = {
@@ -85,7 +86,7 @@ export function TagHeader({ detail }: { detail: TagDetail }) {
       <header className="detail-head">
         <div>
           <p className="eyebrow">
-            {ART_LABELS[detail.art]} · erstellt am {formatDate(detail.createdAt)}
+            {ART_LABELS[detail.tagType]} · erstellt am {formatDate(detail.createdAt)}
           </p>
           <h1>{detail.displayName}</h1>
           {detail.subtitle && <p className="detail-subtitle">{detail.subtitle}</p>}

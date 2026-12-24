@@ -1,4 +1,4 @@
-import type { TariffAddon, TariffModel, TariffTier, TagArt, TagTier } from "../api/types";
+import type { TariffAddon, TariffModel, TariffTier, TagType, TagTier } from "../api/types";
 
 /**
  * Tarif-Modell (Umsetzungsplan E-06 / Spezifikation §8).
@@ -15,10 +15,11 @@ export interface TariffTerm {
 }
 
 /** Mindeststufe je TAG-Art – muss zur `feature-config` passen (Server prüft). */
-export const MIN_TIER_BY_ART: Record<TagArt, TagTier> = {
+export const MIN_TIER_BY_ART: Record<TagType, TagTier> = {
   "lost-found": "starter",
-  "dynamic-link": "starter",
-  "content-vault": "standard",
+  redirect: "starter",
+  text: "starter",
+  content: "standard",
   event: "standard",
 };
 
@@ -56,7 +57,7 @@ export function formatTerm(term: TariffTerm | undefined): string {
  * Stufen, die zu einer TAG-Art passen: alle ab der Mindeststufe **plus** Free.
  * Fehlende Karten werden weggelassen, nicht deaktiviert (Spezifikation §6.4).
  */
-export function applicableTiers(model: TariffModel, art?: TagArt): TariffTier[] {
+export function applicableTiers(model: TariffModel, art?: TagType): TariffTier[] {
   const sorted = [...model.tiers].sort((left, right) => left.order - right.order || tierRank(left.id) - tierRank(right.id));
   if (!art) return sorted;
   const minimum = tierRank(MIN_TIER_BY_ART[art]);

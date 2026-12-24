@@ -140,6 +140,8 @@ Der KV-Namespace `TAG_CONFIG` enthält einen **sortierten, nicht überlappenden*
 | `id` | Stabile Range-ID: `[A-Za-z0-9][A-Za-z0-9_-]{0,127}`; Schlüsselteil für `range-rule:{id}` |
 | `start`, `end` | Nicht negative dezimale Integer als Strings innerhalb von `I(length)` |
 | `groupId` | `[A-Za-z0-9][A-Za-z0-9_-]{0,127}` |
+| `type` | Optional; `[a-z][a-z0-9_-]{0,31}`. Der Router prüft nur die Struktur und reicht den Wert als `{rangeType}` an das Redirect-Ziel durch; die fachliche Bedeutung (`claimable`, `free`, `test`, …) entscheidet die TAG-App |
+| `description` | Optional; 1–200 Zeichen. Reine Betriebsdokumentation für den Index (Charge, Zweck); der Router wertet sie nicht aus |
 | `length` | Ausschließlich `6`, `8` oder `10`; muss zur Tag-Länge und zum kanonischen Range-Raum passen |
 | `active` | Boolean; nur `true` erlaubt die weitere Regelauflösung. Im Modus `RANGE_CHECK = "tolerant"` wirkungslos (siehe *Range-Check-Modus*) |
 | `routes` | Optional; nicht leeres Array eindeutiger Routenfamilien-Token `[a-z][a-z0-9]{0,7}`. Fehlt das Feld, gilt die Range für **alle** unterstützten Routenfamilien |
@@ -155,6 +157,14 @@ Die Ranges sind über **alle Gruppen und ID-Längen global** sortiert und nicht 
 Die Routenfamilie ist ein zusätzliches Filterkriterium derselben Auflösung: Enthält `routes` die angefragte Familie nicht, wirkt die Range wie eine fehlende Range (`404`); die Sichtbarkeit eines TAGs in `/t/` und `/t1/` ist damit unabhängig steuerbar. Strukturell ungültige `routes`-Werte verwerfen den **gesamten** Index fail-closed; wohlgeformte, dem Worker unbekannte Token werden dagegen nur ignoriert und treffen nie, damit ein neuerer Index einen älteren Worker nicht neutralisiert. Die Control Plane schreibt neue Ranges standardmäßig mit `["t"]`.
 
 Der Worker verwirft den vollständigen Index fail-closed, wenn ein Eintrag ungültig, nicht sortiert oder überlappend ist.
+
+### Kein Bereichstreffer (Home-App)
+
+Ein dekodierbarer TAG, der in keiner Range des Index liegt, wird auf
+`HOME_APP_PATH` umgeleitet (`302`). Fehlt die Variable oder ist sie kein gültiges
+HTTPS-Ziel, antwortet der Worker `404` ohne Redirect. Eine Range, die den Wert
+enthält, aber `active = false` ist oder nicht zur Länge/Route passt, bleibt `404`
+(Not-Aus, kein Home-Redirect).
 
 ### Range-Check-Modus (`RANGE_CHECK`)
 
@@ -449,3 +459,18 @@ AXX-Formate, Validierung und Mandanten-/Produktzuordnungen sind noch fachlich fe
 - Ein HMAC mit Ablaufzeit verhindert keine Wiederholung innerhalb seines Gültigkeitsfensters; echte Einmalverwendung liegt in der Verantwortung eines atomar arbeitenden Ziel-Backends.
 - Die kanonischen Räume `I(L) = [36^(L-2), 36^L)` für die unterstützten geraden Längen sind global disjunkt; ein Tag darf daher in höchstens genau einer Range und einer Gruppe liegen.
 - Änderungen am kryptographischen Format benötigen eine explizite Migrationsstrategie, weil alte ausgegebene Tags weiterhin decodierbar bleiben müssen.
+
+## TAG-Darstellung: eine Achse `tag_type`
+
+- `tag_routing.tag_type` ist der TAG-Typ: `redirect`, `text`, `content`, `lost-found`, `event`.
+  `event` ist ein spezieller Content-Typ (Galerie/Dokumente wie `content`, eigene Panels),
+  `lost-found` ebenfalls; beide gehoeren zur Familie `content`.
+- `tag_ranges.tag_type` ist der Default-Typ einer Range (Config `tagType`).
+- `tag_routing.tag_text` enthaelt je nach Typ die Ziel-URL (`redirect`) oder den
+  Anzeigetext (`text`). Default: `https://<TAG_APP_ORIGIN>/info/<tagId>` bzw.
+  `Willkommen bei TAG <tagId>`.
+- Die Registry `tag_types` traegt `family`, `render_kind`, `panel_set`, `feature_key`
+  und `label`; ein neuer Typ (z. B. `contact`) ist ein `INSERT`, kein Tabellenneubau.
+- Die Standardseite `/info/<tagId>` zeigt Kennung, Erklaerung und fuenf Beispielziele;
+  der Besitzer aendert die Weiterleitung im Account (`PATCH /api/v1/tags/{tagId}`, `tagText`).
+- Der Redirect laeuft zunaechst in der TAG-App; spaeter uebernimmt der Edge-Router.

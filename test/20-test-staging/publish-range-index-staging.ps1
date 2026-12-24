@@ -21,7 +21,8 @@ Das Skript ist kein Deployment und schreibt keine Secrets:
 Die Prüfungen spiegeln `isValidRange`/`isValidRangeIndex` aus
 `apps/edge-router/src/index.ts` und `isCanonicalValue` aus
 `apps/edge-router/src/codec/index.ts`. Eine Regeländerung dort gehört auch hier
-nachgezogen.
+nachgezogen. Das optionale Feld `type` (`[a-z][a-z0-9_-]{0,31}`) wird geprüft und
+in die kanonische Serialisierung aufgenommen, damit der Diff Typänderungen zeigt.
 
 .PARAMETER Path
 Dokument mit dem Range-Index. Default: `seed/tag-range-index.staging.json`.
@@ -73,6 +74,9 @@ $artifactsPath = Join-Path $PSScriptRoot 'artifacts'
 $supportedLengths = @(6, 8, 10)
 $identifierPattern = '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$'
 $routePattern = '^[a-z][a-z0-9]{0,7}$'
+# Optionaler Range-Typ (`claimable`, `free`, ...). Der Router prüft nur die
+# Struktur und reicht den Wert als `{rangeType}` an das Redirect-Ziel weiter.
+$rangeTypePattern = '^[a-z][a-z0-9_-]{0,31}$'
 $maximumDocumentBytes = 25 * 1024 * 1024
 # KV ist eventual consistent (global üblich bis etwa 60 s): der Read-back pollt
 # daher bis zu $ReadBackTimeoutSeconds Sekunden, statt nach wenigen Sekunden
@@ -119,6 +123,12 @@ function ConvertTo-CanonicalRangeIndexJson {
             groupId = [string]$range['groupId']
             length  = [int]$range['length']
             active  = [bool]$range['active']
+        }
+        if ($range.ContainsKey('type')) {
+            $entry['type'] = [string]$range['type']
+        }
+        if ($range.ContainsKey('description')) {
+            $entry['description'] = [string]$range['description']
         }
         if ($range.ContainsKey('routes')) {
             $entry['routes'] = @(@($range['routes']) | ForEach-Object { [string]$_ })
@@ -192,6 +202,20 @@ function Test-RangeIndexDocument {
         $groupId = if ($range.ContainsKey('groupId')) { $range['groupId'] } else { $null }
         if ($groupId -isnot [string] -or $groupId -notmatch $identifierPattern) {
             $errors.Add(('{0}.groupId muss dem Muster {1} entsprechen.' -f $label, $identifierPattern))
+        }
+
+        if ($range.ContainsKey('type')) {
+            $rangeType = $range['type']
+            if ($rangeType -isnot [string] -or $rangeType -notmatch $rangeTypePattern) {
+                $errors.Add(('{0}.type muss dem Muster {1} entsprechen (Feld ist optional).' -f $label, $rangeTypePattern))
+            }
+        }
+
+        if ($range.ContainsKey('description')) {
+            $description = $range['description']
+            if ($description -isnot [string] -or $description.Length -lt 1 -or $description.Length -gt 200) {
+                $errors.Add(('{0}.description muss ein String mit 1 bis 200 Zeichen sein (Feld ist optional).' -f $label))
+            }
         }
 
         if (-not $range.ContainsKey('active') -or $range['active'] -isnot [bool]) {
@@ -282,11 +306,17 @@ function Get-RemoteRangeIndex {
     )
 
     Push-Location $WorkingDirectory
+    $previousOutputEncoding = [Console]::OutputEncoding
     try {
+        # wrangler liefert UTF-8. Ohne diese Umstellung dekodiert PowerShell die
+        # Ausgabe mit der Konsolen-Codepage; Umlaute in `description` wuerden den
+        # semantischen Vergleich faelschlich scheitern lassen.
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
         $raw = & $NpxExecutable wrangler kv key get $KeyName --binding $Binding --remote --config $ConfigPath --env staging --text 2>&1
         $exitCode = $LASTEXITCODE
     }
     finally {
+        [Console]::OutputEncoding = $previousOutputEncoding
         Pop-Location
     }
 
@@ -541,7 +571,7 @@ if ($actualJson -cne $expectedJson) {
 }
 
 Write-Host ''
-Write-Host 'Read-back erfolgreich: der Remote-Stand entspricht der Datei (semantischer Vergleich über version, id, start, end, groupId, length, active und routes).' -ForegroundColor Green
+Write-Host 'Read-back erfolgreich: der Remote-Stand entspricht der Datei (semantischer Vergleich über version, id, start, end, groupId, type, description, length, active und routes).' -ForegroundColor Green
 Write-Host 'Der Scan-Worker liest den Index pro Anfrage; KV-Reads sind jedoch eventual consistent (global üblich bis etwa 60 Sekunden). Ein Worker-Deploy ist nicht nötig.' -ForegroundColor Cyan
 Write-Host ("Veröffentlicht: {0} ({1} Ranges) aus {2}" -f $keyName, @($document['ranges']).Count, $resolvedPath) -ForegroundColor Green
 

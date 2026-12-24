@@ -15,7 +15,7 @@ import type { TagContext } from "./TagLayout";
  * Gerüst, das später durch das Rendering ersetzt wird (Umsetzungsplan §8.8).
  */
 export function TagOverview({ detail, dashboard }: { detail: TagDetail; dashboard?: TagDashboard }) {
-  const panels = structureFor(detail.art);
+  const panels = structureFor(detail.tagType);
   const percent =
     dashboard?.storageLimitBytes && dashboard.storageLimitBytes > 0
       ? Math.min(100, Math.round(((dashboard.storageBytes ?? 0) / dashboard.storageLimitBytes) * 100))

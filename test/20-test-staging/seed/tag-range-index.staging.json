@@ -6,17 +6,49 @@
       "start": "60466176",
       "end": "60466176",
       "groupId": "staging-test",
+      "type": "test",
+      "description": "Testanker 6-stellig (inaktiv)",
       "length": 6,
-      "active": true
+      "active": false
     },
     {
       "id": "staging-test-10-001",
       "start": "2821109907456",
-      "end": "2821109907856",
+      "end": "2821109907456",
       "groupId": "staging-test",
+      "type": "test",
+      "description": "Testanker 36^8 (inaktiv)",
+      "length": 10,
+      "active": false,
+      "routes": [
+        "t"
+      ]
+    },
+    {
+      "id": "staging-claim-10-001",
+      "description": "Staging Claim 1000 (10-digit) für Tests",
+      "start": "2821109907457",
+      "end": "2821109908456",
+      "groupId": "claim-test",
+      "type": "claimable",
       "length": 10,
       "active": true,
-      "routes": ["t"]
+      "routes": [
+        "t"
+      ]
+    },
+    {
+      "id": "staging-free-10-002-5Mio",
+      "description": "Staging Free 5Mio (10-digit)",
+      "start": "2821120000000",
+      "end": "2821124999999",
+      "groupId": "free-5Mio-002",
+      "type": "free",
+      "length": 10,
+      "active": true,
+      "routes": [
+        "t"
+      ]
     }
   ]
 }

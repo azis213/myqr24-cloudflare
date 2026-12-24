@@ -1,0 +1,48 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+import type { TagDetail } from "../../../../api/types";
+import { TagSettingsPage } from "./TagSettingsPage";
+
+const detail: TagDetail = {
+  tagId: "abc123",
+  tagType: "redirect",
+  tagText: "/info/abc123",
+  displayName: "Test-TAG",
+  status: "active",
+  tier: "free",
+  region: "eu",
+  createdAt: "2026-12-12T09:00:00Z",
+};
+
+function renderPage(value: TagDetail): string {
+  return renderToStaticMarkup(
+    <MemoryRouter initialEntries={["/accounts/tags/abc123/settings"]}>
+      <Routes>
+        <Route path="/accounts/tags/:tagId" element={<Outlet context={{ detail: value }} />}>
+          <Route path="settings" element={<TagSettingsPage />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe("TagSettingsPage", () => {
+  it("zeigt fuer redirect das Weiterleitungsfeld", () => {
+    const html = renderPage(detail);
+
+    expect(html).toContain("Weiterleitung");
+    expect(html).toContain('type="url"');
+    expect(html).toContain("/info/abc123");
+    expect(html).toContain("Standardseite wiederherstellen");
+  });
+
+  it("zeigt fuer text das Textfeld mit Zaehler", () => {
+    const html = renderPage({ ...detail, tagType: "text", tagText: "Willkommen bei TAG abc123" });
+
+    expect(html).toContain("TAG-Text");
+    expect(html).toContain("<textarea");
+    expect(html).toContain("Willkommen bei TAG abc123");
+    expect(html).toContain("/2048 Zeichen");
+  });
+});

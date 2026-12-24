@@ -1,0 +1,8 @@
+{
+  "id": "test-pwa-redirect",
+  "type": "redirect",
+  "enabled": true,
+  "urlTemplate": "https://app-staging.myqr24.com/tag/{tagId}?type={rangeType}",
+  "signing": { "ttlSeconds": 60 },
+  "status": 302
+}

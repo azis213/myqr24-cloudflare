@@ -18,7 +18,7 @@ export const fixtureTagList: TagListResponse = {
   items: [
     {
       tagId: "4f7k2m",
-      art: "event",
+      tagType: "event",
       displayName: "Sylvester 2026",
       status: "active",
       tier: "comfort",
@@ -35,7 +35,7 @@ export const fixtureTagList: TagListResponse = {
     },
     {
       tagId: "8b2k9p",
-      art: "lost-found",
+      tagType: "lost-found",
       displayName: "Koffer Felix",
       status: "active",
       tier: "free",
@@ -52,7 +52,7 @@ export const fixtureTagList: TagListResponse = {
     },
     {
       tagId: "2c8x1r",
-      art: "dynamic-link",
+      tagType: "redirect",
       displayName: "Hundehalsband",
       status: "draft",
       tier: "starter",
@@ -71,7 +71,7 @@ export const fixtureTagList: TagListResponse = {
 
 export const fixtureTagDetail: TagDetail = {
   tagId: "4f7k2m",
-  art: "event",
+  tagType: "event",
   displayName: "Sylvester 2026",
   status: "active",
   tier: "comfort",

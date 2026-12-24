@@ -6,7 +6,7 @@ const ACCOUNT_API = "https://account.example.test";
 
 interface Row {
   tag_id: string;
-  art: string | null;
+  tag_type: string | null;
   display_name: string | null;
   subtitle: string | null;
   status: string;
@@ -16,12 +16,13 @@ interface Row {
   updated_at: string;
   external_url: string | null;
   valid_until: string | null;
+  tag_text: string | null;
 }
 
 function routingRow(overrides: Partial<Row> = {}): Row {
   return {
     tag_id: "4f7k2m",
-    art: "event",
+    tag_type: "event",
     display_name: "Sylvester 2026",
     subtitle: null,
     status: "active",
@@ -31,6 +32,7 @@ function routingRow(overrides: Partial<Row> = {}): Row {
     updated_at: "2026-12-12T10:00:00Z",
     external_url: null,
     valid_until: "2028-12-12T09:00:00Z",
+    tag_text: "/info/4f7k2m",
     ...overrides,
   };
 }
@@ -109,7 +111,8 @@ describe("GET /api/v1/tags/{tagId}", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       tagId: "4f7k2m",
-      art: "event",
+      tagType: "event",
+      tagText: "/info/4f7k2m",
       displayName: "Sylvester 2026",
       status: "active",
       tier: "comfort",

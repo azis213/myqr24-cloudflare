@@ -85,25 +85,95 @@ Read-back bis zu 90 Sekunden lang (`-ReadBackTimeoutSeconds`,
 Einspiel-Artefakt, keine Autorität. Sobald die TCP-Outbox schreibt, entfällt das
 Skript.
 
-### 10-Stellen-Range und `routes`-Scope
+### 10-Stellen-Ranges und `routes`-Scope
 
-Der Seed enthält neben `staging-test-6-001` die Range `staging-test-10-001`:
-`36^8 = 2821109907456` bis `2821109907856` (401 Werte). `36^8` ist die Untergrenze
-des kanonischen 10-Stellen-Raums (`36^(L-2) ≤ Wert < 36^L`), die Obergrenze liegt
-bei `+400`. Der Eintrag trägt erstmals einen `routes`-Scope (`["t"]`): er gilt nur
-für die Routenfamilie `/t/`, während `staging-test-6-001` ohne `routes`-Feld
-weiterhin auf `/t/` und `/t1/` auflöst.
+Der Seed enthält neben `staging-test-6-001` zwei 10-Stellen-Ranges:
 
-Reproduzierbare Prüfwerte (über den Codec erzeugt, `length: 10`):
+| Range-ID | Start | Ende | Werte | routes | Zweck |
+| --- | --- | --- | --- | --- | --- |
+| `staging-test-10-001` | `2821109907456` (`36^8`) | `2821109907456` | 1 | `["t"]` | Testanker am Beginn des 10-Stellen-Raums |
+| `staging-claim-10-001` | `2821109907457` | `2821109908456` | 1000 | `["t"]` | Claimable-Range für TAG Claiming |
 
-| Wert | Tag-ID | Erwartung |
+`36^8 = 2821109907456` ist die Untergrenze des kanonischen 10-Stellen-Raums
+(`36^(L-2) ≤ Wert < 36^L`). Die Claim-Range wurde mit
+`apps/tag-app/scripts/claimable-tag-range.ps1` angelegt. Sie ersetzt die frühere
+401-Werte-Range `staging-test-10-001` (`…456`..`…856`) und behält deren ersten
+Wert als Testanker; deshalb liegt `2821109907456` weiterhin in einer eigenen
+Range, während `…457`..`…8456` claimbar sind. Beide Ranges tragen einen
+`routes`-Scope (`["t"]`) und gelten nur für die Routenfamilie `/t/`, während
+`staging-test-6-001` ohne `routes`-Feld weiterhin auf `/t/` und `/t1/` auflöst.
+
+Prüfwerte (Stand 2026-12-22, live über `s.myqr24.com` geprüft). Die öffentliche
+`tagId` entsteht über den Codec (`/api/v1/codec/encode`, `length: 10`) und hängt
+am Feistel-Secret der Umgebung: Nach einer Secret-Rotation sind ältere IDs
+ungültig und beantworten `404`. IDs deshalb nie hart verdrahten.
+
+| Wert | tagId | Live-Status |
 | --- | --- | --- |
-| `2821109907456` (Start = 36^8) | `drf59nrnal` | `/t/…` → `302`, `/t1/…` → `404` |
-| `2821109907457` (Start + 1) | `n23ekkohd0` | `/t/…` → `302`, `/t1/…` → `404` |
-| `2821109907856` (Ende) | `nsq3ul9pph` | `/t/…` → `302`, `/t1/…` → `404` |
-| `2821109907857` (Ende + 1) | `fd5wxpsoid` | `404` (außerhalb jeder Range) |
+| `2821109907456` (Testanker = 36^8) | über Codec erzeugen | die ältere Doku-ID `drf59nrnal` ist nicht mehr gültig |
+| `2821109907457` (erster Claim-Wert) | `56cvus01p4` | `/t/…` → `302` (Bootstrap `public`), `/t1/…` → `404`; D1-Record vorhanden |
+| `2821109907466` | `nk6tfgiery` | `/t/…` → `302` (PIN-TAG), D1-Record vorhanden |
+| `2821109907556` | `g3brcxowbb` | D1-Record vorhanden |
+| `2821109908456` (letzter Claim-Wert) | über Codec erzeugen | nicht belegt |
+| `2821109908457` (erster Wert außerhalb) | über Codec erzeugen | nicht belegt |
+
+Drei Werte der Claim-Range (`…457`, `…466`, `…556`) haben bereits eine
+D1-Routing-Zeile. Sie sind **nicht** claimbar, weil die D1-Projektion vor der
+KV-Kette gewinnt; ein Claim-Test braucht deshalb einen Wert ohne
+`tag_routing`-Zeile.
+
+Eine Claim-Range antwortet nur dann mit dem Claim-Ziel, wenn im selben
+KV-Namespace `group:{groupId}` und die Feature-Kette existieren; sonst bleibt
+der Router fail-closed bei `404`. Siehe
+[`apps/edge-router/docs/TAG-RANGE-TYPE-SPEC.md`](../../apps/edge-router/docs/TAG-RANGE-TYPE-SPEC.md)
+und [`apps/tag-app/doc/Tag-Claiming-Spezifikation.md`](../../apps/tag-app/doc/Tag-Claiming-Spezifikation.md).
 
 KV ist eventual consistent (~60 s): erst prüfen, wenn der Key zurückgelesen wurde.
+
+## Zwei Seeds: KV (grob) und D1 (fachlich)
+
+* `seed/tag-range-index.staging.json` → `publish-range-index-staging.ps1`: nur die
+  groben, im Edge-Router freigeschalteten Bereiche. `type` und `description` sind
+  Betriebsdaten; der Router reicht `type` als `{rangeType}` weiter und ignoriert
+  `description`.
+* `apps/tag-app/config/scripts/claim-ranges.json` (gitignored) →
+  `apps/tag-app/scripts/seed-tag-ranges.ps1`: alle fachlichen Ranges
+  (`claimable`, `free`, `issuance`, `test`) mit PIN und Beschreibung in `tag_ranges`.
+  Das Beispiel `claim-ranges.example.json` ist versioniert (`"pin": "CHANGE_ME"`).
+
+`HOME_APP_PATH` (`https://www-staging.myqr24.com/`) leitet dekodierbare TAGs, die in
+keiner KV-Range liegen, auf die Home-App (`302`); ohne die Variable antwortet der
+Router `404`. Inaktive Ranges (`active: false`) bleiben `404` (Not-Aus).
+
+## Feature-Redirect (KV): Ziel ist die Fassade, nicht `*.pages.dev`
+
+Das KV-Feature `feature:test-pwa-redirect` bestimmt das Ziel für TAGs aus den
+KV-Ranges (`group:claim-test`, `group:free-5Mio-002`, `group:staging-test`).
+Es wird mit `publish-feature-test-pwa-redirect-staging.ps1` aus
+`seed/feature-test-pwa-redirect.staging.json` veröffentlicht:
+
+```powershell
+pwsh -NoProfile -File test/20-test-staging/publish-feature-test-pwa-redirect-staging.ps1 -DryRun
+pwsh -NoProfile -File test/20-test-staging/publish-feature-test-pwa-redirect-staging.ps1
+```
+
+`urlTemplate` muss auf die App-Fassade zeigen:
+
+```
+https://app-staging.myqr24.com/tag/{tagId}?type={rangeType}
+```
+
+**Nicht** auf `https://myqr24-staging-test-pwa.pages.dev/...`: Die account-app
+vergleicht `redirect_uri` exakt gegen `APP_REDIRECT_URIS` (Staging:
+`https://app-staging.myqr24.com/auth/callback`,
+`https://www-staging.myqr24.com/auth/callback`). Auf der Pages-Domain baut
+`callbackUrl()` die falsche Rückleitung, der Login endet mit
+`invalid_redirect_uri`. Die Pages-Domain ist nur Deploy-Ziel des
+`app-edge`-Workers (`PAGES_ORIGIN`), nicht App-Origin.
+
+Das Skript prüft genau das: exakter `urlTemplate`-Wert, `*.pages.dev` wird
+abgelehnt, `signing.ttlSeconds` 10–300, `status` 301/302/303/307/308, und
+liest den KV-Key nach dem Schreiben zurück (Backup unter `artifacts/`).
 
 ## PIN-Provisionierung und PIN-E2E (TAG-App)
 
@@ -274,3 +344,20 @@ fehlen. Prüfwege: App-Übersicht des Launchers, Android-Einstellungen → Apps,
 Direkt nach einem Deploy kann ein bereits gecachtes Manifest noch die alte
 Fassung liefern (Rand-Cache, meist unter einer Minute). `_headers` setzt deshalb
 `Cache-Control: no-cache` für Manifest und Service Worker.
+
+## Range-Tag-Type und TAG-Text
+
+- `claim-ranges.json` / `claim-ranges.example.json` tragen `rangeType`
+  (`claimable`/`free`/`issuance`/`test`) und `tagType`
+  (`redirect`/`text`/`content`/`lost-found`/`event`).
+- `seed-tag-ranges.ps1` sendet beide Felder an `POST /api/v1/ranges`; `tagType`
+  landet als `tag_ranges.tag_type` (Default `redirect`).
+- `tag_types` ist die Registry der TAG-Typen (`family`, `render_kind`, `panel_set`,
+  `feature_key`); `event` und `lost-found` sind Content-Typen mit eigenen Panels.
+- Beim Claim uebernimmt `tag_routing` den `tag_type` der Range und fuellt
+  `tag_text` mit `https://<TAG_APP_ORIGIN>/info/<tagId>` bzw.
+  `Willkommen bei TAG <tagId>`.
+- `TAG_APP_ORIGIN` steht in `wrangler.app-api.toml` (Staging
+  `https://app-staging.myqr24.com`) und lokal in `.dev.vars`.
+- Bestands-TAGs wurden mit `/info/<tagId>` als `tag_text` nachgezogen; die
+  Standardseite ist `/info/<tagId>` (oeffentlich, ohne D1-Zugriff).

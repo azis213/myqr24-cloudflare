@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Link, Navigate, Outlet, Route, Routes, useParams } from "react-router-dom";
+import { Link, Navigate, Outlet, Route, Routes, useParams, useSearchParams } from "react-router-dom";
 import { AdminPage } from "./app/AdminPage";
 import { AppShell } from "./app/AppShell";
 import { AuthCallbackPage } from "./app/AuthCallbackPage";
@@ -15,10 +15,14 @@ import { HomePage } from "./pages/HomePage";
 import { TestsPage } from "./pages/TestsPage";
 import { PlaceholderPage } from "./pages/admin/PlaceholderPage";
 import { TagsPage } from "./pages/tags/TagsPage";
-import { NewTagWizard } from "./pages/tags/new/NewTagWizard";
+import { AddTagPage } from "./pages/tags/new/AddTagPage";
+import { ClaimTagPage } from "./pages/claim/ClaimTagPage";
+import { TagInfoPage } from "./pages/tag/TagInfoPage";
+import { TagTextPage } from "./pages/tag/TagTextPage";
 import { TagLayout } from "./pages/tags/detail/TagLayout";
 import { TagOverviewRoute } from "./pages/tags/detail/TagOverview";
 import { TagAccessPage } from "./pages/tags/detail/access/TagAccessPage";
+import { TagSettingsPage } from "./pages/tags/detail/settings/TagSettingsPage";
 import { TagSectionPreviewPage } from "./pages/tags/detail/preview/TagSectionPreviewPage";
 import { NotificationsPage } from "./pages/notifications/NotificationsPage";
 import { PaymentsPage } from "./pages/payments/PaymentsPage";
@@ -50,6 +54,23 @@ type AccessMode = "offen" | "public" | "pin";
 
 const UNAVAILABLE = "Diese TAG-Ansicht ist derzeit nicht verfügbar.";
 
+/**
+ * Nur https oder same-origin-relative Ziele. `javascript:`, `data:` und
+ * `//host` werden verworfen; die Navigation selbst ist gegen Testumgebungen
+ * abgesichert.
+ */
+function resolveRedirectTarget(value: string): string | null {
+  const candidate = value.trim();
+  if (candidate.length === 0) return null;
+  if (candidate.startsWith("/") && !candidate.startsWith("//")) return candidate;
+  try {
+    const url = new URL(candidate);
+    return url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Scanner als eigener Chunk: Kamera und Decoder laden erst beim Aufruf. */
 const ScannerPage = lazy(() =>
   import("./pages/scanner/ScannerPage").then((module) => ({ default: module.ScannerPage })),
@@ -57,7 +78,9 @@ const ScannerPage = lazy(() =>
 
 function TagPage() {
   const { tagId = "" } = useParams();
+  const [searchParams] = useSearchParams();
   const normalizedId = tagId.toLowerCase();
+  const rangeType = searchParams.get("type");
   const fixture = usesFixtureData();
 
   const [bootstrap, setBootstrap] = useState<TagBootstrap | null>(() => bootstrapFromLocation(normalizedId));
@@ -69,11 +92,26 @@ function TagPage() {
   const [pinSubmitting, setPinSubmitting] = useState(false);
   const [accessMode, setAccessMode] = useState<AccessMode>("offen");
   const [reentry, setReentry] = useState(false);
+  const [claimable, setClaimable] = useState(false);
+  const [demo, setDemo] = useState(false);
   const [requests, setRequests] = useState<StatusRequest[]>([]);
 
   const record = useCallback((request: StatusRequest) => {
     setRequests((previous) => [...previous, request]);
   }, []);
+
+  useEffect(() => {
+    if (!document) return;
+    const { tagType, tagText } = document.view.tag;
+    if (tagType !== "redirect" || !tagText) return;
+    const target = resolveRedirectTarget(tagText);
+    if (!target) return;
+    try {
+      window.location.replace(target);
+    } catch {
+      /* Navigation in Tests/Umgebungen ohne History blockiert */
+    }
+  }, [document]);
 
   useEffect(() => {
     let current = true;
@@ -84,6 +122,8 @@ function TagPage() {
     setPin("");
     setAccessMode("offen");
     setReentry(false);
+    setClaimable(false);
+    setDemo(false);
     setRequests([]);
 
     const scan = bootstrapFromLocation(normalizedId);
@@ -131,6 +171,10 @@ function TagPage() {
             // PIN gewechselt oder Session abgelaufen: Reentry ohne neuen Scan.
             setReentry(true);
             setPinRequired(true);
+          } else if (rangeType === "claimable") {
+            // Der Edge-Router hat den TAG als claimbar markiert: öffentliche
+            // Claim-Seite statt Fehlermeldung (Refinement E13, Spezifikation § 5.6).
+            setClaimable(true);
           } else {
             setError(UNAVAILABLE);
           }
@@ -209,9 +253,11 @@ function TagPage() {
           if (session) {
             await rememberScan({ info: session, document: loaded, mode: "public", scanStored: false });
           }
-        } catch (reason) {
+        } catch {
           record({ label: "TAG-Inhalt", method: "GET", url: contentUrl, status: "fehlgeschlagen" });
-          throw reason;
+          // Frisch geclaimter/angelegter TAG ohne Inhalt: Redirect-Demo statt Fehler.
+          if (current) setDemo(true);
+          return;
         }
       } catch {
         if (current) setError(UNAVAILABLE);
@@ -223,7 +269,7 @@ function TagPage() {
     return () => {
       current = false;
     };
-  }, [normalizedId, fixture, record]);
+  }, [normalizedId, fixture, record, rangeType]);
 
   async function submitPin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -270,6 +316,18 @@ function TagPage() {
 
   if (loading) {
     return <main className="status-page">TAG-Ansicht wird geladen …</main>;
+  }
+
+  if (claimable) {
+    return <ClaimTagPage tagId={normalizedId} />;
+  }
+
+  if (demo) {
+    return <TagInfoPage tagId={normalizedId} />;
+  }
+
+  if (document?.view.tag.tagType === "text") {
+    return <TagTextPage tagId={normalizedId} text={document.view.tag.tagText ?? ""} />;
   }
 
   if (pinRequired && !document) {
@@ -324,6 +382,11 @@ function TagPage() {
   return <TagContentRenderer document={document} statusSlot={statusPanel} />;
 }
 
+function TagInfoPageRoute() {
+  const { tagId = "" } = useParams();
+  return <TagInfoPage tagId={tagId.toLowerCase()} />;
+}
+
 export function App() {
   // Der Installationszustand wird genau einmal beobachtet: Zwei Hook-Instanzen
   // wuerden `beforeinstallprompt` doppelt abfangen, und dieses Ereignis ist nur
@@ -371,6 +434,14 @@ export function App() {
         }
       />
       <Route
+        path="/info/:tagId"
+        element={
+          <PublicLayout install={install}>
+            <TagInfoPageRoute />
+          </PublicLayout>
+        }
+      />
+      <Route
         path="/scanlist"
         element={
           <PublicLayout install={install}>
@@ -408,8 +479,8 @@ export function App() {
       <Route
         path="tags/new"
         element={
-          <AdminPage title="TAG erstellen">
-            <NewTagWizard />
+          <AdminPage title="TAG hinzufügen">
+            <AddTagPage />
           </AdminPage>
         }
       />
@@ -439,7 +510,7 @@ export function App() {
         <Route path="access" element={<TagAccessPage />} />
         <Route path="content" element={<TagSectionPreviewPage section="content" />} />
         <Route path="ownership" element={<TagSectionPreviewPage section="ownership" />} />
-        <Route path="settings" element={<TagSectionPreviewPage section="settings" />} />
+        <Route path="settings" element={<TagSettingsPage />} />
         <Route path="dashboard" element={<TagSectionPreviewPage section="dashboard" />} />
       </Route>
       <Route

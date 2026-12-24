@@ -25,6 +25,8 @@ import { listTags } from "./admin/tags";
 import { addCollectionScan, listCollectionScans, removeCollectionScan } from "./collection-scans";
 import { getTariffs } from "./admin/tariffs";
 import { handleTagTestAdminRequest } from "./tag-test-admin";
+import { defaultTagText, type TagType } from "./tag-text";
+import { TAG_TYPES } from "./admin/tags";
 
 const TAG_ID = /^(?:[0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})$/;
 const VARIANT = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -46,12 +48,31 @@ const PIN_LOCK_SECONDS = 15 * 60;
 export type ProtectionMode = "public" | "pin_required" | "login_required" | "closed";
 export type TargetType = "internal" | "external";
 
+/** Secrets-Store-Bindung: liefert den Wert erst beim Lesen (`.get()`). */
+interface SecretBinding {
+  get(): Promise<string>;
+}
+
 export interface AppApiEnv {
   APP_DB: D1Database;
   PRIVATE_CONTENT: R2Bucket;
   APP_BOOTSTRAP_SECRET_S01: string;
   APP_PIN_PEPPER_S01: string;
   APP_MEDIA_SIGNER_KEY_S01: string;
+  /** Privater Codec-Worker; fehlt die Bindung, antwortet der Claim fail-closed. */
+  CODEC?: Fetcher;
+  /** Store-Binding auf `TAG_CODEC_API_KEY_S01` (liefert `.get()`). */
+  CODEC_API_KEY?: SecretBinding;
+  /** Fallback fuer lokale Tests und Deployments ohne Store-Binding. */
+  TAG_CODEC_API_KEY_S01?: string;
+  /** Oeffentliche App-Origin fuer Default-Redirects (`/info/<tagId>`). */
+  TAG_APP_ORIGIN?: string;
+  /** Claiming (apps/tag-app/doc/Tag-Claiming-Spezifikation.md § 6.3). */
+  CLAIM_TAG_LOCK_SECONDS?: string;
+  CLAIM_CLIENT_LOCK_SECONDS?: string;
+  CLAIM_MAX_ATTEMPTS_PER_TAG?: string;
+  /** Eigener Admin-Key (Produktion); Staging nutzt den Test-Admin-Key. */
+  CLAIM_ADMIN_KEY_S01?: string;
   /** Publisher-Secret für `PUT /api/v1/tags/{tagId}/content`; fehlt es, ist der Pfad deaktiviert. */
   APP_CONTENT_PUBLISH_KEY_S01?: string;
   /** Server-to-server Content-Item upload/delete key; never sent to browser code. */
@@ -78,6 +99,8 @@ interface RoutingRecord {
   protection_mode: ProtectionMode;
   access_version: number;
   content_revision: number;
+  tag_type: TagType;
+  tag_text: string | null;
 }
 
 interface AccessSession {
@@ -302,8 +325,9 @@ function isContentDocument(value: unknown, row: ContentRow): value is ContentDoc
     && typeof document.view === "object";
 }
 
+/** Default-Inhalt fuer neue TAGs: Info-Seite (redirect) oder Willkommenstext (text). */
 async function routing(env: AppApiEnv, tagId: string): Promise<RoutingRecord | null> {
-  return env.APP_DB.prepare("SELECT tag_id, status, target_type, protection_mode, access_version, content_revision FROM tag_routing WHERE tag_id = ?1 LIMIT 1")
+  return env.APP_DB.prepare("SELECT tag_id, status, target_type, protection_mode, access_version, content_revision, tag_type, tag_text FROM tag_routing WHERE tag_id = ?1 LIMIT 1")
     .bind(tagId).first<RoutingRecord>();
 }
 
@@ -1038,13 +1062,51 @@ app.get("/api/v1/tags/:tagId/content", async (c) => {
   const record = await routing(c.env, tagId);
   if (!record) return neutral();
   const loaded = await content(c.env, record, principal);
-  if (!loaded) return neutral();
+  const tagView = {
+    ...(loaded?.document.view.tag ?? {}),
+    id: tagId,
+    tagType: record.tag_type,
+    ...(record.tag_text ? { tagText: record.tag_text } : {}),
+  };
 
+  if (!loaded) {
+    // Text-TAG ohne R2-Dokument: minimales Dokument, die App rendert den Text.
+    if (record.tag_type === "text" && record.tag_text) {
+      const body = {
+        schema: "tag-info/1",
+        tagId,
+        revision: record.content_revision,
+        view: { tag: tagView, vault: { blocks: [] }, enabledFeatures: [] },
+        elements: [],
+      };
+      return json(body, 200, { etag: `"text-${record.content_revision}"` });
+    }
+    // Content-Typen ohne R2-Dokument: leerer Rahmen (kein Redirect-Demo).
+    // Nur wenn gar kein `tag_content`-Eintrag existiert; ein vorhandenes, aber
+    // ungueltiges Dokument bleibt neutral 404.
+    const hasContent = record.tag_type !== "redirect"
+      ? await c.env.APP_DB.prepare("SELECT 1 AS present FROM tag_content WHERE tag_base36_id = ?1 LIMIT 1")
+        .bind(tagId).first<{ present: number }>()
+      : null;
+    if (record.tag_type !== "redirect" && !hasContent) {
+      const body = {
+        schema: "tag-empty/1",
+        tagId,
+        revision: record.content_revision,
+        view: { tag: tagView, vault: { blocks: [] }, enabledFeatures: [] },
+        elements: [],
+      };
+      return json(body, 200, { etag: `"empty-${record.content_revision}"` });
+    }
+    return neutral();
+  }
+
+  const filtered = filterViewByPrincipal(loaded.document.view, principal);
   const body: Record<string, unknown> = {
     schema: loaded.document.schema,
     tagId: loaded.document.tagId,
     revision: loaded.document.revision,
-    view: filterViewByPrincipal(loaded.document.view, principal),
+    view: { ...filtered, tag: tagView },
   };
 
   let itemSignature = "";
@@ -1152,6 +1214,351 @@ app.post("/api/get-image-url", async (c) => {
   if (!signedResponse.ok) return neutral();
   const signed = await signedResponse.json<unknown>();
   return signed && typeof signed === "object" ? json(signed as Record<string, unknown>) : neutral();
+});
+
+/* ------------------------------------------------------------------ Claim */
+
+const CLAIM_TAG_LOCK_DEFAULT_SECONDS = 43_200;
+const CLAIM_CLIENT_LOCK_DEFAULT_SECONDS = 1_800;
+const CLAIM_ATTEMPTS_DEFAULT = 5;
+const CLAIM_DECIMAL = /^(?:0|[1-9]\d*)$/;
+const CLAIM_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+interface TagRangeRow {
+  range_id: string;
+  kv_range_id: string | null;
+  name: string;
+  description: string | null;
+  range_type: "claimable" | "free" | "issuance" | "test";
+  tag_type: TagType;
+  length: number;
+  start: string;
+  end: string;
+  pin_policy: "range_pin" | "none" | null;
+  claim_pin_hash: string | null;
+  pin_version: number;
+  status: string;
+}
+
+interface ClaimCredentialRow {
+  tag_id: string;
+  claim_pin_hash: string;
+  status: string;
+  expires_at: string;
+}
+
+interface ClaimRoutingRow {
+  tag_id: string;
+  status: string;
+  claim_state: string | null;
+  owner_sub: string | null;
+  access_version: number;
+  content_revision: number;
+}
+
+function claimFailed(): Response {
+  return json({ error: "claim_failed" }, 404);
+}
+
+function claimNumber(
+  env: AppApiEnv,
+  key: "CLAIM_TAG_LOCK_SECONDS" | "CLAIM_CLIENT_LOCK_SECONDS" | "CLAIM_MAX_ATTEMPTS_PER_TAG",
+  fallback: number,
+  minimum = 0,
+): number {
+  const raw = env[key];
+  const parsed = typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number.parseInt(raw.trim(), 10) : Number.NaN;
+  return Number.isSafeInteger(parsed) && parsed >= minimum ? parsed : fallback;
+}
+
+/** Decodiert die TAG-ID im privaten Codec-Worker; Client-Werte zaehlen nicht. */
+async function decodeViaCodec(env: AppApiEnv, tagId: string): Promise<{ value: string; length: 6 | 8 | 10 } | null> {
+  if (!env.CODEC) return null;
+  let key = env.TAG_CODEC_API_KEY_S01 ?? "";
+  if (!key && env.CODEC_API_KEY) key = await env.CODEC_API_KEY.get();
+  if (!key) return null;
+  try {
+    const response = await env.CODEC.fetch("https://codec.internal/api/v1/codec/decode", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify({ tagId }),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { tag?: { value?: unknown; length?: unknown } };
+    const value = body?.tag?.value;
+    const length = body?.tag?.length;
+    return typeof value === "string" && CLAIM_DECIMAL.test(value) && (length === 6 || length === 8 || length === 10)
+      ? { value, length }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function claimLocked(env: AppApiEnv, claimKey: string, client: string): Promise<boolean> {
+  const row = await env.APP_DB.prepare(
+    "SELECT locked_until FROM tag_claim_throttles WHERE claim_key = ?1 AND client_key = ?2 LIMIT 1",
+  ).bind(claimKey, client).first<{ locked_until: string | null }>();
+  return row !== null && row.locked_until !== null && Date.parse(row.locked_until) > Date.now();
+}
+
+async function claimFailure(env: AppApiEnv, claimKey: string, client: string, limit: number, lockSeconds: number): Promise<void> {
+  const current = await env.APP_DB.prepare(
+    "SELECT failed_attempts FROM tag_claim_throttles WHERE claim_key = ?1 AND client_key = ?2 LIMIT 1",
+  ).bind(claimKey, client).first<{ failed_attempts: number }>();
+  const attempts = (current?.failed_attempts ?? 0) + 1;
+  const lockedUntil = attempts >= limit && lockSeconds > 0
+    ? new Date(Date.now() + lockSeconds * 1000).toISOString()
+    : null;
+  await env.APP_DB.prepare(
+    "INSERT INTO tag_claim_throttles (claim_key, client_key, failed_attempts, locked_until, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(claim_key, client_key) DO UPDATE SET failed_attempts = excluded.failed_attempts, locked_until = excluded.locked_until, updated_at = excluded.updated_at",
+  ).bind(claimKey, client, attempts, lockedUntil, new Date().toISOString()).run();
+}
+
+async function clearClaimFailures(env: AppApiEnv, claimKey: string, client: string): Promise<void> {
+  await env.APP_DB.prepare("DELETE FROM tag_claim_throttles WHERE claim_key = ?1 AND client_key = ?2").bind(claimKey, client).run();
+}
+
+/** Gruppenzuordnung der KV-Range (nur Kontext, keine Autoritaet). */
+async function kvGroupId(env: AppApiEnv, kvRangeId: string): Promise<string | null> {
+  const index = await env.TAG_CONFIG?.get<{ ranges?: Array<{ id?: unknown; groupId?: unknown }> }>("tag-range-index", "json");
+  const match = index?.ranges?.find((entry) => entry?.id === kvRangeId);
+  return typeof match?.groupId === "string" ? match.groupId : null;
+}
+
+app.post("/api/v1/claim", async (c) => {
+  const body = await requestBody(c.req.raw);
+  if (!body || typeof body.tagId !== "string" || !TAG_ID.test(body.tagId) || typeof body.pin !== "string" || body.pin.length > 20) {
+    return claimFailed();
+  }
+
+  const tagId = body.tagId.toLowerCase();
+  const pin = body.pin.replace(/\s+/g, "");
+  const identity = await resolveAccountSession(c.req.raw, c.env);
+  if (!identity) return claimFailed();
+
+  const decoded = await decodeViaCodec(c.env, tagId);
+  if (!decoded) return claimFailed();
+
+  const client = clientKey(c.req.raw);
+  const tagLockSeconds = claimNumber(c.env, "CLAIM_TAG_LOCK_SECONDS", CLAIM_TAG_LOCK_DEFAULT_SECONDS);
+  const clientLockSeconds = claimNumber(c.env, "CLAIM_CLIENT_LOCK_SECONDS", CLAIM_CLIENT_LOCK_DEFAULT_SECONDS);
+  const maxAttempts = Math.max(1, claimNumber(c.env, "CLAIM_MAX_ATTEMPTS_PER_TAG", CLAIM_ATTEMPTS_DEFAULT, 1));
+  const tagKey = `tag:${tagId}`;
+  const now = new Date().toISOString();
+
+  // TAG-Sperre ist global (client_key = "*"); der Client-Lockout gilt je Credential.
+  if (tagLockSeconds > 0 && await claimLocked(c.env, tagKey, "*")) return claimFailed();
+
+  const routingRow = await c.env.APP_DB.prepare(
+    "SELECT tag_id, status, claim_state, owner_sub, access_version, content_revision FROM tag_routing WHERE tag_id = ?1 LIMIT 1",
+  ).bind(tagId).first<ClaimRoutingRow>();
+  if (routingRow && routingRow.status !== "active") return claimFailed();
+
+  const credential = await c.env.APP_DB.prepare(
+    "SELECT tag_id, claim_pin_hash, status, expires_at FROM tag_claim_credentials WHERE tag_id = ?1 LIMIT 1",
+  ).bind(tagId).first<ClaimCredentialRow>();
+
+  // --- Re-Claim: das TAG-Credential hat Vorrang ---------------------------
+  if (credential) {
+    if (credential.status !== "open" || Date.parse(credential.expires_at) <= Date.now()) return claimFailed();
+    if (await claimLocked(c.env, `credential:${tagId}`, client)) return claimFailed();
+
+    if (!await verifyPinHash(tagId, pin, c.env.APP_PIN_PEPPER_S01, credential.claim_pin_hash)) {
+      await claimFailure(c.env, `credential:${tagId}`, client, maxAttempts, clientLockSeconds);
+      await claimFailure(c.env, tagKey, "*", maxAttempts, tagLockSeconds);
+      return claimFailed();
+    }
+
+    try {
+      const results = await c.env.APP_DB.batch([
+        c.env.APP_DB.prepare("UPDATE tag_routing SET owner_sub = ?1, claim_state = NULL, access_version = access_version + 1, updated_at = ?2 WHERE tag_id = ?3 AND claim_state = 'claimable'").bind(identity.sub, now, tagId),
+        c.env.APP_DB.prepare("UPDATE tag_ownership SET revoked_at = ?1 WHERE tag_id = ?2 AND revoked_at IS NULL").bind(now, tagId),
+        c.env.APP_DB.prepare("INSERT INTO tag_ownership (tag_id, account_sub, source, granted_at) VALUES (?1, ?2, 'claim', ?3)").bind(tagId, identity.sub, now),
+        c.env.APP_DB.prepare("UPDATE tag_claim_credentials SET status = 'consumed', updated_at = ?1 WHERE tag_id = ?2").bind(now, tagId),
+        c.env.APP_DB.prepare("DELETE FROM tag_access_sessions WHERE tag_id = ?1").bind(tagId),
+        c.env.APP_DB.prepare("DELETE FROM tag_scan_receipts WHERE tag_id = ?1").bind(tagId),
+      ]);
+      const changed = (results[0] as { meta?: { changes?: number } } | undefined)?.meta?.changes ?? 0;
+      if (changed !== 1) return claimFailed();
+    } catch {
+      return claimFailed();
+    }
+
+    await clearClaimFailures(c.env, `credential:${tagId}`, client);
+    await clearClaimFailures(c.env, tagKey, "*");
+    return json({ status: "claimed", tagId, next: "open_tag" });
+  }
+
+  if (routingRow) return claimFailed();
+
+  // --- Erstclaim: Range-Credential ---------------------------------------
+  const range = await c.env.APP_DB.prepare(
+    "SELECT range_id, kv_range_id, name, description, range_type, tag_type, length, start, end, pin_policy, claim_pin_hash, pin_version, status FROM tag_ranges WHERE range_type = 'claimable' AND length = ?1 AND start <= ?2 AND end >= ?2 AND status IN ('open','limited') ORDER BY start LIMIT 1",
+  ).bind(decoded.length, decoded.value).first<TagRangeRow>();
+  if (!range) return claimFailed();
+  if (await claimLocked(c.env, `range:${range.range_id}`, client)) return claimFailed();
+
+  if (range.pin_policy === "range_pin") {
+    if (!range.claim_pin_hash || !await verifyPinHash(range.range_id, pin, c.env.APP_PIN_PEPPER_S01, range.claim_pin_hash)) {
+      await claimFailure(c.env, `range:${range.range_id}`, client, maxAttempts, clientLockSeconds);
+      await claimFailure(c.env, tagKey, "*", maxAttempts, tagLockSeconds);
+      return claimFailed();
+    }
+  }
+
+  const groupId = range.kv_range_id ? await kvGroupId(c.env, range.kv_range_id) : null;
+  try {
+    await c.env.APP_DB.batch([
+      c.env.APP_DB.prepare(
+        "INSERT INTO tag_routing (tag_id, status, target_type, external_url, protection_mode, access_version, content_revision, schema_version, owner_sub, claim_range_id, claim_group_id, tag_type, tag_text, created_at, updated_at) VALUES (?1, 'active', 'internal', NULL, 'public', 1, 1, 1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+      ).bind(tagId, identity.sub, range.range_id, groupId, range.tag_type, defaultTagText(c.env.TAG_APP_ORIGIN, tagId, range.tag_type), now),
+      c.env.APP_DB.prepare(
+        "INSERT INTO tag_ownership (tag_id, account_sub, source, granted_at) VALUES (?1, ?2, 'claim', ?3)",
+      ).bind(tagId, identity.sub, now),
+    ]);
+  } catch {
+    // Paralleler Claim: der Primaerschluessel von tag_routing verhindert den zweiten.
+    return claimFailed();
+  }
+
+  await clearClaimFailures(c.env, `range:${range.range_id}`, client);
+  await clearClaimFailures(c.env, tagKey, "*");
+  return json({ status: "claimed", tagId, next: "open_tag" });
+});
+
+app.post("/api/v1/ranges", async (c) => {
+  const expected = c.env.CLAIM_ADMIN_KEY_S01 ?? c.env.TAG_TEST_ADMIN_KEY_S01;
+  const match = /^Bearer\s+(.+)$/i.exec(c.req.raw.headers.get("authorization") ?? "");
+  if (!expected || !match || !timingSafeEqual(match[1].trim(), expected)) {
+    return failJson(401, "unauthorized", "Admin-Key fehlt oder ist ungueltig.");
+  }
+
+  const body = await requestBody(c.req.raw);
+  if (!body) return failJson(400, "invalid_request", "JSON-Body fehlt.");
+
+  const text = (value: unknown): string | null =>
+    typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+  const rangeId = text(body.rangeId) ?? text(body.range_id) ?? text(body.claimRangeId);
+  const kvRangeId = text(body.kvRangeId) ?? text(body.kv_range_id);
+  const name = text(body.name);
+  const description = text(body.description);
+  const rangeTypeValue = body.rangeType ?? body.range_type ?? body.type;
+  const rangeType = rangeTypeValue === "claimable" || rangeTypeValue === "free" || rangeTypeValue === "issuance" || rangeTypeValue === "test"
+    ? rangeTypeValue
+    : null;
+  const tagTypeValue = body.tagType ?? body.tag_type;
+  const tagType =
+    tagTypeValue === undefined || tagTypeValue === null
+      ? "redirect"
+      : typeof tagTypeValue === "string" && (TAG_TYPES as readonly string[]).includes(tagTypeValue)
+        ? (tagTypeValue as TagType)
+        : null;
+  const start = text(body.start);
+  const end = text(body.end);
+  const length = typeof body.length === "number" ? body.length : Number.NaN;
+  const pinPolicyValue = body.pinPolicy ?? body.pin_policy;
+  const pinPolicy = pinPolicyValue === "range_pin" || pinPolicyValue === "none" ? pinPolicyValue : null;
+  const pin = typeof body.pin === "string" ? body.pin.replace(/\s+/g, "") : "";
+  const rotatePin = body.rotatePin === true || body.rotate_pin === true;
+
+  if (!rangeId || !CLAIM_IDENTIFIER.test(rangeId) || !name) {
+    return failJson(400, "invalid_request", "rangeId und name sind erforderlich.");
+  }
+  if (!rangeType) return failJson(400, "invalid_request", "rangeType muss claimable, free, issuance oder test sein.");
+  if (tagType === null) return failJson(400, "invalid_request", "tagType muss redirect, text, content, lost-found oder event sein.");
+  if (!start || !end || !CLAIM_DECIMAL.test(start) || !CLAIM_DECIMAL.test(end)) {
+    return failJson(400, "invalid_request", "start und end muessen dezimale Strings sein.");
+  }
+  if (!(length === 6 || length === 8 || length === 10)) {
+    return failJson(400, "invalid_request", "length muss 6, 8 oder 10 sein.");
+  }
+  if (description && description.length > 200) {
+    return failJson(400, "invalid_request", "description darf hoechstens 200 Zeichen haben.");
+  }
+  if (rangeType === "claimable") {
+    if (!pinPolicy) return failJson(400, "invalid_request", "pinPolicy muss range_pin oder none sein.");
+    if (pinPolicy === "range_pin" && (pin.length < 4 || pin.length > 20)) {
+      return failJson(400, "invalid_request", "pin muss 4 bis 20 Ziffern haben.");
+    }
+  }
+  else if (pinPolicy !== null || pin.length > 0) {
+    return failJson(400, "invalid_request", "Nur claimable-Ranges tragen eine PIN.");
+  }
+
+  const lower = 36n ** BigInt(length - 2);
+  const upper = 36n ** BigInt(length);
+  const startValue = BigInt(start);
+  const endValue = BigInt(end);
+  if (startValue > endValue || startValue < lower || endValue >= upper) {
+    return failJson(400, "invalid_request", "Der Bereich liegt nicht im kanonischen Raum.");
+  }
+
+  if (kvRangeId) {
+    if (!CLAIM_IDENTIFIER.test(kvRangeId)) {
+      return failJson(400, "invalid_request", "kvRangeId ist ungueltig.");
+    }
+    const index = await c.env.TAG_CONFIG?.get<{ ranges?: Array<{ id?: unknown; start?: unknown; end?: unknown; length?: unknown }> }>(
+      "tag-range-index",
+      "json",
+    );
+    const kvRange = index?.ranges?.find((entry) => entry?.id === kvRangeId);
+    if (!kvRange) return failJson(400, "invalid_request", "kvRangeId existiert nicht im Range-Index.");
+    if (kvRange.length !== length) return failJson(400, "invalid_request", "length passt nicht zur KV-Range.");
+    if (BigInt(String(kvRange.start)) > startValue || BigInt(String(kvRange.end)) < endValue) {
+      return failJson(400, "invalid_request", "Der Bereich liegt nicht innerhalb der KV-Range.");
+    }
+  }
+
+  const overlap = await c.env.APP_DB.prepare(
+    "SELECT COUNT(*) AS count FROM tag_ranges WHERE range_id != ?1 AND length = ?2 AND NOT (end < ?3 OR start > ?4)",
+  ).bind(rangeId, length, start, end).first<{ count: number }>();
+  if ((overlap?.count ?? 0) > 0) {
+    return failJson(409, "overlap", "Der Bereich ueberlappt mit einer bestehenden Range.");
+  }
+
+  const existing = await c.env.APP_DB.prepare(
+    "SELECT range_id, kv_range_id, name, description, range_type, tag_type, length, start, end, pin_policy, claim_pin_hash, pin_version, status FROM tag_ranges WHERE range_id = ?1 LIMIT 1",
+  ).bind(rangeId).first<TagRangeRow>();
+  const now = new Date().toISOString();
+
+  if (existing) {
+    const same =
+      (existing.kv_range_id ?? null) === kvRangeId &&
+      existing.name === name &&
+      existing.range_type === rangeType &&
+      existing.length === length &&
+      existing.start === start &&
+      existing.end === end &&
+      (existing.pin_policy ?? null) === pinPolicy;
+    if (!same) {
+      return failJson(409, "changed", "Range existiert mit anderen Werten; nutze rotatePin fuer eine PIN-Rotation.");
+    }
+    // Beschreibung und TAG-Typ sind Doku und duerfen sich ohne Rotation aendern.
+    if ((existing.description ?? null) !== description || (existing.tag_type ?? "redirect") !== tagType) {
+      await c.env.APP_DB.prepare(
+        "UPDATE tag_ranges SET description = ?1, tag_type = ?2, updated_at = ?3 WHERE range_id = ?4",
+      ).bind(description, tagType, now, rangeId).run();
+      return json({ rangeId, updated: true });
+    }
+    if (rotatePin && rangeType === "claimable" && pinPolicy === "range_pin") {
+      const hash = await hashPin(rangeId, pin, c.env.APP_PIN_PEPPER_S01);
+      await c.env.APP_DB.prepare(
+        "UPDATE tag_ranges SET claim_pin_hash = ?1, pin_version = pin_version + 1, updated_at = ?2 WHERE range_id = ?3",
+      ).bind(hash, now, rangeId).run();
+      return json({ rangeId, rotated: true });
+    }
+    return json({ rangeId, unchanged: true });
+  }
+
+  const hash = rangeType === "claimable" && pinPolicy === "range_pin"
+    ? await hashPin(rangeId, pin, c.env.APP_PIN_PEPPER_S01)
+    : null;
+  await c.env.APP_DB.prepare(
+    "INSERT INTO tag_ranges (range_id, kv_range_id, name, description, range_type, tag_type, length, start, end, pin_policy, claim_pin_hash, pin_version, status, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, 'open', ?12, ?12)",
+  ).bind(rangeId, kvRangeId, name, description, rangeType, tagType, length, start, end, pinPolicy, hash, now).run();
+
+  return json({ rangeId, created: true }, 201);
 });
 
 export async function handleAppApiRequest(request: Request, env: AppApiEnv): Promise<Response> {

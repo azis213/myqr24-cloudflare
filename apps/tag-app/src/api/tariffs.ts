@@ -1,7 +1,7 @@
 import { fixtureTariffs } from "../mocks/adminFixtures";
 import { usesFixtureData } from "../services/tagContentView";
 import { apiGet } from "./client";
-import type { TagArt, TariffModel } from "./types";
+import type { TagType, TariffModel } from "./types";
 import { parseTariffs } from "../tariff/model";
 
 /**
@@ -18,7 +18,7 @@ export class TariffError extends Error {
   }
 }
 
-export async function fetchTariffs(art?: TagArt, fetchImpl: typeof fetch = fetch): Promise<TariffModel> {
+export async function fetchTariffs(art?: TagType, fetchImpl: typeof fetch = fetch): Promise<TariffModel> {
   if (usesFixtureData()) {
     const { model } = parseTariffs(fixtureTariffs);
     if (!model) throw new TariffError("Die Tarif-Konfiguration ist unvollständig.");

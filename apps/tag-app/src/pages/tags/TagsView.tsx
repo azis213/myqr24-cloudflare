@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import type { TagArt, TagListResponse, TagStatus } from "../../api/types";
+import type { TagType, TagListResponse, TagStatus } from "../../api/types";
 import type { TagSort } from "../../api/tags";
 import { TagCard } from "./TagCard";
 import { groupTags } from "./groupTags";
@@ -12,11 +12,12 @@ import "../../styles/tags.css";
  * getestet werden kann (`renderToStaticMarkup`, E-09).
  */
 
-const ART_LABELS: Record<TagArt, string> = {
+const ART_LABELS: Record<TagType, string> = {
   event: "Veranstaltung",
-  "content-vault": "Content Vault",
+  content: "Inhalte",
+  text: "Text",
   "lost-found": "Lost & Found",
-  "dynamic-link": "Dynamic Link",
+  redirect: "Weiterleitung",
 };
 
 const STATUS_LABELS: Partial<Record<TagStatus, string>> = {
@@ -34,7 +35,7 @@ const SORT_OPTIONS: Array<{ value: TagSort; label: string }> = [
   { value: "storage", label: "Speicher" },
 ];
 
-const ART_OPTIONS = Object.entries(ART_LABELS) as Array<[TagArt, string]>;
+const ART_OPTIONS = Object.entries(ART_LABELS) as Array<[TagType, string]>;
 const STATUS_OPTIONS = Object.entries(STATUS_LABELS) as Array<[TagStatus, string]>;
 
 export type TagsViewState =
@@ -47,7 +48,7 @@ export interface TagsViewProps {
   onQueryChange: (value: string) => void;
   status: TagStatus[];
   sort: TagSort;
-  art?: TagArt;
+  tagType?: TagType;
   free: boolean;
   state: TagsViewState;
   activeFilters: Array<{ key: string; label: string }>;
@@ -66,7 +67,7 @@ export function TagsView(props: TagsViewProps) {
     onQueryChange,
     status,
     sort,
-    art,
+    tagType,
     free,
     state,
     activeFilters,
@@ -118,7 +119,7 @@ export function TagsView(props: TagsViewProps) {
 
         <label className="tags-select">
           <span className="visually-hidden">TAG-Art</span>
-          <select onChange={(event) => onArtChange(event.target.value)} value={art ?? ""}>
+          <select onChange={(event) => onArtChange(event.target.value)} value={tagType ?? ""}>
             <option value="">Alle Arten</option>
             {ART_OPTIONS.map(([value, label]) => (
               <option key={value} value={value}>

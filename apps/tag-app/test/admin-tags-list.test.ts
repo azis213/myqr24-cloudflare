@@ -20,7 +20,7 @@ const rows = [
     media_count: 1, storage_bytes: 204_800, storage_limit_bytes: 104_857_600,
   },
   {
-    tag_id: "2c8x1r", art: "dynamic-link", display_name: "Hundehalsband", subtitle: null,
+    tag_id: "2c8x1r", art: "redirect", display_name: "Hundehalsband", subtitle: null,
     status: "draft", tier: "starter", region: "eu",
     created_at: "2026-12-12T11:00:00Z", updated_at: "2026-12-12T11:00:00Z",
     valid_until: null,
@@ -130,7 +130,7 @@ describe("GET /api/v1/tags", () => {
     const query = db.queries[0];
     expect(query?.sql).toContain("LOWER(COALESCE(r.display_name, '')) LIKE ?2");
     expect(query?.sql).toContain("r.status IN (?3, ?4)");
-    expect(query?.sql).toContain("r.art = ?5");
+    expect(query?.sql).toContain("r.tag_type = ?5");
     expect(query?.sql).toContain("r.region = ?6");
     expect(query?.sql).toContain("r.tier = 'free'");
     expect(query?.values).toEqual(["user-1", "%kof%", "active", "draft", "event", "eu", 21]);

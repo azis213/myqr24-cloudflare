@@ -4,6 +4,32 @@
 -- from this file when starting a clean environment.
 PRAGMA foreign_keys = ON;
 
+-- table: tag_types
+-- Registry der TAG-Typen. Ein neuer Typ ist ein INSERT, kein Tabellenneubau.
+-- `family`/`render_kind` steuern die gemeinsame Darstellung, `panel_set` die
+-- typspezifischen Struktur-Panels (event ist ein spezieller content-Typ).
+CREATE TABLE IF NOT EXISTS tag_types (
+  tag_type TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  family TEXT NOT NULL CHECK (family IN ('link', 'text', 'content')),
+  render_kind TEXT NOT NULL CHECK (render_kind IN ('redirect', 'text', 'content')),
+  panel_set TEXT NOT NULL,
+  feature_key TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO tag_types (
+  tag_type, label, family, render_kind, panel_set, feature_key, sort_order, active, created_at, updated_at
+) VALUES
+  ('redirect',   'Weiterleitung', 'link',    'redirect', 'redirect',   'redirect',   10, 1, '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:00.000Z'),
+  ('text',       'Text',          'text',    'text',     'text',       'text',       20, 1, '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:00.000Z'),
+  ('content',    'Inhalte',       'content', 'content',  'content',    'content',    30, 1, '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:00.000Z'),
+  ('lost-found', 'Lost & Found',  'content', 'content',  'lost-found', 'lost-found', 40, 1, '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:00.000Z'),
+  ('event',      'Veranstaltung', 'content', 'content',  'event',      'event',      50, 1, '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:00.000Z');
+
 -- table: global_content
 CREATE TABLE IF NOT EXISTS global_content (
   content_id TEXT PRIMARY KEY,
@@ -146,6 +172,67 @@ CREATE TABLE IF NOT EXISTS tag_pin_throttles (
   PRIMARY KEY (tag_id, client_key)
 );
 
+-- table: tag_ranges
+-- Allgemeine Range-Registry (fachlich). `kv_range_id` ist gesetzt, wenn die
+-- Range im Edge-KV veroeffentlicht ist; PIN-Felder nur fuer `range_type='claimable'`.
+CREATE TABLE IF NOT EXISTS tag_ranges (
+  range_id TEXT PRIMARY KEY,
+  kv_range_id TEXT NULL,
+  name TEXT NOT NULL,
+  description TEXT NULL,
+  range_type TEXT NOT NULL CHECK (range_type IN ('claimable', 'free', 'issuance', 'test')),
+  length INTEGER NOT NULL CHECK (length IN (6, 8, 10)),
+  start TEXT NOT NULL,
+  end TEXT NOT NULL,
+  pin_policy TEXT NULL CHECK (pin_policy IS NULL OR pin_policy IN ('range_pin', 'none')),
+  claim_pin_hash TEXT NULL,
+  pin_version INTEGER NOT NULL DEFAULT 1 CHECK (pin_version >= 1),
+  status TEXT NOT NULL CHECK (status IN ('open', 'limited', 'closed', 'revoked')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  tag_type TEXT NOT NULL DEFAULT 'redirect' REFERENCES tag_types(tag_type),
+  CHECK (
+    (range_type = 'claimable' AND pin_policy IS NOT NULL AND ((pin_policy = 'range_pin') = (claim_pin_hash IS NOT NULL)))
+    OR (range_type != 'claimable' AND pin_policy IS NULL AND claim_pin_hash IS NULL)
+  )
+);
+
+-- table: tag_claim_credentials
+-- TAG-Credential (Modell A), ausschliesslich fuer Re-Claim/Weitergabe.
+CREATE TABLE IF NOT EXISTS tag_claim_credentials (
+  tag_id TEXT PRIMARY KEY,
+  claim_pin_hash TEXT NOT NULL,
+  pin_version INTEGER NOT NULL DEFAULT 1 CHECK (pin_version >= 1),
+  status TEXT NOT NULL CHECK (status IN ('open', 'consumed', 'revoked')),
+  expires_at TEXT NOT NULL,
+  created_by_sub TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- table: tag_claim_throttles
+-- Fehlversuche je Credential und Client (Claim-API, Sperren).
+CREATE TABLE IF NOT EXISTS tag_claim_throttles (
+  claim_key TEXT NOT NULL,
+  client_key TEXT NOT NULL,
+  failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
+  locked_until TEXT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (claim_key, client_key)
+);
+
+-- index: tag_ranges_area_idx
+CREATE INDEX IF NOT EXISTS tag_ranges_area_idx
+  ON tag_ranges (range_type, length, start, end);
+
+-- index: tag_ranges_kv_idx
+CREATE INDEX IF NOT EXISTS tag_ranges_kv_idx
+  ON tag_ranges (kv_range_id);
+
+-- index: tag_claim_credentials_status_idx
+CREATE INDEX IF NOT EXISTS tag_claim_credentials_status_idx
+  ON tag_claim_credentials (status, expires_at);
+
 -- table: tag_scan_receipts
 -- Scan-Quittung für den PIN-Reentry (Spezifikation 1.2, §2.6). Gespeichert wird nur
 -- der Hash; das Token liegt ausschließlich im HttpOnly-Cookie.
@@ -183,6 +270,12 @@ CREATE TABLE IF NOT EXISTS tag_range_content (
 -- `tag_access_sessions`/`tag_pin_credentials` weiter funktionieren. Neue
 -- Spalten sind absichtlich NULL-fähig: bestehende Zeilen werden durch die
 -- Migration nicht verändert.
+--
+-- Claiming (Migration 0007): `claim_range_id`, `claim_group_id` und
+-- `claim_state` (nur 'claimable') dokumentieren die Herkunft aus einer
+-- Claim-Range und eine offene Weitergabe. Der Edge-Router liest sie nicht; der
+-- bestehende status-CHECK bleibt unveraendert. Die Spalten stehen am Ende, weil
+-- `ALTER TABLE … ADD COLUMN` sie dort anfügt (Schema-Paritätstest).
 CREATE TABLE IF NOT EXISTS tag_routing (
   tag_id TEXT PRIMARY KEY,
   status TEXT NOT NULL CHECK (status IN (
@@ -195,14 +288,18 @@ CREATE TABLE IF NOT EXISTS tag_routing (
   access_version INTEGER NOT NULL CHECK (access_version >= 1),
   content_revision INTEGER NOT NULL CHECK (content_revision >= 1),
   schema_version INTEGER NOT NULL DEFAULT 1,
-  art TEXT NULL CHECK (art IS NULL OR art IN ('dynamic-link', 'lost-found', 'content-vault', 'event')),
+  tag_type TEXT NOT NULL DEFAULT 'redirect' REFERENCES tag_types(tag_type),
   region TEXT NULL CHECK (region IS NULL OR region IN ('eu', 'world')),
   display_name TEXT NULL,
   subtitle TEXT NULL,
   owner_sub TEXT NULL,
   tier TEXT NULL CHECK (tier IS NULL OR tier IN ('free', 'starter', 'standard', 'comfort', 'premium', 'all')),
   created_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z',
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  claim_range_id TEXT NULL,
+  claim_group_id TEXT NULL,
+  claim_state TEXT NULL CHECK (claim_state IS NULL OR claim_state IN ('claimable')),
+  tag_text TEXT NULL CHECK (tag_text IS NULL OR length(tag_text) <= 2048)
 );
 
 -- table: tag_ownership

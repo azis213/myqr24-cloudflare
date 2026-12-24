@@ -209,7 +209,15 @@ export interface ApiVaultBlock {
 }
 
 export interface TagRenderView {
-  tag: { id: string; displayName?: string; presentation?: string };
+  tag: {
+    id: string;
+    displayName?: string;
+    presentation?: string;
+    /** TAG-Typ: redirect, text, content, lost-found, event. */
+    tagType?: "redirect" | "text" | "content" | "lost-found" | "event";
+    /** Ziel-URL (redirect) oder Anzeigetext (text). */
+    tagText?: string;
+  };
   vault: { blocks?: ApiVaultBlock[]; layout?: RenderLayout };
   enabledFeatures?: string[];
   theme?: RenderTheme;

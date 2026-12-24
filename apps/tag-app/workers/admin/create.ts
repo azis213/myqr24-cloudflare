@@ -1,6 +1,7 @@
 import { requireAccount, type AdminAuthEnv } from "./auth";
 import { fail, json, readJsonBody } from "./http";
-import { TAG_ARTS, TAG_TIERS, type TagArt, type TagTier } from "./tags";
+import { TAG_TYPES, TAG_TIERS, type TagType, type TagTier } from "./tags";
+import { defaultTagText } from "../tag-text";
 
 /**
  * TAG anlegen (Umsetzungsplan T5, Spezifikation §6).
@@ -12,6 +13,8 @@ import { TAG_ARTS, TAG_TIERS, type TagArt, type TagTier } from "./tags";
 
 export interface CreateTagEnv extends AdminAuthEnv {
   TAG_CONFIG?: KVNamespace;
+  /** Oeffentliche App-Origin fuer den Default-Redirect (`/info/<tagId>`). */
+  TAG_APP_ORIGIN?: string;
   /** Injizierbar für deterministische Tests. */
   now?: () => Date;
   randomTagId?: () => string;
@@ -29,7 +32,7 @@ export interface TagDetails {
 }
 
 export interface CreateTagInput {
-  art: TagArt;
+  tagType: TagType;
   name: string;
   subtitle?: string;
   details: TagDetails;
@@ -47,10 +50,11 @@ const TIER_RANK: Record<TagTier, number> = {
 };
 
 /** Nur Sortierung, kein Preis- oder Grenzwert (die kommen aus KV). */
-const DEFAULT_MIN_TIER: Record<TagArt, TagTier> = {
-  "dynamic-link": "starter",
+const DEFAULT_MIN_TIER: Record<TagType, TagTier> = {
+  redirect: "starter",
+  text: "starter",
+  content: "standard",
   "lost-found": "starter",
-  "content-vault": "standard",
   event: "standard",
 };
 
@@ -60,21 +64,34 @@ export interface FeatureRuntime {
 }
 
 /**
- * Liest `minTier` und die Free-Laufzeit einer TAG-Art aus `feature-config`.
+ * Uebergang bis `feature-config.features` auf die neuen tagTypes umgestellt
+ * ist: `redirect` nutzt den bisherigen `dynamic-link`-Eintrag, `content` den
+ * `content-vault`-Eintrag, `text` den `lost-found`-Eintrag.
+ */
+const FEATURE_KEY: Record<TagType, string> = {
+  redirect: "dynamic-link",
+  text: "lost-found",
+  content: "content-vault",
+  "lost-found": "lost-found",
+  event: "event",
+};
+
+/**
+ * Liest `minTier` und die Free-Laufzeit eines TAG-Typs aus `feature-config`.
  * Fehlt die Laufzeit, antwortet die API `config_invalid` – keine erfundene Zahl.
  */
-export function runtimeForArt(featureConfig: unknown, art: TagArt): FeatureRuntime | null {
+export function runtimeForType(featureConfig: unknown, tagType: TagType): FeatureRuntime | null {
   if (!featureConfig || typeof featureConfig !== "object" || Array.isArray(featureConfig)) return null;
   const features = (featureConfig as { features?: unknown }).features;
   if (!features || typeof features !== "object" || Array.isArray(features)) return null;
-  const entry = (features as Record<string, unknown>)[art];
+  const entry = (features as Record<string, unknown>)[FEATURE_KEY[tagType]];
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
 
   const minTierRaw = (entry as { minTier?: unknown }).minTier;
   const minTier =
     typeof minTierRaw === "string" && (TAG_TIERS as readonly string[]).includes(minTierRaw)
       ? (minTierRaw as TagTier)
-      : DEFAULT_MIN_TIER[art];
+      : DEFAULT_MIN_TIER[tagType];
 
   const runtime = (entry as { runtime?: unknown }).runtime;
   const free = runtime && typeof runtime === "object" ? (runtime as { free?: unknown }).free : undefined;
@@ -108,9 +125,14 @@ export function validateTagInput(
   input: unknown,
 ): { ok: true; value: CreateTagInput } | { ok: false; issue: ValidationIssue } {
   const body = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
-  const art =
-    typeof body.art === "string" && (TAG_ARTS as readonly string[]).includes(body.art) ? (body.art as TagArt) : null;
-  if (!art) return { ok: false, issue: { code: "validation_failed", field: "art", message: "Bitte wähle eine TAG-Art." } };
+  const tagTypeRaw = body.tagType ?? body.art;
+  const tagType =
+    typeof tagTypeRaw === "string" && (TAG_TYPES as readonly string[]).includes(tagTypeRaw)
+      ? (tagTypeRaw as TagType)
+      : null;
+  if (!tagType) {
+    return { ok: false, issue: { code: "validation_failed", field: "tagType", message: "Bitte wähle einen TAG-Typ." } };
+  }
 
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (name.length < NAME_MIN) {
@@ -131,7 +153,7 @@ export function validateTagInput(
       : {};
   const text = (key: string): string => (typeof details[key] === "string" ? (details[key] as string).trim() : "");
 
-  if (art === "event") {
+  if (tagType === "event") {
     const date = text("date");
     if (!date) {
       return { ok: false, issue: { code: "validation_failed", field: "date", message: "Bitte nenne das Veranstaltungsdatum." } };
@@ -141,7 +163,7 @@ export function validateTagInput(
     }
   }
 
-  if (art === "dynamic-link") {
+  if (tagType === "redirect") {
     const targetUrl = text("targetUrl");
     if (!targetUrl) {
       return { ok: false, issue: { code: "validation_failed", field: "targetUrl", message: "Bitte gib die Ziel-URL an." } };
@@ -154,7 +176,7 @@ export function validateTagInput(
     }
   }
 
-  if (art === "lost-found") {
+  if (tagType === "lost-found") {
     if (text("returnNote").length < 10) {
       return {
         ok: false,
@@ -185,7 +207,7 @@ export function validateTagInput(
   return {
     ok: true,
     value: {
-      art,
+      tagType,
       name,
       ...(subtitleRaw ? { subtitle: subtitleRaw } : {}),
       details: {
@@ -275,22 +297,24 @@ async function slotBusy(env: CreateTagEnv, sub: string): Promise<boolean> {
   return row !== null;
 }
 
-/** `GET /api/v1/tags/issuance?art=` – Verfügbarkeit vor Schritt 4. */
+/** `GET /api/v1/tags/issuance?tagType=` – Verfuegbarkeit vor Schritt 4. */
 export async function getIssuance(request: Request, env: CreateTagEnv): Promise<Response> {
   const auth = await requireAccount(request, env);
   if (!auth.ok) return auth.response;
 
-  const art = new URL(request.url).searchParams.get("art") ?? "";
-  if (!(TAG_ARTS as readonly string[]).includes(art)) {
-    return fail(400, "invalid_request", "Bitte gib eine gültige TAG-Art an.", "art");
+  const url = new URL(request.url);
+  const tagTypeRaw = url.searchParams.get("tagType") ?? url.searchParams.get("art") ?? "";
+  if (!(TAG_TYPES as readonly string[]).includes(tagTypeRaw)) {
+    return fail(400, "invalid_request", "Bitte gib einen gueltigen TAG-Typ an.", "tagType");
   }
+  const tagType = tagTypeRaw as TagType;
 
   const featureConfig = env.TAG_CONFIG ? await env.TAG_CONFIG.get("feature-config", "json") : null;
-  const runtime = runtimeForArt(featureConfig, art as TagArt);
-  if (!runtime) return fail(503, "config_invalid", "Die Free-Laufzeit dieser TAG-Art ist nicht konfiguriert.");
+  const runtime = runtimeForType(featureConfig, tagType);
+  if (!runtime) return fail(503, "config_invalid", "Die Free-Laufzeit dieses TAG-Typs ist nicht konfiguriert.");
 
   return json({
-    art,
+    tagType,
     minTier: runtime.minTier,
     freeDays: runtime.freeDays,
     testSlotFree: !(await slotBusy(env, auth.context.identity.sub)),
@@ -311,8 +335,8 @@ export async function createTag(request: Request, env: CreateTagEnv): Promise<Re
   const input = validated.value;
 
   const featureConfig = env.TAG_CONFIG ? await env.TAG_CONFIG.get("feature-config", "json") : null;
-  const runtime = runtimeForArt(featureConfig, input.art);
-  if (!runtime) return fail(503, "config_invalid", "Die Laufzeit dieser TAG-Art ist nicht konfiguriert.");
+  const runtime = runtimeForType(featureConfig, input.tagType);
+  if (!runtime) return fail(503, "config_invalid", "Die Laufzeit dieses TAG-Typs ist nicht konfiguriert.");
 
   if (input.tier !== "free" && TIER_RANK[input.tier] < TIER_RANK[runtime.minTier]) {
     return fail(400, "tier_too_low", "Diese Stufe passt nicht zu dieser TAG-Art.", "tier");
@@ -330,20 +354,21 @@ export async function createTag(request: Request, env: CreateTagEnv): Promise<Re
   const statements = [
     env.APP_DB.prepare(
       `INSERT INTO tag_routing (tag_id, status, target_type, external_url, protection_mode,
-         access_version, content_revision, art, region, display_name, subtitle, owner_sub, tier,
-         created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, 'public', 1, 1, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)`,
+         access_version, content_revision, tag_type, region, display_name, subtitle, owner_sub, tier,
+         tag_text, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, 'public', 1, 1, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)`,
     ).bind(
       tagId,
       plan.status,
-      input.art === "dynamic-link" ? "external" : "internal",
+      "internal",
       input.details.targetUrl ?? null,
-      input.art,
+      input.tagType,
       region,
       input.name,
       input.subtitle ?? null,
       identity.sub,
       input.tier,
+      input.details.targetUrl ?? defaultTagText(env.TAG_APP_ORIGIN, tagId, input.tagType),
       createdAt,
     ),
     env.APP_DB.prepare(
@@ -384,7 +409,7 @@ export async function createTag(request: Request, env: CreateTagEnv): Promise<Re
       tagId,
       status: plan.status,
       tier: input.tier,
-      art: input.art,
+      tagType: input.tagType,
       region,
       ...(plan.validUntil ? { validUntil: plan.validUntil } : {}),
     },

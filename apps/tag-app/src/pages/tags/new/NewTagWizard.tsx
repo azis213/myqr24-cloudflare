@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import type { TagArt, TariffModel, TagTier } from "../../../api/types";
+import type { TagType, TariffModel, TagTier } from "../../../api/types";
 import { createTag as apiCreateTag, type CreateTagResponse } from "../../../api/tags";
 import { fetchTariffs, TariffError } from "../../../api/tariffs";
 import { ApiError } from "../../../api/client";
@@ -37,7 +37,7 @@ const STEP_LABELS: Array<{ step: Step; label: string }> = [
   { step: 4, label: "Prüfen" },
 ];
 
-const ART_VALUES: TagArt[] = ["event", "content-vault", "lost-found", "dynamic-link"];
+const ART_VALUES: TagType[] = ["event", "content", "lost-found", "redirect"];
 
 function parseStep(value: string | null): Step {
   const parsed = Number(value);
@@ -53,11 +53,11 @@ export interface NewTagWizardProps {
 
 export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag }: NewTagWizardProps) {
   const [params] = useSearchParams();
-  const initialArt = ART_VALUES.find((entry) => entry === params.get("art"));
+  const initialArt = ART_VALUES.find((entry) => entry === (params.get("tagType") ?? params.get("art")));
   const initialTier = params.get("tier");
 
   const [step, setStep] = useState<Step>(parseStep(params.get("step")));
-  const [art, setArt] = useState<TagArt | undefined>(initialArt);
+  const [tagType, setArt] = useState<TagType | undefined>(initialArt);
   const [fields, setFields] = useState<DraftFields>(() =>
     initialArt ? (loadDraft(initialArt)?.fields ?? emptyFields()) : emptyFields(),
   );
@@ -71,7 +71,7 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
   const [draftFound, setDraftFound] = useState(() => (initialArt ? loadDraft(initialArt) !== null : false));
 
   const loadTariffsFor = useCallback(
-    async (target: TagArt) => {
+    async (target: TagType) => {
       setTariffError(null);
       setTariffs(null);
       try {
@@ -87,15 +87,15 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
 
   // Schritt 3 lädt die Tarife der Art; Schritt 1/2 brauchen sie nicht.
   useEffect(() => {
-    if (step !== 3 || !art || tariffs || tariffError) return;
-    void loadTariffsFor(art);
-  }, [step, art, tariffs, tariffError, loadTariffsFor]);
+    if (step !== 3 || !tagType || tariffs || tariffError) return;
+    void loadTariffsFor(tagType);
+  }, [step, tagType, tariffs, tariffError, loadTariffsFor]);
 
   // Entwurf speichern, sobald sich etwas ändert.
   useEffect(() => {
-    if (!art || result) return;
-    saveDraft({ art, fields, tier: tier ?? "free", updatedAt: Date.now() });
-  }, [art, fields, tier, result]);
+    if (!tagType || result) return;
+    saveDraft({ tagType, fields, tier: tier ?? "free", updatedAt: Date.now() });
+  }, [tagType, fields, tier, result]);
 
   const updateField = (name: DetailFieldName, value: string | boolean) => {
     setFields((current) => ({ ...current, [name]: value }) as DraftFields);
@@ -107,8 +107,8 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
     });
   };
 
-  const chooseArt = (next: TagArt) => {
-    if (next !== art) {
+  const chooseArt = (next: TagType) => {
+    if (next !== tagType) {
       setFields(emptyFields());
       setErrors({});
       setTier(null);
@@ -120,20 +120,20 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
   };
 
   const goToTariff = () => {
-    if (!art) return;
-    const found = validateDetails(art, fields);
+    if (!tagType) return;
+    const found = validateDetails(tagType, fields);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     setStep(3);
   };
 
   const submit = async () => {
-    if (!art || !tier) return;
+    if (!tagType || !tier) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const created = await create(createPayload(art, fields, tier));
-      clearDraft(art);
+      const created = await create(createPayload(tagType, fields, tier));
+      clearDraft(tagType);
       setResult(created);
     } catch (error) {
       setSubmitError(
@@ -145,17 +145,17 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
   };
 
   const summary = useMemo(() => {
-    if (!art) return [];
-    const definition = artDefinition(art);
+    if (!tagType) return [];
+    const definition = artDefinition(tagType);
     const term = tariffs ? tierById(tariffs, tier) : undefined;
     const price = term ? (term.priceCents === 0 ? "0 €" : `${term.priceCents / 100} €`) : "–";
     return [
       { label: "TAG-ART", value: definition.label },
       { label: "NAME", value: fields.name || "–" },
       ...(fields.subtitle ? [{ label: "UNTERTITEL", value: fields.subtitle }] : []),
-      ...(art === "event" ? [{ label: "VERANSTALTUNGSDATUM", value: fields.date || "–" }] : []),
-      ...(art === "dynamic-link" ? [{ label: "ZIEL-URL", value: fields.targetUrl || "–" }] : []),
-      ...(art === "lost-found" ? [{ label: "RÜCKGABEHINWEIS", value: fields.returnNote || "–" }] : []),
+      ...(tagType === "event" ? [{ label: "VERANSTALTUNGSDATUM", value: fields.date || "–" }] : []),
+      ...(tagType === "redirect" ? [{ label: "ZIEL-URL", value: fields.targetUrl || "–" }] : []),
+      ...(tagType === "lost-found" ? [{ label: "RÜCKGABEHINWEIS", value: fields.returnNote || "–" }] : []),
       { label: "TARIF", value: term ? `${term.label} · ${price}` : "–" },
       { label: "REGION", value: "aus deinem Konto" },
       { label: "LAUFZEIT", value: term?.term?.label ?? "wird beim Anlegen bestimmt" },
@@ -164,7 +164,7 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
         value: tier === "free" ? "14 Tage kulant, dann werden Inhalte gelöscht" : "Daten bleiben 12 Monate nach Ablauf",
       },
     ];
-  }, [art, fields, tariffs, tier]);
+  }, [tagType, fields, tariffs, tier]);
 
 
   if (result) {
@@ -214,7 +214,7 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
             className={entry.step === step ? "is-current" : entry.step < step ? "is-done" : undefined}
             key={entry.step}
           >
-            <button disabled={entry.step > step && !art} onClick={() => setStep(entry.step)} type="button">
+            <button disabled={entry.step > step && !tagType} onClick={() => setStep(entry.step)} type="button">
               {entry.step}. {entry.label}
             </button>
           </li>
@@ -227,8 +227,8 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
           <button
             className="button button-secondary"
             onClick={() => {
-              if (!art) return;
-              clearDraft(art);
+              if (!tagType) return;
+              clearDraft(tagType);
               setFields(emptyFields());
               setDraftFound(false);
             }}
@@ -243,14 +243,14 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
         <div aria-label="TAG-Art" className="wizard-art-grid" role="radiogroup">
           {ART_DEFINITIONS.map((definition) => (
             <button
-              aria-checked={art === definition.id}
-              className={art === definition.id ? "wizard-art is-selected" : "wizard-art"}
+              aria-checked={tagType === definition.id}
+              className={tagType === definition.id ? "wizard-tagType is-selected" : "wizard-tagType"}
               key={definition.id}
               onClick={() => chooseArt(definition.id)}
               role="radio"
               type="button"
             >
-              <span aria-hidden="true" className="wizard-art-icon">
+              <span aria-hidden="true" className="wizard-tagType-icon">
                 {definition.icon}
               </span>
               <strong>{definition.label}</strong>
@@ -260,14 +260,14 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
         </div>
       )}
 
-      {step === 2 && art && <DetailsFields art={art} errors={errors} fields={fields} onChange={updateField} />}
+      {step === 2 && tagType && <DetailsFields tagType={tagType} errors={errors} fields={fields} onChange={updateField} />}
 
-      {step === 3 && art && (
+      {step === 3 && tagType && (
         <div>
           {tariffError && (
             <div role="alert">
               <p>{tariffError}</p>
-              <button className="button button-secondary" onClick={() => void loadTariffsFor(art)} type="button">
+              <button className="button button-secondary" onClick={() => void loadTariffsFor(tagType)} type="button">
                 Erneut versuchen
               </button>
             </div>
@@ -280,7 +280,7 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
               onSelect={setTier}
               selected={tier}
               showMatrix
-              tiers={applicableTiers(tariffs, art)}
+              tiers={applicableTiers(tariffs, tagType)}
             />
           )}
         </div>
@@ -302,7 +302,7 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
             </p>
           )}
           <p className="admin-note">
-            {art ? `${fieldsForArt(art).length} Felder geprüft. ` : ""}
+            {tagType ? `${fieldsForArt(tagType).length} Felder geprüft. ` : ""}
             Die Region kommt aus deinem Konto und ist nicht wählbar.
           </p>
         </div>
@@ -315,7 +315,7 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
           </button>
         )}
         {step === 1 && (
-          <button className="button button-primary" disabled={!art} onClick={() => setStep(2)} type="button">
+          <button className="button button-primary" disabled={!tagType} onClick={() => setStep(2)} type="button">
             Weiter
           </button>
         )}

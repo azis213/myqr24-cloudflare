@@ -73,6 +73,12 @@ export interface Env extends SecretSource {
    */
   RANGE_FALLBACK_GROUP_ID?: string;
   /**
+   * Ziel des Home-Redirects fuer dekodierbare TAGs, die in keiner KV-Range
+   * liegen (Deploy-Zeit-Konfiguration). Fehlt oder ist der Wert ungueltig,
+   * antwortet der Worker fail-closed mit `404`.
+   */
+  HOME_APP_PATH?: string;
+  /**
    * The secret slots are reached through their mapping variables (see
    * `SecretSource`). The unversioned legacy names of pre-versioning deployments
    * are not read; a missing mapping or a mapped name that is not bound fails the
@@ -124,6 +130,38 @@ export function resolvePolicy(
     : { fallbackGroupId: null, mode: "enforce" };
 }
 
+/**
+ * Loest `HOME_APP_PATH` zu einer Redirect-URL auf. Nur absolute HTTPS-Ziele
+ * (oder HTTP auf Loopback, wenn der lokale Stack es erlaubt) sind zulaessig;
+ * alles andere ergibt `null` und der Worker antwortet `404`.
+ */
+export function resolveHomeTarget(
+  env: Pick<Env, "HOME_APP_PATH" | "ALLOW_INSECURE_PAGES_REDIRECT">,
+): string | null {
+  const value = env.HOME_APP_PATH;
+  if (!value) {
+    return null;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+
+  const secure =
+    url.protocol === "https:" ||
+    (env.ALLOW_INSECURE_PAGES_REDIRECT === "true" &&
+      url.protocol === "http:" &&
+      isLoopbackHost(url.hostname));
+  if (!secure || url.username !== "" || url.password !== "") {
+    return null;
+  }
+
+  return url.toString();
+}
+
 export type AppProtectionMode = "public" | "pin_required" | "login_required" | "closed";
 
 export interface AppRoutingRecord {
@@ -152,6 +190,12 @@ export interface TagRange {
   start: string;
   end: string;
   groupId: string;
+  /**
+   * Optionaler Range-Typ (`claimable`, `free`, ...). Der Router wertet ihn
+   * nicht aus; er reicht ihn als `{rangeType}` an das Redirect-Ziel weiter,
+   * damit die TAG-App über den weiteren Weg entscheidet.
+   */
+  type?: string;
   length: TagLength;
   active: boolean;
   /**
@@ -267,6 +311,11 @@ const PLATFORM_HOME_HTML = `<!doctype html>
 const TAG_ID_PATTERN = /^(?:[0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})$/i;
 const ROUTE_SEGMENTS = new Set<string>(SUPPORTED_SCAN_ROUTES);
 const RANGE_ROUTE_PATTERN = /^[a-z][a-z0-9]{0,7}$/;
+/**
+ * Struktur des optionalen Range-Typs. Der Router prüft nur die Form und reicht
+ * den Wert durch; welche Typen fachlich gelten, entscheidet die TAG-App.
+ */
+const RANGE_TYPE_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const REDIRECT_STATUSES = new Set<RedirectStatus>([301, 302, 303, 307, 308]);
 const MIN_REDIRECT_TTL_SECONDS = 10;
@@ -276,6 +325,7 @@ const TEMPLATE_TOKENS = new Set([
   "decodedValue",
   "length",
   "groupId",
+  "rangeType",
   "tagSignature",
 ]);
 const encoder = new TextEncoder();
@@ -325,6 +375,8 @@ interface TemplateContext {
   decodedValue: string;
   length: string;
   groupId: string;
+  /** Optionaler Range-Typ; fehlt er, rendert das Template eine leere Zeichenkette. */
+  rangeType?: string;
 }
 
 /**
@@ -399,6 +451,15 @@ function isValidRangeRoutes(value: unknown): boolean {
   return true;
 }
 
+/**
+ * Der optionale Range-Typ muss strukturell gültig sein. Fehlt er, bleibt der
+ * Index gültig (ältere Dokumente). Welche Typen fachlich gelten, entscheidet
+ * die TAG-App; der Router reicht den Wert nur als `{rangeType}` weiter.
+ */
+function isValidRangeType(value: unknown): boolean {
+  return value === undefined || (typeof value === "string" && RANGE_TYPE_PATTERN.test(value));
+}
+
 function rangeAppliesToRoute(routes: string[] | undefined, route: ScanRoute): boolean {
   return routes === undefined || routes.includes(route);
 }
@@ -419,6 +480,7 @@ function isValidRange(range: unknown, previousEnd: bigint): range is TagRange {
     start > end ||
     start <= previousEnd ||
     !isIdentifier(candidate.groupId) ||
+    !isValidRangeType(candidate.type) ||
     !isTagLength(candidate.length) ||
     typeof candidate.active !== "boolean" ||
     !isValidRangeRoutes(candidate.routes)
@@ -492,6 +554,37 @@ export function findRange(
         (tolerant || (range.active && rangeAppliesToRoute(range.routes, route)))
         ? range
         : null;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Sucht nur nach dem Bereich (ohne `length`, `active` oder `routes`). Damit
+ * laesst sich "kein Treffer" (Home-Redirect) von "Treffer, aber nicht nutzbar"
+ * (fail-closed) unterscheiden.
+ */
+export function locateRange(ranges: TagRange[], tagValue: bigint): TagRange | null {
+  if (!isValidRangeIndex(ranges)) {
+    return null;
+  }
+
+  let lower = 0;
+  let upper = ranges.length - 1;
+
+  while (lower <= upper) {
+    const index = lower + Math.floor((upper - lower) / 2);
+    const range = ranges[index];
+    const start = BigInt(range.start);
+    const end = BigInt(range.end);
+
+    if (tagValue < start) {
+      upper = index - 1;
+    } else if (tagValue > end) {
+      lower = index + 1;
+    } else {
+      return range;
     }
   }
 
@@ -606,25 +699,33 @@ async function resolveFeatures(
 }
 
 /**
- * Resolves a complete tag only after the caller has completed Feistel decoding.
- * In `enforce` mode a valid active range for the requested route is mandatory
- * before reading direct tag assignments or features. `tolerant` keeps the range
- * as group source but ignores `active` and `routes`; `off` skips the index and
- * uses the deploy-time fallback group instead.
+ * Ergebnis der Range-Aufloesung. `no-range` ist der einzige Fall, in dem der
+ * Worker auf die Home-App umleiten darf; `invalid` bleibt fail-closed (`404`).
  */
-export async function resolveTag(
+export type ResolveOutcome =
+  | { kind: "resolved"; tag: Omit<ResolvedTag, "id"> }
+  | { kind: "no-range" }
+  | { kind: "invalid" };
+
+/**
+ * Loest einen dekodierten TAG auf und unterscheidet "kein Bereichstreffer"
+ * (`no-range`) von "Bereich vorhanden, aber nicht nutzbar oder Kette kaputt"
+ * (`invalid`). `enforce` verlangt eine aktive Range fuer die Route; `tolerant`
+ * ignoriert `active`/`routes`, `off` nutzt die Deploy-Zeit-Fallback-Gruppe.
+ */
+export async function resolveTagOutcome(
   tagValue: bigint,
   tagLength: TagLength,
   route: ScanRoute,
   config: KVNamespace,
   policy: ResolvePolicy = { fallbackGroupId: null, mode: "enforce" },
-): Promise<Omit<ResolvedTag, "id"> | null> {
+): Promise<ResolveOutcome> {
   let range: TagRange | null = null;
   let groupId: string;
 
   if (policy.mode === "off") {
     if (!policy.fallbackGroupId) {
-      return null;
+      return { kind: "invalid" };
     }
 
     groupId = policy.fallbackGroupId;
@@ -632,34 +733,38 @@ export async function resolveTag(
     const rangeIndex = await config.get<unknown>(RANGE_INDEX_KEY, "json");
 
     if (!isTagRangeIndex(rangeIndex)) {
-      return null;
+      return { kind: "invalid" };
     }
 
-    range = findRange(
-      rangeIndex.ranges,
-      tagValue,
-      tagLength,
-      route,
-      policy.mode === "tolerant",
-    );
+    const located = locateRange(rangeIndex.ranges, tagValue);
 
-    if (!range) {
-      return null;
+    if (!located) {
+      return { kind: "no-range" };
     }
 
-    groupId = range.groupId;
+    const usable =
+      located.length === tagLength &&
+      (policy.mode === "tolerant" ||
+        (located.active && rangeAppliesToRoute(located.routes, route)));
+
+    if (!usable) {
+      return { kind: "invalid" };
+    }
+
+    range = located;
+    groupId = located.groupId;
   }
 
   const groupValue = await config.get<unknown>(`group:${groupId}`, "json");
 
   if (!isTagGroup(groupValue) || groupValue.id !== groupId) {
-    return null;
+    return { kind: "invalid" };
   }
 
   const tagAssignment = await getAssignment(config, `tag:${tagValue.toString()}`);
 
   if (tagAssignment === "invalid") {
-    return null;
+    return { kind: "invalid" };
   }
 
   const rangeAssignment = range
@@ -667,7 +772,7 @@ export async function resolveTag(
     : null;
 
   if (rangeAssignment === "invalid") {
-    return null;
+    return { kind: "invalid" };
   }
 
   const featureIds =
@@ -678,20 +783,38 @@ export async function resolveTag(
         : groupValue.featureIds;
 
   if (featureIds.length === 0) {
-    return null;
+    return { kind: "invalid" };
   }
 
   const features = await resolveFeatures(featureIds, config);
 
   return features
     ? {
-        length: tagLength,
-        value: tagValue,
-        range,
-        group: groupValue,
-        features,
+        kind: "resolved",
+        tag: {
+          length: tagLength,
+          value: tagValue,
+          range,
+          group: groupValue,
+          features,
+        },
       }
-    : null;
+    : { kind: "invalid" };
+}
+
+/**
+ * Kompatibilitaets-Wrapper fuer bestehende Aufrufer und Tests: liefert `null`
+ * sowohl fuer `no-range` als auch fuer `invalid`.
+ */
+export async function resolveTag(
+  tagValue: bigint,
+  tagLength: TagLength,
+  route: ScanRoute,
+  config: KVNamespace,
+  policy: ResolvePolicy = { fallbackGroupId: null, mode: "enforce" },
+): Promise<Omit<ResolvedTag, "id"> | null> {
+  const outcome = await resolveTagOutcome(tagValue, tagLength, route, config, policy);
+  return outcome.kind === "resolved" ? outcome.tag : null;
 }
 
 function renderTemplate(
@@ -706,7 +829,7 @@ function renderTemplate(
       return whole;
     }
 
-    const value = context[token as keyof TemplateContext];
+    const value = context[token as keyof TemplateContext] ?? "";
     return encodeURIComponent(value);
   });
 
@@ -1033,7 +1156,7 @@ export const handleRequest: ExportedHandlerFetchHandler<Env> = async (
     return notFound();
   }
 
-  const resolved = await resolveTag(
+  const outcome = await resolveTagOutcome(
     tagValue,
     tagRequest.length,
     tagRequest.route,
@@ -1041,9 +1164,17 @@ export const handleRequest: ExportedHandlerFetchHandler<Env> = async (
     resolvePolicy(env),
   );
 
-  if (!resolved) {
+  if (outcome.kind === "no-range") {
+    // Dekodierbarer TAG ohne KV-Freigabe: Home-App, aber nur wenn konfiguriert.
+    const target = resolveHomeTarget(env);
+    return target ? Response.redirect(target, 302) : notFound();
+  }
+
+  if (outcome.kind === "invalid") {
     return notFound();
   }
+
+  const resolved = outcome.tag;
 
   const appRouting = await resolveAppRoutingRecord(env, tagRequest.id);
   if (appRouting?.target_type === "external") {
@@ -1060,6 +1191,7 @@ export const handleRequest: ExportedHandlerFetchHandler<Env> = async (
         decodedValue: tagValue.toString(),
         length: tagRequest.length.toString(),
         groupId: resolved.group.id,
+        rangeType: resolved.range?.type ?? "",
       },
       await resolveRedirectSigningSecret(env),
     );
@@ -1086,6 +1218,7 @@ export const handleRequest: ExportedHandlerFetchHandler<Env> = async (
     decodedValue: tagValue.toString(),
     length: tagRequest.length.toString(),
     groupId: resolved.group.id,
+    rangeType: resolved.range?.type ?? "",
   }, await resolveRedirectSigningSecret(env));
   return response ?? notFound();
 };

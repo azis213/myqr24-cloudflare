@@ -10,14 +10,19 @@ const contributionMigration = readFileSync(fileURLToPath(new URL("../database/mi
 const pinSessionMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0004_pin_session_policy.sql", import.meta.url)), "utf8");
 const accountScansMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0005_account_tag_scans.sql", import.meta.url)), "utf8");
 const collectionEntriesMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0006_collection_entries.sql", import.meta.url)), "utf8");
+const claimingMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0007_claiming.sql", import.meta.url)), "utf8");
+const rangesMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0008_tag_ranges.sql", import.meta.url)), "utf8");
+const renderTypeMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0009_range_and_render_type.sql", import.meta.url)), "utf8");
+const tagTypeMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0010_tag_type_registry.sql", import.meta.url)), "utf8");
 
 const EXPECTED_TABLES = [
   "account_collection_entries",
   "global_content", "payment_events", "payment_intents", "tag_access_sessions", "tag_addons",
+  "tag_claim_credentials", "tag_claim_throttles",
   "tag_content", "tag_content_element_items", "tag_content_elements", "tag_content_items",
   "tag_content_media_variants", "tag_entitlements", "tag_issuance", "tag_issuance_counter",
   "tag_ownership", "tag_pin_credentials", "tag_pin_throttles", "tag_quota_usage",
-  "tag_range_content", "tag_routing", "tag_scan_receipts", "tag_stats", "tag_test_slots",
+  "tag_range_content", "tag_ranges", "tag_routing", "tag_scan_receipts", "tag_stats", "tag_test_slots", "tag_types",
 ];
 
 function openDatabase(sql = initialMigration) {
@@ -53,8 +58,8 @@ function tableNames(db) {
 }
 
 describe("TAG Application D1 schema", () => {
-  it("keeps 0001 unverändert und main.sql als Summe 0001 … 0006", () => {
-    // 0001 ist unveränderlich; main.sql beschreibt den Zielzustand nach 0006.
+  it("keeps 0001 unverändert und main.sql als Summe 0001 … 0010", () => {
+    // 0001 ist unveränderlich; main.sql beschreibt den Zielzustand nach 0010.
     expect(initialMigration).toContain("CREATE TABLE IF NOT EXISTS tag_routing");
     expect(initialMigration).not.toContain("tag_ownership");
     expect(schema).toContain("CREATE TABLE IF NOT EXISTS tag_ownership");
@@ -66,9 +71,23 @@ describe("TAG Application D1 schema", () => {
     expect(accountScansMigration).toContain("CREATE TABLE IF NOT EXISTS account_tag_scans");
     expect(collectionEntriesMigration).toContain("CREATE TABLE IF NOT EXISTS account_collection_entries");
     expect(collectionEntriesMigration).toContain("DROP TABLE account_tag_scans");
+    expect(claimingMigration).toContain("CREATE TABLE IF NOT EXISTS tag_claim_ranges");
+    expect(claimingMigration).toContain("ALTER TABLE tag_routing ADD COLUMN claim_state");
+    expect(rangesMigration).toContain("CREATE TABLE IF NOT EXISTS tag_ranges");
+    expect(rangesMigration).toContain("DROP TABLE tag_claim_ranges");
+    expect(renderTypeMigration).toContain("RENAME COLUMN type TO range_type");
+    expect(renderTypeMigration).toContain("RENAME COLUMN art TO tag_type");
+    expect(tagTypeMigration).toContain("CREATE TABLE tag_types");
+    expect(tagTypeMigration).toContain("render_type");
+    expect(schema).toContain("CREATE TABLE IF NOT EXISTS tag_ranges");
+    expect(schema).not.toContain("tag_claim_ranges");
+    expect(schema).toContain("range_type");
+    expect(schema).toContain("tag_text");
+    expect(schema).toContain("tag_types");
+    expect(schema).not.toContain("render_type");
   });
 
-  it("applies 0001 bis 0006 to the same schema as main.sql", () => {
+  it("applies 0001 bis 0010 to the same schema as main.sql", () => {
     const migrated = openDatabase();
     try {
       migrated.exec(adminMigration);
@@ -76,6 +95,10 @@ describe("TAG Application D1 schema", () => {
       migrated.exec(pinSessionMigration);
       migrated.exec(accountScansMigration);
       migrated.exec(collectionEntriesMigration);
+      migrated.exec(claimingMigration);
+      migrated.exec(rangesMigration);
+      migrated.exec(renderTypeMigration);
+      migrated.exec(tagTypeMigration);
       const fresh = openDatabase(schema);
       try {
         expect(describeSchema(migrated)).toEqual(describeSchema(fresh));
@@ -179,8 +202,8 @@ describe("TAG Application D1 schema", () => {
       }
       expect(() => db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at)
         VALUES ('tag-bad', 'unknown', 'internal', 'public', 1, 1, 'now')`)).toThrow();
-      expect(() => db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at, art)
-        VALUES ('tag-bad-art', 'active', 'internal', 'public', 1, 1, 'now', 'poi')`)).toThrow();
+      expect(() => db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at, tag_type)
+        VALUES ('tag-bad-type', 'active', 'internal', 'public', 1, 1, 'now', 'poi')`)).toThrow();
       expect(() => db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at, tier)
         VALUES ('tag-bad-tier', 'active', 'internal', 'public', 1, 1, 'now', 'gold')`)).toThrow();
     } finally {
@@ -229,7 +252,7 @@ describe("TAG Application D1 schema", () => {
   it("keeps ownership, entitlement and payment rows bound to the routing row", () => {
     const db = openDatabase(schema);
     try {
-      db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at, owner_sub, art, tier)
+      db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at, owner_sub, tag_type, tier)
         VALUES ('tag-owned', 'active', 'internal', 'public', 1, 1, 'now', 'user-1', 'event', 'comfort')`);
       db.exec(`INSERT INTO tag_ownership (tag_id, account_sub, source, granted_at) VALUES ('tag-owned', 'user-1', 'created', 'now')`);
       db.exec(`INSERT INTO tag_entitlements (tag_id, tier, source, config_version, valid_from, valid_until, status)
@@ -306,4 +329,173 @@ describe("TAG Application D1 schema", () => {
       db.close();
     }
   });
+
+  it("enforces tag ranges, credentials and claim state", () => {
+    const db = openDatabase(schema);
+    try {
+      // claimable verlangt eine pin_policy; range_pin verlangt einen Hash.
+      expect(() => db.exec(`INSERT INTO tag_ranges (
+        range_id, kv_range_id, name, range_type, length, start, end, status, created_at, updated_at
+      ) VALUES ('r1', 'kv1', 'Charge', 'claimable', 10, '1', '2', 'open', 'now', 'now')`)).toThrow();
+
+      db.exec(`INSERT INTO tag_ranges (
+        range_id, kv_range_id, name, description, range_type, length, start, end,
+        pin_policy, claim_pin_hash, status, created_at, updated_at
+      ) VALUES ('r1', 'kv1', 'Charge', 'Beschreibung', 'claimable', 10, '1', '2',
+        'range_pin', 'hash', 'open', 'now', 'now')`);
+
+      // Nicht-claimable Ranges duerfen keine PIN-Felder tragen.
+      expect(() => db.exec(`INSERT INTO tag_ranges (
+        range_id, name, range_type, length, start, end, pin_policy, status, created_at, updated_at
+      ) VALUES ('r2', 'Free', 'free', 10, '3', '4', 'range_pin', 'open', 'now', 'now')`)).toThrow();
+
+      db.exec(`INSERT INTO tag_ranges (
+        range_id, kv_range_id, name, description, range_type, length, start, end, status, created_at, updated_at
+      ) VALUES ('r3', 'kv3', 'Free', 'Freemium', 'free', 10, '5', '6', 'open', 'now', 'now')`);
+
+      // TAG-Credential: Status ist begrenzt.
+      db.exec(`INSERT INTO tag_claim_credentials (tag_id, claim_pin_hash, status, expires_at, created_by_sub, created_at, updated_at)
+        VALUES ('tag-a', 'hash', 'open', '2027-01-01T00:00:00Z', 'user-1', 'now', 'now')`);
+      expect(() => db.exec(`INSERT INTO tag_claim_credentials (tag_id, claim_pin_hash, status, expires_at, created_by_sub, created_at, updated_at)
+        VALUES ('tag-b', 'hash', 'unknown', '2027-01-01T00:00:00Z', 'user-1', 'now', 'now')`)).toThrow();
+
+      // claim_state ist auf 'claimable' begrenzt.
+      db.exec(`INSERT INTO tag_routing (tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at)
+        VALUES ('tag-a', 'active', 'internal', 'public', 1, 1, 'now')`);
+      expect(() => db.exec("UPDATE tag_routing SET claim_state = 'unknown' WHERE tag_id = 'tag-a'")).toThrow();
+      db.exec("UPDATE tag_routing SET claim_state = 'claimable' WHERE tag_id = 'tag-a'");
+      expect(db.prepare("SELECT claim_state FROM tag_routing WHERE tag_id = 'tag-a'").get()).toEqual({
+        claim_state: "claimable",
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("renames range_type/tag_type and adds render_type with tag_text", () => {
+    const db = openDatabase(initialMigration);
+    try {
+      db.exec(adminMigration);
+      db.exec(contributionMigration);
+      db.exec(pinSessionMigration);
+      db.exec(accountScansMigration);
+      db.exec(collectionEntriesMigration);
+      db.exec(claimingMigration);
+      db.exec(rangesMigration);
+      db.exec(renderTypeMigration);
+
+      // Ranges: range_type + render_type (Default redirect).
+      db.exec(`INSERT INTO tag_ranges (
+        range_id, kv_range_id, name, range_type, length, start, end, status, created_at, updated_at
+      ) VALUES ('r9', 'kv9', 'Charge', 'free', 10, '10', '20', 'open', 'now', 'now')`);
+      expect(db.prepare("SELECT range_type, render_type FROM tag_ranges WHERE range_id = 'r9'").get()).toEqual({
+        range_type: "free",
+        render_type: "redirect",
+      });
+      expect(() => db.exec("UPDATE tag_ranges SET render_type = 'video' WHERE range_id = 'r9'")).toThrow();
+      db.exec("UPDATE tag_ranges SET render_type = 'text' WHERE range_id = 'r9'");
+
+      // TAG: tag_type (Art), render_type, tag_text.
+      db.exec(`INSERT INTO tag_routing (
+        tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at, tag_type
+      ) VALUES ('tag-9', 'active', 'internal', 'public', 1, 1, 'now', 'lost-found')`);
+      expect(db.prepare("SELECT tag_type, render_type, tag_text FROM tag_routing WHERE tag_id = 'tag-9'").get()).toEqual({
+        tag_type: "lost-found",
+        render_type: "redirect",
+        tag_text: null,
+      });
+      db.exec("UPDATE tag_routing SET render_type = 'text', tag_text = 'Willkommen bei TAG tag-9' WHERE tag_id = 'tag-9'");
+      expect(db.prepare("SELECT render_type, tag_text FROM tag_routing WHERE tag_id = 'tag-9'").get()).toEqual({
+        render_type: "text",
+        tag_text: "Willkommen bei TAG tag-9",
+      });
+      expect(() => db.exec("UPDATE tag_routing SET render_type = 'video' WHERE tag_id = 'tag-9'")).toThrow();
+      expect(() => db.exec(`UPDATE tag_routing SET tag_text = '${"a".repeat(2049)}' WHERE tag_id = 'tag-9'`)).toThrow();
+      expect(() => db.exec(`UPDATE tag_routing SET tag_text = '${"a".repeat(2048)}' WHERE tag_id = 'tag-9'`)).not.toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("backfills tag_text from external_url and the info page", () => {
+    const db = openDatabase(initialMigration);
+    try {
+      db.exec(adminMigration);
+      db.exec(contributionMigration);
+      db.exec(pinSessionMigration);
+      db.exec(accountScansMigration);
+      db.exec(collectionEntriesMigration);
+      db.exec(claimingMigration);
+      db.exec(rangesMigration);
+      db.exec(`INSERT INTO tag_routing (
+        tag_id, status, target_type, external_url, protection_mode, access_version, content_revision, updated_at
+      ) VALUES ('legacy-target', 'active', 'external', 'https://example.com/x', 'public', 1, 1, 'now')`);
+      db.exec(`INSERT INTO tag_routing (
+        tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at
+      ) VALUES ('legacy-plain', 'active', 'internal', 'public', 1, 1, 'now')`);
+      db.exec(renderTypeMigration);
+      expect(db.prepare("SELECT tag_text FROM tag_routing WHERE tag_id = 'legacy-target'").get()).toEqual({
+        tag_text: "https://example.com/x",
+      });
+      expect(db.prepare("SELECT tag_text FROM tag_routing WHERE tag_id = 'legacy-plain'").get()).toEqual({
+        tag_text: "/info/legacy-plain",
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+
+  it("unifies tag_type with the registry and maps legacy values", () => {
+    const db = openDatabase(initialMigration);
+    try {
+      db.exec(adminMigration);
+      db.exec(contributionMigration);
+      db.exec(pinSessionMigration);
+      db.exec(accountScansMigration);
+      db.exec(collectionEntriesMigration);
+      db.exec(claimingMigration);
+      db.exec(rangesMigration);
+      db.exec(renderTypeMigration);
+
+      // Vor 0010: Art + render_type (nach 0009 heisst die Art tag_type).
+      db.exec(`INSERT INTO tag_routing (
+        tag_id, status, target_type, external_url, protection_mode, access_version,
+        content_revision, updated_at, tag_type, render_type
+      ) VALUES ('legacy-link', 'active', 'external', 'https://example.com/x', 'public', 1, 1, 'now', 'dynamic-link', 'redirect')`);
+      db.exec(`INSERT INTO tag_routing (
+        tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at, tag_type, render_type
+      ) VALUES ('legacy-content', 'active', 'internal', 'public', 1, 1, 'now', 'content-vault', 'redirect')`);
+      db.exec(`INSERT INTO tag_routing (
+        tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at, tag_type, render_type
+      ) VALUES ('legacy-text', 'active', 'internal', 'public', 1, 1, 'now', 'content-vault', 'text')`);
+      db.exec(`INSERT INTO tag_ranges (
+        range_id, name, range_type, length, start, end, status, created_at, updated_at, render_type
+      ) VALUES ('range-legacy', 'Charge', 'free', 10, '1', '2', 'open', 'now', 'now', 'text')`);
+
+      db.exec(tagTypeMigration);
+
+      expect(db.prepare("SELECT tag_id, tag_type FROM tag_routing ORDER BY tag_id").all()).toEqual([
+        { tag_id: "legacy-content", tag_type: "content" },
+        { tag_id: "legacy-link", tag_type: "redirect" },
+        { tag_id: "legacy-text", tag_type: "text" },
+      ]);
+      expect(db.prepare("SELECT tag_type FROM tag_ranges WHERE range_id = 'range-legacy'").get()).toEqual({
+        tag_type: "text",
+      });
+      expect(db.prepare("SELECT COUNT(*) AS count FROM tag_types").get()).toEqual({ count: 5 });
+      expect(db.prepare("SELECT label, family, render_kind FROM tag_types WHERE tag_type = 'event'").get()).toEqual({
+        label: "Veranstaltung",
+        family: "content",
+        render_kind: "content",
+      });
+      expect(() => db.exec("UPDATE tag_routing SET tag_type = 'unknown' WHERE tag_id = 'legacy-link'")).toThrow();
+      expect(() => db.exec("SELECT render_type FROM tag_routing")).toThrow();
+      expect(() => db.exec("SELECT render_type FROM tag_ranges")).toThrow();
+      expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
 });

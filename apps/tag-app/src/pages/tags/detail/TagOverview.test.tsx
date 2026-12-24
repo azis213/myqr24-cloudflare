@@ -6,7 +6,7 @@ import { TagOverview } from "./TagOverview";
 
 const detail: TagDetail = {
   tagId: "4f7k2m",
-  art: "event",
+  tagType: "event",
   displayName: "Sylvester 2026",
   subtitle: "Familie und Freunde",
   status: "active",
@@ -63,7 +63,7 @@ describe("TagOverview", () => {
     const html = render({
       detail: {
         ...detail,
-        art: "dynamic-link",
+        tagType: "redirect",
         tier: "starter",
         displayName: "Hundehalsband",
         targetUrl: "https://example.com/profil",

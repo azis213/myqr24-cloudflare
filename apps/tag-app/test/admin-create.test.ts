@@ -4,7 +4,7 @@ import {
   createTag,
   planCreation,
   randomTagId,
-  runtimeForArt,
+  runtimeForType,
   validateTagInput,
   type CreateTagEnv,
 } from "../workers/admin/create";
@@ -16,8 +16,8 @@ const featureConfig = {
   features: {
     event: { minTier: "standard", runtime: { free: { unit: "days", value: 30 } }, limits: {} },
     "lost-found": { minTier: "starter", runtime: { free: { unit: "days", value: 3 } }, limits: {} },
-    "dynamic-link": { minTier: "starter", runtime: { free: { unit: "days", value: 7 } }, limits: {} },
-    "content-vault": { minTier: "standard", runtime: { free: { unit: "days", value: 14 } }, limits: {} },
+    "redirect": { minTier: "starter", runtime: { free: { unit: "days", value: 7 } }, limits: {} },
+    "content": { minTier: "standard", runtime: { free: { unit: "days", value: 14 } }, limits: {} },
   },
 };
 
@@ -83,7 +83,7 @@ const sessionFetch = () =>
   );
 
 const eventBody = {
-  art: "event",
+  tagType: "event",
   name: "Sylvester 2026",
   tier: "free",
   details: { date: "2026-12-31" },
@@ -99,16 +99,16 @@ afterEach(() => {
   clearAccountSessionCache();
 });
 
-describe("runtimeForArt", () => {
+describe("runtimeForType", () => {
   it("liest Mindeststufe und Free-Laufzeit", () => {
-    expect(runtimeForArt(featureConfig, "event")).toEqual({ minTier: "standard", freeDays: 30 });
-    expect(runtimeForArt(featureConfig, "lost-found")).toEqual({ minTier: "starter", freeDays: 3 });
+    expect(runtimeForType(featureConfig, "event")).toEqual({ minTier: "standard", freeDays: 30 });
+    expect(runtimeForType(featureConfig, "lost-found")).toEqual({ minTier: "starter", freeDays: 3 });
   });
 
   it("gibt ohne Konfiguration null zurück, statt Zahlen zu erfinden", () => {
-    expect(runtimeForArt(null, "event")).toBeNull();
-    expect(runtimeForArt({ features: {} }, "event")).toBeNull();
-    expect(runtimeForArt({ features: { event: { minTier: "standard" } } }, "event")).toBeNull();
+    expect(runtimeForType(null, "event")).toBeNull();
+    expect(runtimeForType({ features: {} }, "event")).toBeNull();
+    expect(runtimeForType({ features: { event: { minTier: "standard" } } }, "event")).toBeNull();
   });
 });
 
@@ -117,7 +117,7 @@ describe("validateTagInput", () => {
     const result = validateTagInput(eventBody);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.art).toBe("event");
+      expect(result.value.tagType).toBe("event");
       expect(result.value.tier).toBe("free");
       expect(result.value.details.date).toBe("2026-12-31");
     }
@@ -132,7 +132,7 @@ describe("validateTagInput", () => {
     expect(noDate.ok).toBe(false);
     if (!noDate.ok) expect(noDate.issue.field).toBe("date");
 
-    const badLink = validateTagInput({ art: "dynamic-link", name: "Profil", details: { targetUrl: "http://x.test" } });
+    const badLink = validateTagInput({ tagType: "redirect", name: "Profil", details: { targetUrl: "http://x.test" } });
     expect(badLink.ok).toBe(false);
     if (!badLink.ok) expect(badLink.issue.field).toBe("targetUrl");
 
@@ -202,6 +202,7 @@ describe("POST /api/v1/tags", () => {
       null,
       "user-1",
       "free",
+      "/info/abc123",
       NOW.toISOString(),
     ]);
   });

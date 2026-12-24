@@ -10,17 +10,19 @@ import type { TagListItem } from "../../api/types";
  * keine Links ineinander verschachtelt sind.
  */
 
-const ART_LABELS: Record<TagListItem["art"], string> = {
-  "dynamic-link": "Dynamic Link",
+const ART_LABELS: Record<TagListItem["tagType"], string> = {
+  redirect: "Weiterleitung",
+  text: "Text",
+  content: "Inhalte",
   "lost-found": "Lost & Found",
-  "content-vault": "Content Vault",
   event: "Veranstaltung",
 };
 
-const ART_ICONS: Record<TagListItem["art"], string> = {
-  "dynamic-link": "↗",
+const ART_ICONS: Record<TagListItem["tagType"], string> = {
+  redirect: "↗",
+  text: "¶",
+  content: "▤",
   "lost-found": "⌕",
-  "content-vault": "▤",
   event: "⚑",
 };
 
@@ -96,7 +98,7 @@ export function TagCard({ item }: TagCardProps) {
         {thumbs.length > 0 ? (
           thumbs.map((thumb, index) => <img alt="" key={`${thumb}-${index}`} loading="lazy" src={thumb} />)
         ) : (
-          <span className="tag-row-icon">{ART_ICONS[item.art]}</span>
+          <span className="tag-row-icon">{ART_ICONS[item.tagType]}</span>
         )}
       </div>
 
@@ -105,7 +107,7 @@ export function TagCard({ item }: TagCardProps) {
           <Link className="tag-row-title" to={`/accounts/tags/${item.tagId}`}>
             {item.displayName}
           </Link>
-          <span className="chip">{ART_LABELS[item.art]}</span>
+          <span className="chip">{ART_LABELS[item.tagType]}</span>
           <span className="chip chip--ghost">{TIER_LABELS[item.tier]}</span>
         </h3>
         <p className="tag-row-meta">

@@ -1,4 +1,4 @@
-import type { TagArt } from "../../../api/types";
+import type { TagType } from "../../../api/types";
 import { emptyFields, type DraftFields } from "./artFields";
 
 /**
@@ -9,7 +9,7 @@ import { emptyFields, type DraftFields } from "./artFields";
  */
 
 export interface TagDraft {
-  art: TagArt;
+  tagType: TagType;
   fields: DraftFields;
   tier: string;
   updatedAt: number;
@@ -27,15 +27,15 @@ function storage(): Storage | null {
   }
 }
 
-export function draftKey(art: TagArt): string {
-  return `${PREFIX}${art}`;
+export function draftKey(tagType: TagType): string {
+  return `${PREFIX}${tagType}`;
 }
 
 function isDraft(value: unknown): value is TagDraft {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const candidate = value as Partial<TagDraft>;
   return (
-    typeof candidate.art === "string" &&
+    typeof candidate.tagType === "string" &&
     !!candidate.fields &&
     typeof candidate.fields === "object" &&
     typeof candidate.tier === "string" &&
@@ -45,37 +45,37 @@ function isDraft(value: unknown): value is TagDraft {
 
 export function saveDraft(draft: TagDraft): void {
   try {
-    storage()?.setItem(draftKey(draft.art), JSON.stringify(draft));
+    storage()?.setItem(draftKey(draft.tagType), JSON.stringify(draft));
   } catch {
     // Speicher voll oder gesperrt: der Assistent funktioniert ohne Entwurf.
   }
 }
 
 /** Frischer Entwurf einer Art; abgelaufene oder kaputte Einträge werden entfernt. */
-export function loadDraft(art: TagArt, now = Date.now()): TagDraft | null {
+export function loadDraft(tagType: TagType, now = Date.now()): TagDraft | null {
   const store = storage();
-  const raw = store?.getItem(draftKey(art)) ?? null;
+  const raw = store?.getItem(draftKey(tagType)) ?? null;
   if (!raw) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (!isDraft(parsed) || parsed.art !== art) {
-      store?.removeItem(draftKey(art));
+    if (!isDraft(parsed) || parsed.tagType !== tagType) {
+      store?.removeItem(draftKey(tagType));
       return null;
     }
     if (now - parsed.updatedAt > TTL_MS) {
-      store?.removeItem(draftKey(art));
+      store?.removeItem(draftKey(tagType));
       return null;
     }
     return { ...parsed, fields: { ...emptyFields(), ...parsed.fields } };
   } catch {
-    store?.removeItem(draftKey(art));
+    store?.removeItem(draftKey(tagType));
     return null;
   }
 }
 
-export function clearDraft(art: TagArt): void {
+export function clearDraft(tagType: TagType): void {
   try {
-    storage()?.removeItem(draftKey(art));
+    storage()?.removeItem(draftKey(tagType));
   } catch {
     /* nichts zu tun */
   }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { TagArt, TagStatus } from "../../api/types";
+import type { TagType, TagStatus } from "../../api/types";
 import { fetchTags, type TagSort } from "../../api/tags";
 import { ApiError } from "../../api/client";
 import { TagsView, type TagsViewState } from "./TagsView";
@@ -9,20 +9,21 @@ import { TagsView, type TagsViewState } from "./TagsView";
  * „Meine Tags" (Umsetzungsplan T3, Spezifikation §5).
  *
  * Der URL-Zustand ist die einzige Quelle der Filter:
- * `?q=&sort=&status=&art=&region=&free=`. Damit sind Ansichten teilbar und der
+ * `?q=&sort=&status=&tagType=&region=&free=`. Damit sind Ansichten teilbar und der
  * Zurück-Button funktioniert. Das Markup liegt in `TagsView` (testbar ohne
  * Effekte), hier steht nur Laden und Zustand.
  */
 
-const ART_VALUES: TagArt[] = ["event", "content-vault", "lost-found", "dynamic-link"];
+const ART_VALUES: TagType[] = ["event", "content", "text", "lost-found", "redirect"];
 const STATUS_VALUES: TagStatus[] = ["active", "draft", "limited", "suspended"];
 const SORT_VALUES: TagSort[] = ["updated", "created", "expiry", "name", "storage"];
 
-const ART_LABELS: Record<TagArt, string> = {
+const ART_LABELS: Record<TagType, string> = {
   event: "Veranstaltung",
-  "content-vault": "Content Vault",
+  content: "Inhalte",
+  text: "Text",
   "lost-found": "Lost & Found",
-  "dynamic-link": "Dynamic Link",
+  redirect: "Weiterleitung",
 };
 
 const STATUS_LABELS: Partial<Record<TagStatus, string>> = {
@@ -50,7 +51,7 @@ export function TagsPage({ load = fetchTags }: TagsPageProps) {
     .split(",")
     .map((value) => pick(value.trim(), STATUS_VALUES))
     .filter((value): value is TagStatus => value !== undefined);
-  const art = pick(params.get("art"), ART_VALUES);
+  const tagType = pick(params.get("tagType"), ART_VALUES);
   const sort = pick(params.get("sort"), SORT_VALUES) ?? "updated";
   const free = params.get("free") === "true";
 
@@ -78,7 +79,7 @@ export function TagsPage({ load = fetchTags }: TagsPageProps) {
         const data = await load({
           q: params.get("q") ?? undefined,
           ...(status.length > 0 ? { status } : {}),
-          ...(art ? { art } : {}),
+          ...(tagType ? { tagType } : {}),
           sort,
           free,
           ...(region === "eu" || region === "world" ? { region } : {}),
@@ -109,7 +110,7 @@ export function TagsPage({ load = fetchTags }: TagsPageProps) {
 
   const activeFilters = [
     params.get("q") ? { key: "q", label: `Suche: ${params.get("q")}` } : null,
-    art ? { key: "art", label: ART_LABELS[art] } : null,
+    tagType ? { key: "tagType", label: ART_LABELS[tagType] } : null,
     ...status.map((value) => ({ key: `status:${value}`, label: STATUS_LABELS[value] ?? value })),
     free ? { key: "free", label: "nur Free" } : null,
   ].filter((entry): entry is { key: string; label: string } => entry !== null);
@@ -122,9 +123,9 @@ export function TagsPage({ load = fetchTags }: TagsPageProps) {
   return (
     <TagsView
       activeFilters={activeFilters}
-      art={art}
+      tagType={tagType}
       free={free}
-      onArtChange={(value) => update((next) => (value ? next.set("art", value) : next.delete("art")))}
+      onArtChange={(value) => update((next) => (value ? next.set("tagType", value) : next.delete("tagType")))}
       onQueryChange={setQuery}
       onRemoveFilter={(key) =>
         update((next) => {

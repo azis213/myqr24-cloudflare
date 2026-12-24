@@ -28,7 +28,7 @@ beforeEach(() => {
 describe("draft", () => {
   it("speichert und lädt einen Entwurf je Art", () => {
     const fields = { ...emptyFields(), name: "Koffer Felix" };
-    saveDraft({ art: "lost-found", fields, tier: "free", updatedAt: Date.now() });
+    saveDraft({ tagType: "lost-found", fields, tier: "free", updatedAt: Date.now() });
 
     const loaded = loadDraft("lost-found");
     expect(loaded?.fields.name).toBe("Koffer Felix");
@@ -39,7 +39,7 @@ describe("draft", () => {
 
   it("verwirft Entwürfe nach sieben Tagen", () => {
     const now = Date.now();
-    saveDraft({ art: "event", fields: emptyFields(), tier: "comfort", updatedAt: now });
+    saveDraft({ tagType: "event", fields: emptyFields(), tier: "comfort", updatedAt: now });
 
     expect(loadDraft("event", now + 6 * 86_400_000)).not.toBeNull();
     expect(loadDraft("event", now + 8 * 86_400_000)).toBeNull();
@@ -47,20 +47,20 @@ describe("draft", () => {
   });
 
   it("räumt kaputtes JSON auf", () => {
-    storage.setItem(draftKey("content-vault"), "{kaputt");
-    expect(loadDraft("content-vault")).toBeNull();
-    expect(storage.store.has(draftKey("content-vault"))).toBe(false);
+    storage.setItem(draftKey("content"), "{kaputt");
+    expect(loadDraft("content")).toBeNull();
+    expect(storage.store.has(draftKey("content"))).toBe(false);
   });
 
   it("löscht einzeln und komplett", () => {
-    saveDraft({ art: "event", fields: emptyFields(), tier: "free", updatedAt: Date.now() });
-    saveDraft({ art: "dynamic-link", fields: emptyFields(), tier: "starter", updatedAt: Date.now() });
+    saveDraft({ tagType: "event", fields: emptyFields(), tier: "free", updatedAt: Date.now() });
+    saveDraft({ tagType: "redirect", fields: emptyFields(), tier: "starter", updatedAt: Date.now() });
 
     clearDraft("event");
     expect(loadDraft("event")).toBeNull();
-    expect(loadDraft("dynamic-link")).not.toBeNull();
+    expect(loadDraft("redirect")).not.toBeNull();
 
     clearAllDrafts();
-    expect(loadDraft("dynamic-link")).toBeNull();
+    expect(loadDraft("redirect")).toBeNull();
   });
 });

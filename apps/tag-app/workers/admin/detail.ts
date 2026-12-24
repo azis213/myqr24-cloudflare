@@ -1,6 +1,7 @@
 import { requireOwner, type AdminAuthEnv } from "./auth";
 import { fail, json, notFound, readJsonBody } from "./http";
-import type { TagArt, TagRegion, TagStatus, TagTier } from "./tags";
+import type { TagType, TagRegion, TagStatus, TagTier } from "./tags";
+import { isAllowedRedirectTarget } from "../tag-text";
 
 /**
  * TAG-Detail, Kennzahlen, Ändern und Löschen (Umsetzungsplan T6).
@@ -14,7 +15,7 @@ export type DetailEnv = AdminAuthEnv;
 
 interface RoutingRow {
   tag_id: string;
-  art: TagArt | null;
+  tag_type: TagType;
   display_name: string | null;
   subtitle: string | null;
   status: TagStatus;
@@ -24,6 +25,7 @@ interface RoutingRow {
   updated_at: string;
   external_url: string | null;
   valid_until: string | null;
+  tag_text: string | null;
 }
 
 interface StatsRow {
@@ -48,8 +50,8 @@ function daysUntil(value: string | null, now = Date.now()): number | undefined {
 
 async function loadRouting(env: DetailEnv, tagId: string): Promise<RoutingRow | null> {
   return env.APP_DB.prepare(
-    `SELECT r.tag_id, r.art, r.display_name, r.subtitle, r.status, r.tier, r.region,
-            r.created_at, r.updated_at, r.external_url, e.valid_until
+    `SELECT r.tag_id, r.tag_type, r.display_name, r.subtitle, r.status, r.tier, r.region,
+            r.created_at, r.updated_at, r.external_url, r.tag_text, e.valid_until
        FROM tag_routing r
        LEFT JOIN tag_entitlements e ON e.tag_id = r.tag_id
       WHERE r.tag_id = ?1 LIMIT 1`,
@@ -70,7 +72,8 @@ export async function getTagDetail(request: Request, env: DetailEnv, tagId: stri
   const daysToExpiry = daysUntil(row.valid_until);
   return json({
     tagId: row.tag_id,
-    art: (row.art ?? "content-vault") as TagArt,
+    tagType: (row.tag_type ?? "redirect") as TagType,
+    ...(row.tag_text ? { tagText: row.tag_text } : {}),
     displayName: row.display_name ?? row.tag_id,
     ...(row.subtitle ? { subtitle: row.subtitle } : {}),
     status: row.status,
@@ -114,11 +117,14 @@ export async function getTagDashboard(request: Request, env: DetailEnv, tagId: s
   });
 }
 
-/** `PATCH /api/v1/tags/{tagId}` – Name, Untertitel und Ziel-URL. */
+/** `PATCH /api/v1/tags/{tagId}` – Name, Untertitel, Ziel-URL und TAG-Text. */
 export async function patchTag(request: Request, env: DetailEnv, tagId: string | undefined): Promise<Response> {
   const auth = await requireOwner(request, env, tagId);
   if (!auth.ok) return auth.response;
   if (!tagId) return notFound();
+
+  const row = await loadRouting(env, tagId);
+  if (!row) return notFound();
 
   const body = await readJsonBody(request);
   if (!body) return fail(400, "validation_failed", "Bitte sende JSON.");
@@ -138,8 +144,17 @@ export async function patchTag(request: Request, env: DetailEnv, tagId: string |
   if (targetUrl !== undefined && (typeof targetUrl !== "string" || !/^https:\/\/[^/\s]+/i.test(targetUrl))) {
     return fail(400, "validation_failed", "Nur HTTPS-Adressen sind erlaubt.", "targetUrl");
   }
+  const tagText = typeof body.tagText === "string" ? body.tagText.trim() : undefined;
+  if (tagText !== undefined) {
+    if (tagText.length === 0 || tagText.length > 2048) {
+      return fail(400, "validation_failed", "Der TAG-Text braucht 1 bis 2048 Zeichen.", "tagText");
+    }
+    if (row.tag_type === "redirect" && !isAllowedRedirectTarget(tagText)) {
+      return fail(400, "validation_failed", "Nur HTTPS-Adressen oder /info-Pfade sind erlaubt.", "tagText");
+    }
+  }
 
-  if (name === undefined && subtitle === undefined && targetUrl === undefined) {
+  if (name === undefined && subtitle === undefined && targetUrl === undefined && tagText === undefined) {
     return fail(400, "validation_failed", "Es wurde nichts zum Ändern übermittelt.");
   }
 
@@ -148,10 +163,18 @@ export async function patchTag(request: Request, env: DetailEnv, tagId: string |
         SET display_name = COALESCE(?2, display_name),
             subtitle = COALESCE(?3, subtitle),
             external_url = COALESCE(?4, external_url),
-            updated_at = ?5
+            tag_text = COALESCE(?5, tag_text),
+            updated_at = ?6
       WHERE tag_id = ?1`,
   )
-    .bind(tagId, name ?? null, subtitle ?? null, typeof targetUrl === "string" ? targetUrl : null, new Date().toISOString())
+    .bind(
+      tagId,
+      name ?? null,
+      subtitle ?? null,
+      typeof targetUrl === "string" ? targetUrl : null,
+      tagText ?? null,
+      new Date().toISOString(),
+    )
     .run();
 
   return getTagDetail(request, env, tagId);

@@ -1,4 +1,4 @@
-import type { TagArt } from "../../../../api/types";
+import type { TagType } from "../../../../api/types";
 
 /**
  * Struktur der TAG-Übersicht je TAG-Art (Umsetzungsplan §8).
@@ -41,7 +41,7 @@ export interface StructurePanel {
   hint?: string;
 }
 
-export const STRUCTURES: Record<TagArt, StructurePanel[]> = {
+export const STRUCTURES: Record<TagType, StructurePanel[]> = {
   event: [
     { key: "hero", kind: "hero", title: "Kopfbereich", laterElementType: "hero", hint: "Titelbild und Festname." },
     { key: "metrics", kind: "metrics", title: "Kennzahlen", hint: "Fotos, Videos, Tage online und Plätze." },
@@ -53,7 +53,12 @@ export const STRUCTURES: Record<TagArt, StructurePanel[]> = {
     { key: "participants", kind: "participants", title: "Wer dabei war", hint: "Wie viele Gäste etwas geteilt haben." },
     { key: "storage", kind: "storage", title: "TAG-Speicher", hint: "Belegter Speicher dieses TAGs." },
   ],
-  "content-vault": [
+  text: [
+    { key: "text", kind: "text", title: "Text", laterElementType: "text", hint: "Der Text, der beim Scan erscheint." },
+    { key: "preview", kind: "preview", title: "Vorschau", hint: "So sieht der Scan aus." },
+    { key: "qr", kind: "qr", title: "QR & Link", hint: "QR herunterladen oder Link teilen." },
+  ],
+  "content": [
     { key: "hero", kind: "hero", title: "Kopfbereich", laterElementType: "hero", hint: "Titelbild und Name." },
     { key: "text", kind: "text", title: "Beschreibung", laterElementType: "text", hint: "Freitext mit Formatierung." },
     { key: "gallery", kind: "gallery", title: "Galerie", slots: 6, laterElementType: "gallery", hint: "Bilder zum Gerät, zur Anleitung oder zur Sammlung." },
@@ -68,7 +73,7 @@ export const STRUCTURES: Record<TagArt, StructurePanel[]> = {
     { key: "reports", kind: "reports", title: "Meldungen", slots: 5, hint: "Zeitpunkt, Kurztext und Status." },
     { key: "finder-preview", kind: "finder-preview", title: "Was Finder sehen", hint: "Vorschau der öffentlichen Seite." },
   ],
-  "dynamic-link": [
+  "redirect": [
     { key: "target", kind: "target", title: "Ziel-URL", hint: "Wohin der Scan führt." },
     { key: "validity", kind: "validity", title: "Laufzeit", hint: "Gültig bis und Verlängerung." },
     { key: "preview", kind: "preview", title: "Vorschau", hint: "Zielhost und Vorschau-Link." },
@@ -76,11 +81,11 @@ export const STRUCTURES: Record<TagArt, StructurePanel[]> = {
   ],
 };
 
-export function structureFor(art: TagArt): StructurePanel[] {
-  return STRUCTURES[art] ?? STRUCTURES["content-vault"];
+export function structureFor(tagType: TagType): StructurePanel[] {
+  return STRUCTURES[tagType] ?? STRUCTURES["content"];
 }
 
 /** Arten mit Medienanteil – nur dort gibt es einen Speicherbalken. */
-export function hasStoragePanel(art: TagArt): boolean {
-  return structureFor(art).some((panel) => panel.kind === "storage");
+export function hasStoragePanel(tagType: TagType): boolean {
+  return structureFor(tagType).some((panel) => panel.kind === "storage");
 }

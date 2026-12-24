@@ -1,4 +1,4 @@
-import type { TagArt, TagTier } from "../../../api/types";
+import type { TagType, TagTier } from "../../../api/types";
 
 /**
  * TAG-Arten und Detailfelder (Umsetzungsplan T5, Spezifikation §6.2/§6.3).
@@ -9,7 +9,7 @@ import type { TagArt, TagTier } from "../../../api/types";
  */
 
 export interface ArtDefinition {
-  id: TagArt;
+  id: TagType;
   label: string;
   subtitle: string;
   icon: string;
@@ -17,13 +17,14 @@ export interface ArtDefinition {
 
 export const ART_DEFINITIONS: ArtDefinition[] = [
   { id: "event", label: "Veranstaltung", subtitle: "Fotos, Videos und Grüße von deinen Gästen", icon: "⚑" },
-  { id: "content-vault", label: "Content Vault", subtitle: "Alles, was bleiben soll: Anleitungen, Wartung, Dokumente", icon: "▤" },
+  { id: "content", label: "Inhalte", subtitle: "Alles, was bleiben soll: Anleitungen, Wartung, Dokumente", icon: "▤" },
+  { id: "text", label: "Text", subtitle: "Ein einfacher Text, der beim Scan erscheint", icon: "¶" },
   { id: "lost-found", label: "Lost & Found", subtitle: "Finder meldet sich, ohne deine Nummer zu sehen", icon: "⌕" },
-  { id: "dynamic-link", label: "Dynamic Link", subtitle: "Ein Link, der sich ändern darf", icon: "↗" },
+  { id: "redirect", label: "Weiterleitung", subtitle: "Ein Link, der sich ändern darf", icon: "↗" },
 ];
 
-export function artDefinition(art: TagArt): ArtDefinition {
-  return ART_DEFINITIONS.find((entry) => entry.id === art) ?? ART_DEFINITIONS[0]!;
+export function artDefinition(tagType: TagType): ArtDefinition {
+  return ART_DEFINITIONS.find((entry) => entry.id === tagType) ?? ART_DEFINITIONS[0]!;
 }
 
 export type DetailFieldName =
@@ -50,13 +51,13 @@ export interface DetailField {
 }
 
 /** Felder in der Reihenfolge, in der sie erscheinen. */
-export function fieldsForArt(art: TagArt): DetailField[] {
+export function fieldsForArt(tagType: TagType): DetailField[] {
   const common: DetailField[] = [
     { name: "name", label: "Name", type: "text", required: true, maxLength: 60, placeholder: "z. B. Sylvester 2026" },
     { name: "subtitle", label: "Untertitel (optional)", type: "text", maxLength: 80, placeholder: "z. B. Familie und Freunde" },
   ];
 
-  switch (art) {
+  switch (tagType) {
     case "event":
       return [
         ...common,
@@ -73,7 +74,7 @@ export function fieldsForArt(art: TagArt): DetailField[] {
         },
         { name: "guestbook", label: "Gästebuch aktivieren (ab Premium)", type: "checkbox" },
       ];
-    case "content-vault":
+    case "content":
       return [
         ...common,
         {
@@ -114,7 +115,7 @@ export function fieldsForArt(art: TagArt): DetailField[] {
           help: "Der Kontaktweg wird nie öffentlich angezeigt.",
         },
       ];
-    case "dynamic-link":
+    case "redirect":
       return [
         ...common,
         { name: "targetUrl", label: "Ziel-URL", type: "url", required: true, placeholder: "https://…", help: "Nur HTTPS, kein myQR24-Host." },
@@ -165,25 +166,25 @@ export function isHttpsUrl(value: string): boolean {
  * Prüft die Detailfelder einer Art und liefert Feldfehler.
  * Ein leeres Objekt bedeutet „weiter zum nächsten Schritt erlaubt".
  */
-export function validateDetails(art: TagArt, fields: DraftFields): Partial<Record<DetailFieldName, string>> {
+export function validateDetails(tagType: TagType, fields: DraftFields): Partial<Record<DetailFieldName, string>> {
   const errors: Partial<Record<DetailFieldName, string>> = {};
   const name = fields.name.trim();
   if (name.length < 3) errors.name = "Bitte gib dem TAG einen Namen.";
   else if (name.length > 60) errors.name = "Höchstens 60 Zeichen.";
   if (fields.subtitle.trim().length > 80) errors.subtitle = "Höchstens 80 Zeichen.";
 
-  if (art === "event") {
+  if (tagType === "event") {
     if (!fields.date) errors.date = "Bitte nenne das Veranstaltungsdatum.";
     else if (!Number.isFinite(Date.parse(fields.date))) errors.date = "Das Datum ist ungültig.";
   }
 
-  if (art === "dynamic-link") {
+  if (tagType === "redirect") {
     const url = fields.targetUrl.trim();
     if (!url) errors.targetUrl = "Bitte gib die Ziel-URL an.";
     else if (!isHttpsUrl(url)) errors.targetUrl = "Nur HTTPS-Adressen sind erlaubt.";
   }
 
-  if (art === "lost-found") {
+  if (tagType === "lost-found") {
     if (fields.returnNote.trim().length < 10) errors.returnNote = "Bitte beschreibe die Rückgabe in einem Satz.";
     if (!fields.contactMethod) errors.contactMethod = "Ohne Kontaktweg kann dich niemand erreichen.";
   }
@@ -192,21 +193,21 @@ export function validateDetails(art: TagArt, fields: DraftFields): Partial<Recor
 }
 
 /** Baut den API-Body aus den Feldern (kein Preis, keine Region). */
-export function createPayload(art: TagArt, fields: DraftFields, tier: TagTier, ownerPin?: string) {
+export function createPayload(tagType: TagType, fields: DraftFields, tier: TagTier, ownerPin?: string) {
   return {
-    art,
+    tagType,
     name: fields.name.trim(),
     ...(fields.subtitle.trim() ? { subtitle: fields.subtitle.trim() } : {}),
     tier,
     details: {
-      ...(art === "event" && fields.date ? { date: fields.date } : {}),
-      ...(art === "event" ? { galleryMode: fields.galleryMode } : {}),
-      ...(art === "event" && fields.guestbook ? { guestbook: true } : {}),
+      ...(tagType === "event" && fields.date ? { date: fields.date } : {}),
+      ...(tagType === "event" ? { galleryMode: fields.galleryMode } : {}),
+      ...(tagType === "event" && fields.guestbook ? { guestbook: true } : {}),
       ...(fields.location.trim() ? { location: fields.location.trim() } : {}),
-      ...(art === "dynamic-link" && fields.targetUrl.trim() ? { targetUrl: fields.targetUrl.trim() } : {}),
-      ...(art === "lost-found" && fields.returnNote.trim() ? { returnNote: fields.returnNote.trim() } : {}),
-      ...(art === "lost-found" && fields.contactMethod ? { contactMethod: fields.contactMethod } : {}),
-      ...(art === "content-vault" && fields.category ? { category: fields.category } : {}),
+      ...(tagType === "redirect" && fields.targetUrl.trim() ? { targetUrl: fields.targetUrl.trim() } : {}),
+      ...(tagType === "lost-found" && fields.returnNote.trim() ? { returnNote: fields.returnNote.trim() } : {}),
+      ...(tagType === "lost-found" && fields.contactMethod ? { contactMethod: fields.contactMethod } : {}),
+      ...(tagType === "content" && fields.category ? { category: fields.category } : {}),
     },
     ...(ownerPin ? { ownerPin } : {}),
   };

@@ -15,8 +15,16 @@ TAG_TEST_ADMIN_ENVIRONMENT = "staging"
 # Basis-URL der account-app für die Prüfung der Benutzer-Session
 # (Umsetzungsplan E-03). Ohne Wert antwortet die Verwaltungs-API fail-closed.
 ACCOUNT_API = "https://account-staging.myqr24.com"
+# Oeffentliche App-Origin fuer Default-Redirects (`/info/<tagId>`).
+TAG_APP_ORIGIN = "https://app-staging.myqr24.com"
 # Zahlungsmodus der Verwaltung: simulated (Staging), manual (Produktion).
 PAYMENT_MODE = "simulated"
+# Claiming (Spezifikation Tag-Claiming § 6.3): Sperre je TAG nach 5 Fehlversuchen.
+# Staging bewusst 60 Sekunden, damit die Sperre im Test schnell abläuft.
+# 0 bedeutet: keine TAG-Sperre. Produktion nutzt 43200 (12 h).
+CLAIM_TAG_LOCK_SECONDS = "60"
+CLAIM_CLIENT_LOCK_SECONDS = "1800"
+CLAIM_MAX_ATTEMPTS_PER_TAG = "5"
 
 [[env.staging.d1_databases]]
 binding = "APP_DB"
@@ -39,6 +47,19 @@ id = "e05d3c9ead4b40b389e0e63db098e87a"
 [[env.staging.services]]
 binding = "MEDIA_SIGNER"
 service = "myqr24-media-signer-staging"
+
+# Privater Codec-Worker: Die Claim-API dekodiert die TAG-ID serverseitig, statt
+# einem Client-Wert zu vertrauen (Spezifikation Tag-Claiming § 4.1).
+[[env.staging.services]]
+binding = "CODEC"
+service = "myqr24-tag-codec-staging"
+
+# Service-Key fuer den Codec-Aufruf. Gleicher Store-Eintrag wie beim Codec-Worker;
+# die API liest ihn ueber `env.CODEC_API_KEY.get()` (kein Klartext im Repo).
+[[env.staging.secrets_store_secrets]]
+binding = "CODEC_API_KEY"
+store_id = "6dff045cba0d411f9207ba3235bbea3b"
+secret_name = "TAG_CODEC_API_KEY_S01"
 
 # Required server-only secrets, never browser variables or committed values:
 # APP_BOOTSTRAP_SECRET_S01, APP_PIN_PEPPER_S01, APP_MEDIA_SIGNER_KEY_S01,

@@ -1,0 +1,44 @@
+{
+  "apiBaseUrl": "https://app-staging.myqr24.com",
+  "adminKeyEnv": "CLAIM_ADMIN_KEY",
+  "defaultPin": "24681357",
+  "ranges": [
+    {
+      "rangeId": "staging-claim-10-main",
+      "kvRangeId": "staging-claim-10-001",
+      "name": "Staging Claim 1000",
+      "description": "Claim-Charge 1000 TAGs (Claim-PIN auf Beiblatt)",
+      "rangeType": "claimable",
+      "tagType": "redirect",
+      "start": "2821109907457",
+      "end": "2821109908456",
+      "length": 10,
+      "pinPolicy": "range_pin",
+      "pin": "CHANGE_ME"
+    },
+    {
+      "rangeId": "staging-free-10-002-5Mio",
+      "kvRangeId": "staging-free-10-002-5Mio",
+      "name": "Staging Free 5Mio",
+      "description": "Freemium-Bereich für neue TAGs im Account (keine Claim-PIN)",
+      "rangeType": "free",
+      "tagType": "redirect",
+      "start": "2821120000000",
+      "end": "2821124999999",
+      "length": 10,
+      "pinPolicy": "none"
+    },
+    {
+      "rangeId": "staging-test-10-anchor",
+      "kvRangeId": "staging-test-10-001",
+      "name": "Staging Testanker 36^8",
+      "description": "Inaktiver Testanker am Beginn des 10-Stellen-Raums",
+      "rangeType": "test",
+      "tagType": "text",
+      "start": "2821109907456",
+      "end": "2821109907456",
+      "length": 10,
+      "pinPolicy": "none"
+    }
+  ]
+}

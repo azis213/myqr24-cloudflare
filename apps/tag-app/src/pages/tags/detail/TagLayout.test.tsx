@@ -13,7 +13,7 @@ import { TagLayoutView } from "./TagLayout";
 
 const detail: TagDetail = {
   tagId: "4f7k2m",
-  art: "event",
+  tagType: "event",
   displayName: "Sylvester 2026",
   subtitle: "Familie und Freunde",
   status: "active",

@@ -2,7 +2,7 @@ import { fixtureTagList } from "../mocks/adminFixtures";
 import { usesFixtureData } from "../services/tagContentView";
 import { apiFetch, apiGet } from "./client";
 import type {
-  TagArt,
+  TagType,
   TagDashboard,
   TagDetail,
   TagListResponse,
@@ -23,7 +23,7 @@ export type TagSort = "updated" | "created" | "expiry" | "name" | "storage";
 export interface TagListParams {
   q?: string;
   status?: TagStatus[];
-  art?: TagArt;
+  tagType?: TagType;
   region?: "eu" | "world";
   free?: boolean;
   sort?: TagSort;
@@ -36,7 +36,7 @@ export function buildTagsQuery(params: TagListParams): Record<string, string | n
   return {
     q: params.q?.trim() || undefined,
     status: params.status && params.status.length > 0 ? params.status.join(",") : undefined,
-    art: params.art,
+    tagType: params.tagType,
     region: params.region,
     free: params.free ? "true" : undefined,
     sort: params.sort,
@@ -74,7 +74,7 @@ export async function fetchTags(
 /* ---------------------------------------------------------------- Anlegen */
 
 export interface IssuanceInfo {
-  art: TagArt;
+  tagType: TagType;
   minTier: TagTier;
   freeDays: number;
   testSlotFree: boolean;
@@ -84,14 +84,14 @@ export interface CreateTagResponse {
   tagId: string;
   status: TagStatus;
   tier: TagTier;
-  art: TagArt;
+  tagType: TagType;
   region: "eu" | "world";
   validUntil?: string;
 }
 
 /** Verfügbarkeit vor Schritt 4 (Free-Test-Slot, Mindeststufe). */
-export async function fetchIssuance(art: TagArt, fetchImpl: typeof fetch = fetch): Promise<IssuanceInfo> {
-  return apiGet<IssuanceInfo>("/api/v1/tags/issuance", { art }, fetchImpl);
+export async function fetchIssuance(tagType: TagType, fetchImpl: typeof fetch = fetch): Promise<IssuanceInfo> {
+  return apiGet<IssuanceInfo>("/api/v1/tags/issuance", { tagType }, fetchImpl);
 }
 
 /**
@@ -106,7 +106,7 @@ export async function createTag(
 }
 
 export interface BuildCreatePayloadInput {
-  art: TagArt;
+  tagType: TagType;
   name: string;
   subtitle?: string;
   tier: TagTier;
@@ -116,7 +116,7 @@ export interface BuildCreatePayloadInput {
 
 export function buildCreatePayload(input: BuildCreatePayloadInput) {
   return {
-    art: input.art,
+    tagType: input.tagType,
     name: input.name,
     ...(input.subtitle ? { subtitle: input.subtitle } : {}),
     tier: input.tier,
@@ -142,6 +142,8 @@ export interface PatchTagInput {
   displayName?: string;
   subtitle?: string;
   details?: Record<string, unknown>;
+  /** TAG-Text: Ziel-URL (redirect) oder Anzeigetext (text). */
+  tagText?: string;
 }
 
 export async function patchTag(tagId: string, input: PatchTagInput, fetchImpl: typeof fetch = fetch): Promise<TagDetail> {
@@ -155,5 +157,33 @@ export async function patchTag(tagId: string, input: PatchTagInput, fetchImpl: t
 /** Löscht ein TAG; nur `draft` ist sofort löschbar. */
 export async function deleteTag(tagId: string, fetchImpl: typeof fetch = fetch): Promise<void> {
   await apiFetch<void>(`/api/v1/tags/${encodeURIComponent(tagId)}`, { method: "DELETE" }, fetchImpl);
+}
+
+/* ----------------------------------------------------------------- Claim */
+
+export interface ClaimTagResponse {
+  status: "claimed";
+  tagId: string;
+  /** Nächster Schritt der Oberfläche, z. B. `open_tag`. */
+  next?: string;
+}
+
+/**
+ * Claim ausführen (`POST /api/v1/claim`, Spezifikation § 5.4).
+ *
+ * Der Client schickt nur TAG-ID und PIN. Die Range-Mitgliedschaft entscheidet
+ * der Server über den dekodierten Wert; Fehler sind neutral (`claim_failed`),
+ * damit die Oberfläche keine Rückschlüsse auf Existenz oder Zustand zulässt.
+ */
+export async function claimTag(
+  tagId: string,
+  pin: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ClaimTagResponse> {
+  return apiFetch<ClaimTagResponse>(
+    "/api/v1/claim",
+    { method: "POST", body: { tagId: tagId.trim().toLowerCase(), pin } },
+    fetchImpl,
+  );
 }
 

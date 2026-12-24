@@ -4,7 +4,7 @@ import { GROUP_LABELS, groupKeyFor, groupTags } from "./groupTags";
 
 function item(overrides: Partial<TagListItem> & Pick<TagListItem, "tagId">): TagListItem {
   return {
-    art: "event",
+    tagType: "event",
     displayName: `TAG ${overrides.tagId}`,
     status: "active",
     tier: "comfort",

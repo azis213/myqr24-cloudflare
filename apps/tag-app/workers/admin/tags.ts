@@ -22,8 +22,8 @@ export const TAG_STATUSES = [
 ] as const;
 export type TagStatus = (typeof TAG_STATUSES)[number];
 
-export const TAG_ARTS = ["dynamic-link", "lost-found", "content-vault", "event"] as const;
-export type TagArt = (typeof TAG_ARTS)[number];
+export const TAG_TYPES = ["redirect", "text", "content", "lost-found", "event"] as const;
+export type TagType = (typeof TAG_TYPES)[number];
 
 export const TAG_TIERS = ["free", "starter", "standard", "comfort", "premium", "all"] as const;
 export type TagTier = (typeof TAG_TIERS)[number];
@@ -40,7 +40,7 @@ const MAX_LIMIT = 50;
 export interface TagListQuery {
   q?: string;
   status: TagStatus[];
-  art?: TagArt;
+  tagType?: TagType;
   region?: TagRegion;
   freeOnly: boolean;
   sort: ListSort;
@@ -50,7 +50,7 @@ export interface TagListQuery {
 
 export interface TagListRow {
   tag_id: string;
-  art: TagArt | null;
+  tag_type: TagType;
   display_name: string | null;
   subtitle: string | null;
   status: TagStatus;
@@ -66,7 +66,7 @@ export interface TagListRow {
 
 export interface TagListItem {
   tagId: string;
-  art: TagArt;
+  tagType: TagType;
   displayName: string;
   subtitle?: string;
   status: TagStatus;
@@ -128,14 +128,14 @@ export function parseListQuery(url: URL): TagListQuery | "invalid_cursor" {
     cursor = parsed;
   }
 
-  const art = single(params, "art");
+  const tagType = single(params, "tagType") ?? single(params, "art");
   const region = single(params, "region");
   const sort = single(params, "sort");
 
   return {
     ...(single(params, "q") ? { q: single(params, "q") } : {}),
     status,
-    ...(art && oneOf(art, TAG_ARTS) ? { art: oneOf(art, TAG_ARTS) } : {}),
+    ...(tagType && oneOf(tagType, TAG_TYPES) ? { tagType: oneOf(tagType, TAG_TYPES) } : {}),
     ...(region && oneOf(region, TAG_REGIONS) ? { region: oneOf(region, TAG_REGIONS) } : {}),
     freeOnly: single(params, "free") === "true",
     sort: (sort ? oneOf(sort, LIST_SORTS) : undefined) ?? "updated",
@@ -212,7 +212,7 @@ export function toListItem(row: TagListRow, now = Date.now()): TagListItem {
     row.status === "draft" ? "pay" : row.status === "suspended" ? "details" : "open";
   return {
     tagId: row.tag_id,
-    art: (row.art ?? "content-vault") as TagArt,
+    tagType: (row.tag_type ?? "redirect") as TagType,
     displayName: row.display_name ?? row.tag_id,
     ...(row.subtitle ? { subtitle: row.subtitle } : {}),
     status: row.status,
@@ -250,7 +250,7 @@ const BASE_FROM = `
 `;
 
 const SELECT_COLUMNS = `
-  r.tag_id, r.art, r.display_name, r.subtitle, r.status, r.tier, r.region,
+  r.tag_id, r.tag_type, r.display_name, r.subtitle, r.status, r.tier, r.region,
   r.created_at, r.updated_at, e.valid_until,
   s.media_count, q.bytes AS storage_bytes, q.limit_value AS storage_limit_bytes
 `;
@@ -282,9 +282,9 @@ export function buildListQuery(query: TagListQuery): BuiltQuery {
     });
     where.push(`r.status IN (${placeholders.join(", ")})`);
   }
-  if (query.art) {
-    values.push(query.art);
-    where.push(`r.art = ${next()}`);
+  if (query.tagType) {
+    values.push(query.tagType);
+    where.push(`r.tag_type = ${next()}`);
   }
   if (query.region) {
     values.push(query.region);

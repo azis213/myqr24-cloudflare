@@ -6,7 +6,7 @@ import { TagCard, formatBytes, statusText, storagePercent } from "./TagCard";
 
 const base: TagListItem = {
   tagId: "4f7k2m",
-  art: "event",
+  tagType: "event",
   displayName: "Sylvester 2026",
   status: "active",
   tier: "comfort",

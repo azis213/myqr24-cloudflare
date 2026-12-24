@@ -6,8 +6,8 @@
  * aus `/api/v1/tariffs` bzw. aus dem Dashboard des Servers.
  */
 
-/** TAG-Art (Preset) – verbindlich in Spezifikation §2. */
-export type TagArt = "dynamic-link" | "lost-found" | "content-vault" | "event";
+/** TAG-Typ (Preset) – verbindlich in Spezifikation §2. */
+export type TagType = "redirect" | "text" | "content" | "lost-found" | "event";
 
 /** Lebenszyklus eines TAGs (Spezifikation §10.2). */
 export type TagStatus =
@@ -28,7 +28,7 @@ export type TagRegion = "eu" | "world";
 /** Eine Zeile aus `GET /api/v1/tags`. */
 export interface TagListItem {
   tagId: string;
-  art: TagArt;
+  tagType: TagType;
   displayName: string;
   subtitle?: string;
   status: TagStatus;
@@ -68,7 +68,9 @@ export interface TagListResponse {
 /** Kopf und Eckdaten eines TAGs (`GET /api/v1/tags/{tagId}`). */
 export interface TagDetail {
   tagId: string;
-  art: TagArt;
+  tagType: TagType;
+  /** Ziel-URL bzw. Anzeigetext; im Account aenderbar. */
+  tagText?: string;
   displayName: string;
   subtitle?: string;
   status: TagStatus;

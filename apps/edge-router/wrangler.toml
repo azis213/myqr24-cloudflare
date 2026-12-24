@@ -85,6 +85,9 @@ PAGES_URL_TEMPLATE = "https://app-staging.myqr24.com/tag/{tagId}"
 # resolves the group from RANGE_FALLBACK_GROUP_ID. Any other value enforces.
 RANGE_CHECK = "enforce"
 # RANGE_FALLBACK_GROUP_ID = "group-default"
+# Ziel fuer dekodierbare TAGs ausserhalb jeder KV-Range. Ohne diese Variable
+# antwortet der Worker fail-closed mit 404 statt umzuleiten.
+HOME_APP_PATH = "https://www-staging.myqr24.com/"
 
 # Secrets Store bindings. The binding names are identical in every environment;
 # only `secret_name` changes between Staging and Production.
@@ -126,6 +129,8 @@ PAGES_URL_TEMPLATE = "https://app.myqr24.com/tag/{tagId}"
 # stays on "enforce" until the operational release gate explicitly changes it.
 RANGE_CHECK = "enforce"
 # RANGE_FALLBACK_GROUP_ID = "<set-only-with-an-approved-change>"
+# Ziel fuer dekodierbare TAGs ausserhalb jeder KV-Range (Produktion).
+HOME_APP_PATH = "https://www.myqr24.com/"
 
 # The `*_P01` account secrets must exist in the store before a production deploy;
 # until then the deploy fails instead of silently starting without key material.

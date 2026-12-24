@@ -16,13 +16,13 @@ describe("structure", () => {
       "participants",
       "storage",
     ]);
-    expect(kinds("content-vault")).toEqual(["hero", "text", "gallery", "documents", "maintenance", "storage"]);
+    expect(kinds("content")).toEqual(["hero", "text", "gallery", "documents", "maintenance", "storage"]);
     expect(kinds("lost-found")).toEqual(["notice", "finder-form", "contact", "reports", "finder-preview"]);
-    expect(kinds("dynamic-link")).toEqual(["target", "validity", "preview", "qr"]);
+    expect(kinds("redirect")).toEqual(["target", "validity", "preview", "qr"]);
   });
 
   it("nennt für jedes Block-Panel den späteren Elementtyp", () => {
-    const mapped = structureFor("content-vault").filter((panel) => panel.laterElementType);
+    const mapped = structureFor("content").filter((panel) => panel.laterElementType);
     expect(mapped.map((panel) => panel.laterElementType)).toEqual([
       "hero",
       "text",
@@ -34,9 +34,9 @@ describe("structure", () => {
 
   it("zeigt den Speicherbalken nur bei Arten mit Medien", () => {
     expect(hasStoragePanel("event")).toBe(true);
-    expect(hasStoragePanel("content-vault")).toBe(true);
+    expect(hasStoragePanel("content")).toBe(true);
     expect(hasStoragePanel("lost-found")).toBe(false);
-    expect(hasStoragePanel("dynamic-link")).toBe(false);
+    expect(hasStoragePanel("redirect")).toBe(false);
   });
 
   it("gibt Raster- und Zeilenplatzhaltern eine Anzahl", () => {
