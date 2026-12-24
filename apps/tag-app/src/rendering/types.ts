@@ -213,8 +213,8 @@ export interface TagRenderView {
     id: string;
     displayName?: string;
     presentation?: string;
-    /** TAG-Typ: redirect, text, content, lost-found, event. */
-    tagType?: "redirect" | "text" | "content" | "lost-found" | "event";
+    /** TAG-Typ: redirect, text, content, lost-found, event; null = undefiniert. */
+    tagType?: "redirect" | "text" | "content" | "lost-found" | "event" | null;
     /** Ziel-URL (redirect) oder Anzeigetext (text). */
     tagText?: string;
   };

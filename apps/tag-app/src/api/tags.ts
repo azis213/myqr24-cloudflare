@@ -154,6 +154,28 @@ export async function patchTag(tagId: string, input: PatchTagInput, fetchImpl: t
   );
 }
 
+/** Setzt den TAG-Typ; nur erlaubt, wenn der TAG „undefiniert“ ist. */
+export async function setTagType(
+  tagId: string,
+  tagType: TagType,
+  fetchImpl: typeof fetch = fetch,
+): Promise<TagDetail> {
+  return apiFetch<TagDetail>(
+    `/api/v1/tags/${encodeURIComponent(tagId)}/type`,
+    { method: "PUT", body: { tagType } },
+    fetchImpl,
+  );
+}
+
+/** Loescht Inhalte/Dateien und setzt den TAG auf „undefiniert“. */
+export async function resetTagType(tagId: string, fetchImpl: typeof fetch = fetch): Promise<TagDetail> {
+  return apiFetch<TagDetail>(
+    `/api/v1/tags/${encodeURIComponent(tagId)}/type/reset`,
+    { method: "POST", body: {} },
+    fetchImpl,
+  );
+}
+
 /** Löscht ein TAG; nur `draft` ist sofort löschbar. */
 export async function deleteTag(tagId: string, fetchImpl: typeof fetch = fetch): Promise<void> {
   await apiFetch<void>(`/api/v1/tags/${encodeURIComponent(tagId)}`, { method: "DELETE" }, fetchImpl);

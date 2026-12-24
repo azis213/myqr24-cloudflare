@@ -244,13 +244,13 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
           {ART_DEFINITIONS.map((definition) => (
             <button
               aria-checked={tagType === definition.id}
-              className={tagType === definition.id ? "wizard-tagType is-selected" : "wizard-tagType"}
+              className={tagType === definition.id ? "wizard-art is-selected" : "wizard-art"}
               key={definition.id}
               onClick={() => chooseArt(definition.id)}
               role="radio"
               type="button"
             >
-              <span aria-hidden="true" className="wizard-tagType-icon">
+              <span aria-hidden="true" className="wizard-art-icon">
                 {definition.icon}
               </span>
               <strong>{definition.label}</strong>

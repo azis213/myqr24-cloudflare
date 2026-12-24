@@ -320,3 +320,20 @@ Default gefuellt: `https://<TAG_APP_ORIGIN>/info/<tagId>` bzw.
 Edge-Router. Der Besitzer aendert `tag_text` ueber
 `PATCH /api/v1/tags/{tagId}` (Feld `tagText`).
 
+
+## 13. Typ-Wechsel: Reset auf undefiniert
+
+- `tag_type IS NULL` = **undefiniert**; „Meine Tags“ zeigt den Chip „Undefiniert“.
+- `POST /api/v1/tags/{tagId}/type/reset` loescht alle Inhalte/Dateien (R2-Prefix,
+  `tag_content*`, `tag_stats`, `tag_quota_usage`) und setzt `tag_type`,
+  `tag_text`, `tag_details`, `external_url` auf NULL. `display_name`/`subtitle`,
+  Besitz, Tarif und Issuance bleiben.
+- `PUT /api/v1/tags/{tagId}/type` setzt einen der fuenf Typen – nur solange
+  `tag_type IS NULL` (sonst `409 tag_type_locked`).
+- Premium-Gate: `TAG_TYPE_CHANGE_MODE` = `all` (Staging) oder `premium`
+  (Produktion). Premium = aktiver TAG-Tarif `premium`/`all`; Account-Tarife
+  kommen spaeter als ODER-Bedingung dazu.
+- Die Detailseite `/accounts/tags/{tagId}/type` waehlt den Typ (gleiche
+  Kartenoptik wie im Wizard), pflegt die Felder des Typs (`tag_details`) und
+  bietet den Reset an.
+

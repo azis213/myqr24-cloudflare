@@ -361,3 +361,11 @@ Fassung liefern (Rand-Cache, meist unter einer Minute). `_headers` setzt deshalb
   `https://app-staging.myqr24.com`) und lokal in `.dev.vars`.
 - Bestands-TAGs wurden mit `/info/<tagId>` als `tag_text` nachgezogen; die
   Standardseite ist `/info/<tagId>` (oeffentlich, ohne D1-Zugriff).
+
+## TAG-Typ wechseln
+
+- Staging `TAG_TYPE_CHANGE_MODE=all`; Produktion `premium`.
+- Reset: `POST /api/v1/tags/{tagId}/type/reset`; Typ setzen:
+  `PUT /api/v1/tags/{tagId}/type` (nur aus `tag_type IS NULL`).
+- `tag_type IS NULL` = undefiniert; die Detailseite
+  `/accounts/tags/{tagId}/type` waehlt den Typ und pflegt die Felder.

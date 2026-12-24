@@ -9,6 +9,8 @@ compatibility_date = "2026-10-03"
 [vars]
 # Oeffentliche App-Origin fuer Default-Redirects (`/info/<tagId>`).
 TAG_APP_ORIGIN = "http://localhost:8786"
+# Lokal ohne Premium-Gate.
+TAG_TYPE_CHANGE_MODE = "all"
 # Claiming (Spezifikation Tag-Claiming § 6.3). Lokal dieselbe kurze Sperre wie
 # in Staging, damit Tests die 5-Versuche-Regel sehen koennen.
 CLAIM_TAG_LOCK_SECONDS = "60"

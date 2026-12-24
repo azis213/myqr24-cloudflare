@@ -288,7 +288,7 @@ CREATE TABLE IF NOT EXISTS tag_routing (
   access_version INTEGER NOT NULL CHECK (access_version >= 1),
   content_revision INTEGER NOT NULL CHECK (content_revision >= 1),
   schema_version INTEGER NOT NULL DEFAULT 1,
-  tag_type TEXT NOT NULL DEFAULT 'redirect' REFERENCES tag_types(tag_type),
+  tag_type TEXT NULL DEFAULT 'redirect' REFERENCES tag_types(tag_type),
   region TEXT NULL CHECK (region IS NULL OR region IN ('eu', 'world')),
   display_name TEXT NULL,
   subtitle TEXT NULL,
@@ -299,7 +299,8 @@ CREATE TABLE IF NOT EXISTS tag_routing (
   claim_range_id TEXT NULL,
   claim_group_id TEXT NULL,
   claim_state TEXT NULL CHECK (claim_state IS NULL OR claim_state IN ('claimable')),
-  tag_text TEXT NULL CHECK (tag_text IS NULL OR length(tag_text) <= 2048)
+  tag_text TEXT NULL CHECK (tag_text IS NULL OR length(tag_text) <= 2048),
+  tag_details TEXT NULL CHECK (tag_details IS NULL OR length(tag_details) <= 4096)
 );
 
 -- table: tag_ownership

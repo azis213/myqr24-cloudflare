@@ -14,6 +14,7 @@ const claimingMigration = readFileSync(fileURLToPath(new URL("../database/migrat
 const rangesMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0008_tag_ranges.sql", import.meta.url)), "utf8");
 const renderTypeMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0009_range_and_render_type.sql", import.meta.url)), "utf8");
 const tagTypeMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0010_tag_type_registry.sql", import.meta.url)), "utf8");
+const tagDetailsMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0011_tag_type_reset.sql", import.meta.url)), "utf8");
 
 const EXPECTED_TABLES = [
   "account_collection_entries",
@@ -58,8 +59,8 @@ function tableNames(db) {
 }
 
 describe("TAG Application D1 schema", () => {
-  it("keeps 0001 unverändert und main.sql als Summe 0001 … 0010", () => {
-    // 0001 ist unveränderlich; main.sql beschreibt den Zielzustand nach 0010.
+  it("keeps 0001 unverändert und main.sql als Summe 0001 … 0011", () => {
+    // 0001 ist unveränderlich; main.sql beschreibt den Zielzustand nach 0011.
     expect(initialMigration).toContain("CREATE TABLE IF NOT EXISTS tag_routing");
     expect(initialMigration).not.toContain("tag_ownership");
     expect(schema).toContain("CREATE TABLE IF NOT EXISTS tag_ownership");
@@ -79,15 +80,17 @@ describe("TAG Application D1 schema", () => {
     expect(renderTypeMigration).toContain("RENAME COLUMN art TO tag_type");
     expect(tagTypeMigration).toContain("CREATE TABLE tag_types");
     expect(tagTypeMigration).toContain("render_type");
+    expect(tagDetailsMigration).toContain("tag_details");
     expect(schema).toContain("CREATE TABLE IF NOT EXISTS tag_ranges");
     expect(schema).not.toContain("tag_claim_ranges");
     expect(schema).toContain("range_type");
     expect(schema).toContain("tag_text");
+    expect(schema).toContain("tag_details");
     expect(schema).toContain("tag_types");
     expect(schema).not.toContain("render_type");
   });
 
-  it("applies 0001 bis 0010 to the same schema as main.sql", () => {
+  it("applies 0001 bis 0011 to the same schema as main.sql", () => {
     const migrated = openDatabase();
     try {
       migrated.exec(adminMigration);
@@ -99,6 +102,7 @@ describe("TAG Application D1 schema", () => {
       migrated.exec(rangesMigration);
       migrated.exec(renderTypeMigration);
       migrated.exec(tagTypeMigration);
+      migrated.exec(tagDetailsMigration);
       const fresh = openDatabase(schema);
       try {
         expect(describeSchema(migrated)).toEqual(describeSchema(fresh));
@@ -492,6 +496,40 @@ describe("TAG Application D1 schema", () => {
       expect(() => db.exec("UPDATE tag_routing SET tag_type = 'unknown' WHERE tag_id = 'legacy-link'")).toThrow();
       expect(() => db.exec("SELECT render_type FROM tag_routing")).toThrow();
       expect(() => db.exec("SELECT render_type FROM tag_ranges")).toThrow();
+      expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+
+  it("allows an undefined tag_type and stores tag details", () => {
+    const db = openDatabase(initialMigration);
+    try {
+      db.exec(adminMigration);
+      db.exec(contributionMigration);
+      db.exec(pinSessionMigration);
+      db.exec(accountScansMigration);
+      db.exec(collectionEntriesMigration);
+      db.exec(claimingMigration);
+      db.exec(rangesMigration);
+      db.exec(renderTypeMigration);
+      db.exec(tagTypeMigration);
+      db.exec(tagDetailsMigration);
+
+      db.exec(`INSERT INTO tag_routing (
+        tag_id, status, target_type, protection_mode, access_version, content_revision, updated_at, tag_type
+      ) VALUES ('reset-tag', 'active', 'internal', 'public', 1, 1, 'now', NULL)`);
+      expect(db.prepare("SELECT tag_type FROM tag_routing WHERE tag_id = 'reset-tag'").get()).toEqual({
+        tag_type: null,
+      });
+
+      db.exec(`UPDATE tag_routing SET tag_details = '{"date":"2026-12-31"}' WHERE tag_id = 'reset-tag'`);
+      expect(db.prepare("SELECT tag_details FROM tag_routing WHERE tag_id = 'reset-tag'").get()).toEqual({
+        tag_details: '{"date":"2026-12-31"}',
+      });
+      expect(() => db.exec(`UPDATE tag_routing SET tag_details = '${"a".repeat(4097)}' WHERE tag_id = 'reset-tag'`)).toThrow();
+      expect(() => db.exec("UPDATE tag_routing SET tag_type = 'unknown' WHERE tag_id = 'reset-tag'")).toThrow();
       expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     } finally {
       db.close();

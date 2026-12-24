@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import type { TagListItem } from "../../api/types";
+import { tagTypeIcon, tagTypeLabel } from "./tagTypeLabels";
 
 /**
  * Kachel eines TAGs (Spezifikation §5.3).
@@ -9,22 +10,6 @@ import type { TagListItem } from "../../api/types";
  * ist über einen „stretched link" klickbar; die Aktionen liegen darüber, damit
  * keine Links ineinander verschachtelt sind.
  */
-
-const ART_LABELS: Record<TagListItem["tagType"], string> = {
-  redirect: "Weiterleitung",
-  text: "Text",
-  content: "Inhalte",
-  "lost-found": "Lost & Found",
-  event: "Veranstaltung",
-};
-
-const ART_ICONS: Record<TagListItem["tagType"], string> = {
-  redirect: "↗",
-  text: "¶",
-  content: "▤",
-  "lost-found": "⌕",
-  event: "⚑",
-};
 
 const STATUS_LABELS: Record<TagListItem["status"], string> = {
   draft: "Zahlung offen",
@@ -98,7 +83,7 @@ export function TagCard({ item }: TagCardProps) {
         {thumbs.length > 0 ? (
           thumbs.map((thumb, index) => <img alt="" key={`${thumb}-${index}`} loading="lazy" src={thumb} />)
         ) : (
-          <span className="tag-row-icon">{ART_ICONS[item.tagType]}</span>
+          <span className="tag-row-icon">{tagTypeIcon(item.tagType)}</span>
         )}
       </div>
 
@@ -107,7 +92,7 @@ export function TagCard({ item }: TagCardProps) {
           <Link className="tag-row-title" to={`/accounts/tags/${item.tagId}`}>
             {item.displayName}
           </Link>
-          <span className="chip">{ART_LABELS[item.tagType]}</span>
+          <span className="chip">{tagTypeLabel(item.tagType)}</span>
           <span className="chip chip--ghost">{TIER_LABELS[item.tier]}</span>
         </h3>
         <p className="tag-row-meta">
@@ -134,6 +119,9 @@ export function TagCard({ item }: TagCardProps) {
         </Link>
         <Link className="tag-row-icon-link" to={`/accounts/tags/${item.tagId}/settings`}>
           Einstellungen
+        </Link>
+        <Link className="tag-row-icon-link" to={`/accounts/tags/${item.tagId}/type`}>
+          Typ ändern
         </Link>
       </div>
     </article>

@@ -23,6 +23,8 @@ TAG_CODEC_API_KEY_S01='local-test-codec-key-000000000000000008'
 ACCOUNT_API='http://127.0.0.1:8788'
 # Oeffentliche App-Origin fuer Default-Redirects (`/info/<tagId>`).
 TAG_APP_ORIGIN='http://localhost:8786'
+# Lokal ohne Premium-Gate.
+TAG_TYPE_CHANGE_MODE='all'
 # Zahlungsmodus: simulated (Staging), manual (Produktion), provider (später).
 PAYMENT_MODE='simulated'
 # HMAC-Secret für POST /internal/payments/events (Simulator und Anbieter).

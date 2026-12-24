@@ -50,11 +50,12 @@ export interface TagListQuery {
 
 export interface TagListRow {
   tag_id: string;
-  tag_type: TagType;
+  tag_type: TagType | null;
   display_name: string | null;
   subtitle: string | null;
   status: TagStatus;
   tier: TagTier | null;
+  entitlement_tier: TagTier | null;
   region: TagRegion | null;
   created_at: string;
   updated_at: string;
@@ -66,7 +67,7 @@ export interface TagListRow {
 
 export interface TagListItem {
   tagId: string;
-  tagType: TagType;
+  tagType: TagType | null;
   displayName: string;
   subtitle?: string;
   status: TagStatus;
@@ -212,11 +213,11 @@ export function toListItem(row: TagListRow, now = Date.now()): TagListItem {
     row.status === "draft" ? "pay" : row.status === "suspended" ? "details" : "open";
   return {
     tagId: row.tag_id,
-    tagType: (row.tag_type ?? "redirect") as TagType,
+    tagType: row.tag_type,
     displayName: row.display_name ?? row.tag_id,
     ...(row.subtitle ? { subtitle: row.subtitle } : {}),
     status: row.status,
-    tier: (row.tier ?? "free") as TagTier,
+    tier: (row.entitlement_tier ?? row.tier ?? "free") as TagTier,
     region: (row.region ?? "eu") as TagRegion,
     createdAt: row.created_at,
     ...(row.valid_until ? { validUntil: row.valid_until } : {}),
@@ -251,7 +252,7 @@ const BASE_FROM = `
 
 const SELECT_COLUMNS = `
   r.tag_id, r.tag_type, r.display_name, r.subtitle, r.status, r.tier, r.region,
-  r.created_at, r.updated_at, e.valid_until,
+  r.created_at, r.updated_at, e.valid_until, e.tier AS entitlement_tier,
   s.media_count, q.bytes AS storage_bytes, q.limit_value AS storage_limit_bytes
 `;
 

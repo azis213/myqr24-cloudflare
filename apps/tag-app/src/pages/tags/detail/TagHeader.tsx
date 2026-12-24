@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { TagDetail } from "../../../api/types";
 import { formatDate } from "../TagCard";
+import { tagTypeLabel } from "../tagTypeLabels";
 
 /**
  * Kopf jedes TAG-Bereichs: Brotkrumen, Name, Kennung, Status und Aktionen.
@@ -9,14 +10,6 @@ import { formatDate } from "../TagCard";
  * Übersicht, Inhalten, Zugriff, Besitz, Einstellungen und Dashboard sichtbar.
  * Die Tab-Leiste liegt darunter in `TagTabs`.
  */
-
-export const ART_LABELS: Record<TagDetail["tagType"], string> = {
-  event: "Veranstaltung",
-  content: "Inhalte",
-  text: "Text",
-  "lost-found": "Lost & Found",
-  redirect: "Weiterleitung",
-};
 
 export const TIER_LABELS: Record<TagDetail["tier"], string> = {
   free: "Free",
@@ -86,7 +79,7 @@ export function TagHeader({ detail }: { detail: TagDetail }) {
       <header className="detail-head">
         <div>
           <p className="eyebrow">
-            {ART_LABELS[detail.tagType]} · erstellt am {formatDate(detail.createdAt)}
+            {tagTypeLabel(detail.tagType)} · erstellt am {formatDate(detail.createdAt)}
           </p>
           <h1>{detail.displayName}</h1>
           {detail.subtitle && <p className="detail-subtitle">{detail.subtitle}</p>}

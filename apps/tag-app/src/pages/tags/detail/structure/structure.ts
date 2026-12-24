@@ -81,11 +81,11 @@ export const STRUCTURES: Record<TagType, StructurePanel[]> = {
   ],
 };
 
-export function structureFor(tagType: TagType): StructurePanel[] {
-  return STRUCTURES[tagType] ?? STRUCTURES["content"];
+export function structureFor(tagType: TagType | null): StructurePanel[] {
+  return (tagType ? STRUCTURES[tagType] : undefined) ?? STRUCTURES["content"];
 }
 
 /** Arten mit Medienanteil – nur dort gibt es einen Speicherbalken. */
-export function hasStoragePanel(tagType: TagType): boolean {
+export function hasStoragePanel(tagType: TagType | null): boolean {
   return structureFor(tagType).some((panel) => panel.kind === "storage");
 }

@@ -28,7 +28,7 @@ export type TagRegion = "eu" | "world";
 /** Eine Zeile aus `GET /api/v1/tags`. */
 export interface TagListItem {
   tagId: string;
-  tagType: TagType;
+  tagType: TagType | null;
   displayName: string;
   subtitle?: string;
   status: TagStatus;
@@ -68,9 +68,12 @@ export interface TagListResponse {
 /** Kopf und Eckdaten eines TAGs (`GET /api/v1/tags/{tagId}`). */
 export interface TagDetail {
   tagId: string;
-  tagType: TagType;
+  /** `null` bedeutet „undefiniert“ (zurueckgesetzt, Typ noch nicht gewaehlt). */
+  tagType: TagType | null;
   /** Ziel-URL bzw. Anzeigetext; im Account aenderbar. */
   tagText?: string;
+  /** Typspezifische Wizard-Felder (JSON). */
+  details?: Record<string, unknown>;
   displayName: string;
   subtitle?: string;
   status: TagStatus;

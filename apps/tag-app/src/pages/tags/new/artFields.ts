@@ -18,9 +18,9 @@ export interface ArtDefinition {
 export const ART_DEFINITIONS: ArtDefinition[] = [
   { id: "event", label: "Veranstaltung", subtitle: "Fotos, Videos und Grüße von deinen Gästen", icon: "⚑" },
   { id: "content", label: "Inhalte", subtitle: "Alles, was bleiben soll: Anleitungen, Wartung, Dokumente", icon: "▤" },
-  { id: "text", label: "Text", subtitle: "Ein einfacher Text, der beim Scan erscheint", icon: "¶" },
   { id: "lost-found", label: "Lost & Found", subtitle: "Finder meldet sich, ohne deine Nummer zu sehen", icon: "⌕" },
   { id: "redirect", label: "Weiterleitung", subtitle: "Ein Link, der sich ändern darf", icon: "↗" },
+  { id: "text", label: "Text", subtitle: "Ein einfacher Text, der beim Scan erscheint", icon: "¶" },
 ];
 
 export function artDefinition(tagType: TagType): ArtDefinition {

@@ -20,9 +20,9 @@ describe("art fields", () => {
     expect(ART_DEFINITIONS.map((entry) => entry.id)).toEqual([
       "event",
       "content",
-      "text",
       "lost-found",
       "redirect",
+      "text",
     ]);
     expect(artDefinition("event").label).toBe("Veranstaltung");
   });

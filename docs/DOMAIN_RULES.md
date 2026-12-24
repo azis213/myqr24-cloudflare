@@ -474,3 +474,12 @@ AXX-Formate, Validierung und Mandanten-/Produktzuordnungen sind noch fachlich fe
 - Die Standardseite `/info/<tagId>` zeigt Kennung, Erklaerung und fuenf Beispielziele;
   der Besitzer aendert die Weiterleitung im Account (`PATCH /api/v1/tags/{tagId}`, `tagText`).
 - Der Redirect laeuft zunaechst in der TAG-App; spaeter uebernimmt der Edge-Router.
+
+## TAG-Typ wechseln (undefiniert)
+
+- `tag_type IS NULL` = undefiniert. Ein Typ-Wechsel ist nur ueber den Reset erlaubt.
+- Der Reset loescht Inhalte und Dateien; Besitz, Tarif und Issuance bleiben.
+- `PUT /api/v1/tags/{tagId}/type` nur aus undefiniert; Premium-Gate
+  `TAG_TYPE_CHANGE_MODE` (`all` Staging, `premium` Produktion).
+- Die Detailseite `/accounts/tags/{tagId}/type` waehlt den Typ und pflegt die
+  typspezifischen Felder (`tag_details`).

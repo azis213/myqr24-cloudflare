@@ -46,29 +46,29 @@ export function AddTagPage({ claim }: AddTagPageProps) {
       <p className="eyebrow">TAG hinzufügen</p>
       <h1>Wie möchtest du das TAG hinzufügen?</h1>
       <div className="wizard-art-grid">
-        <button className="wizard-tagType" onClick={() => setMode("claim")} type="button">
-          <span aria-hidden="true" className="wizard-tagType-icon">
+        <button className="wizard-art" onClick={() => setMode("claim")} type="button">
+          <span aria-hidden="true" className="wizard-art-icon">
             🔑
           </span>
           <strong>Claim per PIN</strong>
           <span>Vorproduzierter TAG mit Claim-PIN</span>
         </button>
-        <button className="wizard-tagType" onClick={() => setMode("id")} type="button">
-          <span aria-hidden="true" className="wizard-tagType-icon">
+        <button className="wizard-art" onClick={() => setMode("id")} type="button">
+          <span aria-hidden="true" className="wizard-art-icon">
             ⌨️
           </span>
           <strong>TAG per Kennung</strong>
           <span>Kennung eingeben und übernehmen</span>
         </button>
-        <button className="wizard-tagType" onClick={() => navigate("/scanner")} type="button">
-          <span aria-hidden="true" className="wizard-tagType-icon">
+        <button className="wizard-art" onClick={() => navigate("/scanner")} type="button">
+          <span aria-hidden="true" className="wizard-art-icon">
             📷
           </span>
           <strong>TAG scannen</strong>
           <span>Kamera öffnen und TAG scannen</span>
         </button>
-        <button className="wizard-tagType" onClick={() => setMode("create")} type="button">
-          <span aria-hidden="true" className="wizard-tagType-icon">
+        <button className="wizard-art" onClick={() => setMode("create")} type="button">
+          <span aria-hidden="true" className="wizard-art-icon">
             ✨
           </span>
           <strong>TAG anlegen</strong>

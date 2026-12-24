@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import type { TagDashboard, TagDetail } from "../../../api/types";
 import { fetchDashboard } from "../../../api/tags";
 import { GROUP_LABELS } from "../groupTags";
@@ -15,6 +15,15 @@ import type { TagContext } from "./TagLayout";
  * Gerüst, das später durch das Rendering ersetzt wird (Umsetzungsplan §8.8).
  */
 export function TagOverview({ detail, dashboard }: { detail: TagDetail; dashboard?: TagDashboard }) {
+  if (!detail.tagType) {
+    return (
+      <p className="admin-note">
+        Dieser TAG ist <strong>undefiniert</strong>.{" "}
+        <Link to={`/accounts/tags/${detail.tagId}/type`}>TAG-Typ waehlen</Link>
+      </p>
+    );
+  }
+
   const panels = structureFor(detail.tagType);
   const percent =
     dashboard?.storageLimitBytes && dashboard.storageLimitBytes > 0

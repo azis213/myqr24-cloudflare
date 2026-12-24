@@ -20,6 +20,7 @@ import { publishTagContent } from "./tag-content/publish";
 import { getTagContentDocument, getTagContentSource } from "./tag-content/read";
 import { createTag, getIssuance } from "./admin/create";
 import { deleteTag, getTagDashboard, getTagDetail, patchTag } from "./admin/detail";
+import { resetTagType, setTagType } from "./admin/tag-type";
 import { createPurchase, listPayments, simulatePayment } from "./admin/payments";
 import { listTags } from "./admin/tags";
 import { addCollectionScan, listCollectionScans, removeCollectionScan } from "./collection-scans";
@@ -67,6 +68,8 @@ export interface AppApiEnv {
   TAG_CODEC_API_KEY_S01?: string;
   /** Oeffentliche App-Origin fuer Default-Redirects (`/info/<tagId>`). */
   TAG_APP_ORIGIN?: string;
+  /** `all` (Staging) oder `premium` (Produktion) fuer den Typ-Wechsel. */
+  TAG_TYPE_CHANGE_MODE?: string;
   /** Claiming (apps/tag-app/doc/Tag-Claiming-Spezifikation.md § 6.3). */
   CLAIM_TAG_LOCK_SECONDS?: string;
   CLAIM_CLIENT_LOCK_SECONDS?: string;
@@ -99,8 +102,9 @@ interface RoutingRecord {
   protection_mode: ProtectionMode;
   access_version: number;
   content_revision: number;
-  tag_type: TagType;
+  tag_type: TagType | null;
   tag_text: string | null;
+  tag_details: string | null;
 }
 
 interface AccessSession {
@@ -327,7 +331,7 @@ function isContentDocument(value: unknown, row: ContentRow): value is ContentDoc
 
 /** Default-Inhalt fuer neue TAGs: Info-Seite (redirect) oder Willkommenstext (text). */
 async function routing(env: AppApiEnv, tagId: string): Promise<RoutingRecord | null> {
-  return env.APP_DB.prepare("SELECT tag_id, status, target_type, protection_mode, access_version, content_revision, tag_type, tag_text FROM tag_routing WHERE tag_id = ?1 LIMIT 1")
+  return env.APP_DB.prepare("SELECT tag_id, status, target_type, protection_mode, access_version, content_revision, tag_type, tag_text, tag_details FROM tag_routing WHERE tag_id = ?1 LIMIT 1")
     .bind(tagId).first<RoutingRecord>();
 }
 
@@ -970,6 +974,15 @@ app.delete("/api/v1/tags/:tagId", async (c) => {
   return deleteTag(c.req.raw, c.env, c.req.param("tagId"));
 });
 
+/* Typ-Wechsel nur ueber „undefiniert“ (Premium/Staging). */
+app.post("/api/v1/tags/:tagId/type/reset", async (c) => {
+  return resetTagType(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+app.put("/api/v1/tags/:tagId/type", async (c) => {
+  return setTagType(c.req.raw, c.env, c.req.param("tagId"));
+});
+
 /* Zahlungen (T7): Kauf, Belege und der Simulator für Staging. */
 app.post("/api/v1/tags/:tagId/purchase", async (c) => {
   return createPurchase(c.req.raw, c.env, c.req.param("tagId"));
@@ -1084,11 +1097,11 @@ app.get("/api/v1/tags/:tagId/content", async (c) => {
     // Content-Typen ohne R2-Dokument: leerer Rahmen (kein Redirect-Demo).
     // Nur wenn gar kein `tag_content`-Eintrag existiert; ein vorhandenes, aber
     // ungueltiges Dokument bleibt neutral 404.
-    const hasContent = record.tag_type !== "redirect"
+    const hasContent = record.tag_type !== null && record.tag_type !== "redirect"
       ? await c.env.APP_DB.prepare("SELECT 1 AS present FROM tag_content WHERE tag_base36_id = ?1 LIMIT 1")
         .bind(tagId).first<{ present: number }>()
       : null;
-    if (record.tag_type !== "redirect" && !hasContent) {
+    if (record.tag_type !== null && record.tag_type !== "redirect" && !hasContent) {
       const body = {
         schema: "tag-empty/1",
         tagId,
