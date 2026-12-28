@@ -483,3 +483,14 @@ AXX-Formate, Validierung und Mandanten-/Produktzuordnungen sind noch fachlich fe
   `TAG_TYPE_CHANGE_MODE` (`all` Staging, `premium` Produktion).
 - Die Detailseite `/accounts/tags/{tagId}/type` waehlt den Typ und pflegt die
   typspezifischen Felder (`tag_details`).
+
+## Account-Features: Pool und TAG
+
+- `tag_accounts` (TAG-seitig) traegt `plan`/`status`/`valid_until`; die
+  account-app bleibt unabhaengig.
+- `tag_features` traegt Features mit `valid_from`/`valid_until` und
+  `value`/`unit` – fuer einen Account (Pool) oder ein TAG (eigenes Limit).
+- Pool + TAG: der Pool begrenzt die Summe aller TAGs, das TAG-Feature das
+  einzelne TAG; `effective = min(tagLimit, poolRest)`.
+- Staging: `TAG_ENTITLEMENTS_MODE=staging` (keine Grenzen, alle Accounts
+  Premium).

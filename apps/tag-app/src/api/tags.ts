@@ -176,6 +176,30 @@ export async function resetTagType(tagId: string, fetchImpl: typeof fetch = fetc
   );
 }
 
+export interface TagAccountFeature {
+  feature: string;
+  value: number | null;
+  unit: string | null;
+  validFrom: string;
+  validUntil: string | null;
+  source: string;
+}
+
+export interface TagAccountResponse {
+  accountSub: string;
+  plan: "free" | "premium";
+  status: "active" | "suspended";
+  validUntil: string | null;
+  /** Staging: alle Accounts Premium, keine Grenzen. */
+  staging?: boolean;
+  features: TagAccountFeature[];
+}
+
+/** Account-Eigenschaften (Plan, Status, Features mit Zeitraum). */
+export async function fetchTagAccount(fetchImpl: typeof fetch = fetch): Promise<TagAccountResponse> {
+  return apiGet<TagAccountResponse>("/api/v1/me/account", undefined, fetchImpl);
+}
+
 /** Löscht ein TAG; nur `draft` ist sofort löschbar. */
 export async function deleteTag(tagId: string, fetchImpl: typeof fetch = fetch): Promise<void> {
   await apiFetch<void>(`/api/v1/tags/${encodeURIComponent(tagId)}`, { method: "DELETE" }, fetchImpl);

@@ -2,6 +2,7 @@ import { requireAccount, type AdminAuthEnv } from "./auth";
 import { fail, json, readJsonBody } from "./http";
 import { TAG_TYPES, TAG_TIERS, type TagType, type TagTier } from "./tags";
 import { defaultTagText } from "../tag-text";
+import { ensureTagAccount } from "./tag-features";
 
 /**
  * TAG anlegen (Umsetzungsplan T5, Spezifikation §6).
@@ -15,6 +16,8 @@ export interface CreateTagEnv extends AdminAuthEnv {
   TAG_CONFIG?: KVNamespace;
   /** Oeffentliche App-Origin fuer den Default-Redirect (`/info/<tagId>`). */
   TAG_APP_ORIGIN?: string;
+  /** `staging` = keine Feature-/Quota-Grenzen. */
+  TAG_ENTITLEMENTS_MODE?: string;
   /** Injizierbar für deterministische Tests. */
   now?: () => Date;
   randomTagId?: () => string;
@@ -344,6 +347,7 @@ export async function createTag(request: Request, env: CreateTagEnv): Promise<Re
 
   const now = env.now?.() ?? new Date();
   const identity = auth.context.identity;
+  await ensureTagAccount(env, identity.sub);
   const region = identity.region === "world" ? "world" : "eu";
   const plan = planCreation({ tier: input.tier, freeDays: runtime.freeDays, slotBusy: await slotBusy(env, identity.sub), now });
 

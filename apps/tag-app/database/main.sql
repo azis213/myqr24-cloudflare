@@ -30,6 +30,21 @@ INSERT OR IGNORE INTO tag_types (
   ('lost-found', 'Lost & Found',  'content', 'content',  'lost-found', 'lost-found', 40, 1, '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:00.000Z'),
   ('event',      'Veranstaltung', 'content', 'content',  'event',      'event',      50, 1, '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:00.000Z');
 
+-- table: tag_accounts
+-- TAG-seitige Account-Eigenschaften. `account_sub` ist die ID der account-app;
+-- die account-app bleibt unabhaengig (keine Fremdschluessel ueber DBs).
+CREATE TABLE IF NOT EXISTS tag_accounts (
+  account_sub TEXT PRIMARY KEY,
+  plan TEXT NOT NULL DEFAULT 'free' CHECK (plan IN ('free', 'premium')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
+  valid_until TEXT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS tag_accounts_plan_idx
+  ON tag_accounts (plan, status, valid_until);
+
 -- table: global_content
 CREATE TABLE IF NOT EXISTS global_content (
   content_id TEXT PRIMARY KEY,
@@ -302,6 +317,36 @@ CREATE TABLE IF NOT EXISTS tag_routing (
   tag_text TEXT NULL CHECK (tag_text IS NULL OR length(tag_text) <= 2048),
   tag_details TEXT NULL CHECK (tag_details IS NULL OR length(tag_details) <= 4096)
 );
+
+-- table: tag_features
+-- Features mit Zeitraum und Wert, entweder fuer einen Account (Pool) oder ein
+-- TAG (eigenes Limit). Genau eine Ebene ist gesetzt.
+CREATE TABLE IF NOT EXISTS tag_features (
+  id TEXT PRIMARY KEY,
+  account_sub TEXT NULL REFERENCES tag_accounts(account_sub) ON DELETE CASCADE,
+  tag_id TEXT NULL REFERENCES tag_routing(tag_id) ON DELETE CASCADE,
+  feature TEXT NOT NULL CHECK (feature <> '' AND length(feature) <= 64),
+  value INTEGER NULL CHECK (value IS NULL OR value >= 0),
+  unit TEXT NULL CHECK (unit IS NULL OR unit IN ('bytes', 'count', 'bool')),
+  valid_from TEXT NOT NULL,
+  valid_until TEXT NULL,
+  status TEXT NOT NULL CHECK (status IN ('active', 'expired', 'canceled')),
+  source TEXT NOT NULL CHECK (source IN ('purchase', 'free', 'manual', 'addon')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK ((account_sub IS NOT NULL) <> (tag_id IS NOT NULL))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS tag_features_account_idx
+  ON tag_features (account_sub, feature, valid_from)
+  WHERE account_sub IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS tag_features_tag_idx
+  ON tag_features (tag_id, feature, valid_from)
+  WHERE tag_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS tag_features_active_idx
+  ON tag_features (feature, status, valid_from, valid_until);
 
 -- table: tag_ownership
 -- Besitz eines TAGs. Der Verlauf bleibt erhalten (`revoked_at`), damit

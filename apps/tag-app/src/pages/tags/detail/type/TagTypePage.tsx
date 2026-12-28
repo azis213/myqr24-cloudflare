@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useOutletContext } from "react-router-dom";
 import { ApiError } from "../../../../api/client";
-import { patchTag, resetTagType, setTagType } from "../../../../api/tags";
+import { fetchTagAccount, patchTag, resetTagType, setTagType } from "../../../../api/tags";
 import type { TagDetail, TagType } from "../../../../api/types";
 import { ART_DEFINITIONS, fieldsForArt } from "../../new/artFields";
 import { tagTypeLabel } from "../../tagTypeLabels";
@@ -31,6 +31,11 @@ function initialValues(detail: TagDetail): Record<string, string> {
 export function TagTypePage() {
   const { detail } = useOutletContext<TagContext>();
   const [selected, setSelected] = useState<TagType | null>(detail.tagType);
+  const [account, setAccount] = useState<{ plan: string; staging?: boolean }>();
+  useEffect(() => {
+    void fetchTagAccount().then(setAccount).catch(() => undefined);
+  }, []);
+  const accountLabel = account?.staging ? "Premium (Staging)" : account?.plan === "premium" ? "Premium" : "Free";
   const [values, setValues] = useState<Record<string, string>>(() => initialValues(detail));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -98,6 +103,7 @@ export function TagTypePage() {
     return (
       <section className="detail-section">
         <h2>TAG-Typ waehlen</h2>
+        <p className="admin-note">Account: <strong>{accountLabel}</strong></p>
         <p className="admin-note">
           Dieser TAG ist <strong>undefiniert</strong>. Waehle einen Typ; danach kannst du die Details ausfuellen.
         </p>
@@ -130,6 +136,7 @@ export function TagTypePage() {
   return (
     <section className="detail-section">
       <h2>{tagTypeLabel(detail.tagType)} · Details</h2>
+      <p className="admin-note">Account: <strong>{accountLabel}</strong></p>
       <p className="admin-note">Diese Felder gehoeren zum TAG-Typ „{tagTypeLabel(detail.tagType)}“.</p>
 
       <form onSubmit={saveDetails}>

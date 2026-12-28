@@ -4,6 +4,7 @@ import { TAG_TYPES, type TagType } from "./tags";
 import { defaultTagText } from "../tag-text";
 import { resetTagContent, type TagResetEnv } from "../tag-content/reset";
 import { getTagDetail } from "./detail";
+import { accountPlanPremium, featureEnabled } from "./tag-features";
 
 /**
  * TAG-Typ aendern (Refinement „TAG-Aufraeumen“).
@@ -21,11 +22,17 @@ import { getTagDetail } from "./detail";
 export interface TagTypeChangeEnv extends AdminAuthEnv, TagResetEnv {
   TAG_APP_ORIGIN?: string;
   TAG_TYPE_CHANGE_MODE?: string;
+  /** `staging` = keine Feature-Grenzen, alle Accounts Premium. */
+  TAG_ENTITLEMENTS_MODE?: string;
 }
 
-async function premiumAllowed(env: TagTypeChangeEnv, tagId: string): Promise<boolean> {
+async function premiumAllowed(env: TagTypeChangeEnv, accountSub: string, tagId: string): Promise<boolean> {
   const mode = env.TAG_TYPE_CHANGE_MODE ?? "premium";
   if (mode === "all") return true;
+  if (env.TAG_ENTITLEMENTS_MODE === "staging") return true;
+  if (await accountPlanPremium(env, accountSub)) return true;
+  if (await featureEnabled(env, accountSub, tagId, "tag_type_change")) return true;
+
   const now = new Date().toISOString();
   const row = await env.APP_DB.prepare(
     "SELECT tier FROM tag_entitlements WHERE tag_id = ?1 AND status = 'active' AND valid_until > ?2 LIMIT 1",
@@ -41,7 +48,7 @@ async function requireTypeChange(
   const auth = await requireOwner(request, env, tagId);
   if (!auth.ok) return { ok: false, response: auth.response };
   if (!tagId) return { ok: false, response: notFound() };
-  if (!(await premiumAllowed(env, tagId))) {
+  if (!(await premiumAllowed(env, auth.context.identity.sub, tagId))) {
     return {
       ok: false,
       response: fail(403, "tag_type_change_premium_required", "Der Typ-Wechsel ist ein Premium-Feature."),

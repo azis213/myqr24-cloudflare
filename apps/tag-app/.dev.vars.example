@@ -25,6 +25,8 @@ ACCOUNT_API='http://127.0.0.1:8788'
 TAG_APP_ORIGIN='http://localhost:8786'
 # Lokal ohne Premium-Gate.
 TAG_TYPE_CHANGE_MODE='all'
+# Lokal keine Feature-/Quota-Grenzen.
+TAG_ENTITLEMENTS_MODE='staging'
 # Zahlungsmodus: simulated (Staging), manual (Produktion), provider (später).
 PAYMENT_MODE='simulated'
 # HMAC-Secret für POST /internal/payments/events (Simulator und Anbieter).

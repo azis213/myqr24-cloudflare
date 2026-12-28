@@ -1,5 +1,6 @@
 import type { AppApiEnv } from "./app-api";
 import { hashPin } from "./pin-hash";
+import { setAccountPlan, setFeature } from "./admin/tag-features";
 
 export type TestTagStatus = "active" | "suspended" | "deactivated" | "expired";
 export type TestTagTargetType = "internal" | "external";
@@ -233,6 +234,37 @@ async function deleteTagData(env: TestTagAdminEnv, tagId: string, numericId: str
   return json({ status: "deleted", environment: env.TAG_TEST_ADMIN_ENVIRONMENT, tagId, tagNumericId: numericId, deletedObjects });
 }
 
+interface FeatureBody {
+  feature: string;
+  value?: number;
+  unit?: "bytes" | "count" | "bool";
+  validFrom?: string;
+  validUntil?: string | null;
+}
+
+async function parseFeatureBody(
+  request: Request,
+): Promise<{ ok: true; value: FeatureBody } | { ok: false; error: string }> {
+  const body = (await readJson(request)) as Record<string, unknown> | null;
+  const feature = typeof body?.feature === "string" ? body.feature.trim() : "";
+  if (!feature || feature.length > 64) return { ok: false, error: "feature ist erforderlich (max. 64 Zeichen)." };
+  const value =
+    typeof body?.value === "number" && Number.isFinite(body.value) && body.value >= 0 ? body.value : undefined;
+  const unit = body?.unit === "bytes" || body?.unit === "count" || body?.unit === "bool" ? body.unit : undefined;
+  const validFrom = typeof body?.validFrom === "string" && body.validFrom.length > 0 ? body.validFrom : undefined;
+  const validUntil = typeof body?.validUntil === "string" && body.validUntil.length > 0 ? body.validUntil : null;
+  return {
+    ok: true,
+    value: {
+      feature,
+      ...(value === undefined ? {} : { value }),
+      ...(unit ? { unit } : {}),
+      ...(validFrom ? { validFrom } : {}),
+      validUntil,
+    },
+  };
+}
+
 /** Local/staging-only test routing administration. Production remains disabled by its environment gate. */
 export async function handleTagTestAdminRequest(
   request: Request,
@@ -245,6 +277,43 @@ export async function handleTagTestAdminRequest(
       ? json({ enabled: true, environment: expectedEnvironment })
       : json({ enabled: false, environment: expectedEnvironment }, 404);
   }
+  const accountPlanMatch = /^\/api\/test-admin\/accounts\/([^/]+)\/plan$/u.exec(url.pathname);
+  if (accountPlanMatch) {
+    if (request.method !== "POST" || !authorized(request, env, expectedEnvironment)) {
+      return json({ error: "Not Found" }, 404);
+    }
+    const accountSub = decodeURIComponent(accountPlanMatch[1]);
+    const body = (await readJson(request)) as Record<string, unknown> | null;
+    const plan = body?.plan === "premium" ? "premium" : body?.plan === "free" ? "free" : null;
+    if (!accountSub || !plan) return json({ error: "plan muss free oder premium sein." }, 400);
+    const validUntil = typeof body?.validUntil === "string" && body.validUntil.length > 0 ? body.validUntil : null;
+    await setAccountPlan(env, accountSub, { plan, validUntil });
+    return json({ status: "saved", accountSub, plan, validUntil });
+  }
+
+  const accountFeatureMatch = /^\/api\/test-admin\/accounts\/([^/]+)\/feature$/u.exec(url.pathname);
+  if (accountFeatureMatch) {
+    if (request.method !== "POST" || !authorized(request, env, expectedEnvironment)) {
+      return json({ error: "Not Found" }, 404);
+    }
+    const accountSub = decodeURIComponent(accountFeatureMatch[1]);
+    const parsed = await parseFeatureBody(request);
+    if (!parsed.ok) return json({ error: parsed.error }, 400);
+    await setFeature(env, { accountSub, ...parsed.value });
+    return json({ status: "saved", accountSub, ...parsed.value });
+  }
+
+  const tagFeatureMatch = /^\/api\/test-admin\/tags\/([0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})\/feature$/u.exec(url.pathname);
+  if (tagFeatureMatch) {
+    if (request.method !== "POST" || !authorized(request, env, expectedEnvironment)) {
+      return json({ error: "Not Found" }, 404);
+    }
+    const parsed = await parseFeatureBody(request);
+    if (!parsed.ok) return json({ error: parsed.error }, 400);
+    await setFeature(env, { tagId: tagFeatureMatch[1], ...parsed.value });
+    return json({ status: "saved", tagId: tagFeatureMatch[1], ...parsed.value });
+  }
+
   const match = /^\/api\/test-admin\/tags\/([0-9a-z]{6}|[0-9a-z]{8}|[0-9a-z]{10})$/u.exec(url.pathname);
   if (!match) return json({ error: "Not Found" }, 404);
   if (!authorized(request, env, expectedEnvironment)) return json({ error: "Not Found" }, 404);

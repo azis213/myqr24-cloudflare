@@ -369,3 +369,14 @@ Fassung liefern (Rand-Cache, meist unter einer Minute). `_headers` setzt deshalb
   `PUT /api/v1/tags/{tagId}/type` (nur aus `tag_type IS NULL`).
 - `tag_type IS NULL` = undefiniert; die Detailseite
   `/accounts/tags/{tagId}/type` waehlt den Typ und pflegt die Felder.
+
+## Account-Features (Pool + TAG)
+
+- `tag_accounts`/`tag_features` (Migration 0012): Account-Plan und Features mit
+  Zeitraum (`valid_from`/`valid_until`) und Wert (`value`/`unit`).
+- Account-Feature = Pool (Summe aller TAGs); TAG-Feature = eigenes Limit;
+  `effective = min(tagLimit, poolRest)`.
+- Staging: `TAG_ENTITLEMENTS_MODE=staging` (keine Grenzen, alle Accounts
+  Premium).
+- Test-Admin (Staging): `POST /api/test-admin/accounts/{sub}/plan`,
+  `.../feature`, `POST /api/test-admin/tags/{tagId}/feature`.

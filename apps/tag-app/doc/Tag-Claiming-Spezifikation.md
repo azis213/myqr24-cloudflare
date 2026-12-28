@@ -337,3 +337,24 @@ Edge-Router. Der Besitzer aendert `tag_text` ueber
   Kartenoptik wie im Wizard), pflegt die Felder des Typs (`tag_details`) und
   bietet den Reset an.
 
+
+## 14. Account-Eigenschaften und Features (Pool + TAG)
+
+- `tag_accounts` (`account_sub`, `plan`, `status`, `valid_until`) ist die
+  TAG-seitige Account-Ebene; die account-app bleibt unabhaengig (keine
+  Fremdschluessel ueber Datenbanken).
+- `tag_features` traegt Features mit Zeitraum und Wert – entweder fuer einen
+  Account (Pool) oder ein TAG (eigenes Limit): `feature`, `value`, `unit`
+  (`bytes`/`count`/`bool`), `valid_from`, `valid_until` (`NULL` = unbefristet),
+  `status`, `source`.
+- **Pool + TAG:** Account-Feature = gemeinsamer Pool (Summe aller TAGs);
+  TAG-Feature = eigenes Limit. Beide werden getrennt geprueft;
+  `effective = min(tagLimit, poolRest)` mit
+  `poolRest = accountPool - (usedByAccount - usedByTag)`.
+- Staging: `TAG_ENTITLEMENTS_MODE=staging` – keine Grenzen, alle Accounts
+  Premium. Produktion: `enforced`.
+- Endpoints: `GET /api/v1/me/account`, `GET /api/v1/tags/{tagId}/features`;
+  Test-Admin (Staging): `POST /api/test-admin/accounts/{sub}/plan`,
+  `.../feature`, `POST /api/test-admin/tags/{tagId}/feature`.
+- Der Typ-Wechsel-Gate prueft Account-Premium/Feature, TAG-Feature oder
+  TAG-Tarif (`tag_entitlements`).

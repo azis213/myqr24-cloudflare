@@ -2,6 +2,7 @@ import { requireOwner, type AdminAuthEnv } from "./auth";
 import { fail, json, notFound, readJsonBody } from "./http";
 import type { TagType, TagRegion, TagStatus, TagTier } from "./tags";
 import { isAllowedRedirectTarget } from "../tag-text";
+import { resolveFeatureLimits } from "./tag-features";
 
 /**
  * TAG-Detail, Kennzahlen, Ändern und Löschen (Umsetzungsplan T6).
@@ -11,7 +12,10 @@ import { isAllowedRedirectTarget } from "../tag-text";
  * `tag_quota_usage`; fehlen sie, sind die Werte `0` – keine erfundenen Zahlen.
  */
 
-export type DetailEnv = AdminAuthEnv;
+export interface DetailEnv extends AdminAuthEnv {
+  /** `staging` = keine Feature-/Quota-Grenzen. */
+  TAG_ENTITLEMENTS_MODE?: string;
+}
 
 interface RoutingRow {
   tag_id: string;
@@ -119,6 +123,8 @@ export async function getTagDashboard(request: Request, env: DetailEnv, tagId: s
       .bind(tagId)
       .first<QuotaRow>(),
   ]);
+  const limits = await resolveFeatureLimits(env, auth.context.identity.sub, tagId, "storage");
+  const storageLimit = limits.effective ?? quota?.limit_value ?? null;
 
   return json({
     mediaCount: stats?.media_count ?? 0,
@@ -128,7 +134,7 @@ export async function getTagDashboard(request: Request, env: DetailEnv, tagId: s
     participants: stats?.participants ?? 0,
     ...(typeof stats?.days_to_event === "number" ? { daysToEvent: stats.days_to_event } : {}),
     storageBytes: quota?.bytes ?? 0,
-    ...(typeof quota?.limit_value === "number" ? { storageLimitBytes: quota.limit_value } : {}),
+    ...(typeof storageLimit === "number" ? { storageLimitBytes: storageLimit } : {}),
   });
 }
 

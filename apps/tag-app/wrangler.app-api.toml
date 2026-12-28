@@ -19,6 +19,8 @@ ACCOUNT_API = "https://account-staging.myqr24.com"
 TAG_APP_ORIGIN = "https://app-staging.myqr24.com"
 # Typ-Wechsel: Staging ohne Premium-Gate (Produktion: premium).
 TAG_TYPE_CHANGE_MODE = "all"
+# Staging: keine Feature-/Quota-Grenzen, alle Accounts Premium.
+TAG_ENTITLEMENTS_MODE = "staging"
 # Zahlungsmodus der Verwaltung: simulated (Staging), manual (Produktion).
 PAYMENT_MODE = "simulated"
 # Claiming (Spezifikation Tag-Claiming § 6.3): Sperre je TAG nach 5 Fehlversuchen.

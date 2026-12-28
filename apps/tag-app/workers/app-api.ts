@@ -21,6 +21,7 @@ import { getTagContentDocument, getTagContentSource } from "./tag-content/read";
 import { createTag, getIssuance } from "./admin/create";
 import { deleteTag, getTagDashboard, getTagDetail, patchTag } from "./admin/detail";
 import { resetTagType, setTagType } from "./admin/tag-type";
+import { ensureTagAccount, getTagAccount, listAccountFeatures, listTagFeatures } from "./admin/tag-features";
 import { createPurchase, listPayments, simulatePayment } from "./admin/payments";
 import { listTags } from "./admin/tags";
 import { addCollectionScan, listCollectionScans, removeCollectionScan } from "./collection-scans";
@@ -70,6 +71,8 @@ export interface AppApiEnv {
   TAG_APP_ORIGIN?: string;
   /** `all` (Staging) oder `premium` (Produktion) fuer den Typ-Wechsel. */
   TAG_TYPE_CHANGE_MODE?: string;
+  /** `staging` = keine Feature-/Quota-Grenzen, alle Accounts Premium. */
+  TAG_ENTITLEMENTS_MODE?: string;
   /** Claiming (apps/tag-app/doc/Tag-Claiming-Spezifikation.md § 6.3). */
   CLAIM_TAG_LOCK_SECONDS?: string;
   CLAIM_CLIENT_LOCK_SECONDS?: string;
@@ -917,6 +920,32 @@ app.put("/api/v1/tags/:tagId/content", async (c) => {
   return publishTagContent(c.req.raw, c.env, c.req.param("tagId"));
 });
 
+app.get("/api/v1/tags/:tagId/features", async (c) => {
+  const tagId = c.req.param("tagId");
+  if (!TAG_ID.test(tagId)) return neutral();
+  const auth = await requireOwner(c.req.raw, c.env, tagId);
+  if (!auth.ok) return auth.response;
+  return json({ tagId, features: await listTagFeatures(c.env, tagId) });
+});
+
+/** Account-Eigenschaften (Plan, Status, Features mit Zeitraum). */
+app.get("/api/v1/me/account", async (c) => {
+  const identity = await resolveAccountSession(c.req.raw, c.env);
+  if (!identity) return neutral();
+  await ensureTagAccount(c.env, identity.sub);
+  const account = await getTagAccount(c.env, identity.sub);
+  const staging = c.env.TAG_ENTITLEMENTS_MODE === "staging";
+  const base = account ?? { plan: "free" as const, status: "active" as const, validUntil: null };
+  return json({
+    accountSub: identity.sub,
+    plan: staging ? "premium" : base.plan,
+    status: base.status,
+    validUntil: base.validUntil,
+    staging,
+    features: await listAccountFeatures(c.env, identity.sub),
+  });
+});
+
 /**
  * Verwaltung: eigene TAGs listen (Umsetzungsplan T3).
  *
@@ -1002,6 +1031,21 @@ app.post("/api/v1/payments/simulate", async (c) => {
  */
 app.get("/api/v1/tariffs", async (c) => {
   return getTariffs(c.req.raw, c.env);
+});
+
+app.post("/api/test-admin/accounts/:sub/plan", async (c) => {
+  if (c.env.TAG_TEST_ADMIN_ENVIRONMENT !== "staging") return neutral();
+  return handleTagTestAdminRequest(c.req.raw, c.env, "staging");
+});
+
+app.post("/api/test-admin/accounts/:sub/feature", async (c) => {
+  if (c.env.TAG_TEST_ADMIN_ENVIRONMENT !== "staging") return neutral();
+  return handleTagTestAdminRequest(c.req.raw, c.env, "staging");
+});
+
+app.post("/api/test-admin/tags/:tagId/feature", async (c) => {
+  if (c.env.TAG_TEST_ADMIN_ENVIRONMENT !== "staging") return neutral();
+  return handleTagTestAdminRequest(c.req.raw, c.env, "staging");
 });
 
 app.all("/api/test-admin/tags/:tagId", async (c) => {
@@ -1349,6 +1393,8 @@ app.post("/api/v1/claim", async (c) => {
   const pin = body.pin.replace(/\s+/g, "");
   const identity = await resolveAccountSession(c.req.raw, c.env);
   if (!identity) return claimFailed();
+
+  await ensureTagAccount(c.env, identity.sub);
 
   const decoded = await decodeViaCodec(c.env, tagId);
   if (!decoded) return claimFailed();
