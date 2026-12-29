@@ -6,9 +6,9 @@
 | Version | 1.0 |
 | Datum | 2026-12-22 |
 | Geltung | Staging; Produktion erst nach dokumentierter Abnahme |
-| Bezug | `apps/tag-app/doc/Tag-App-Spezifikation.md`, `apps/tag-app/workers/app-api.ts`, `apps/tag-app/database/main.sql` |
+| Bezug | `apps/tag-app/docs/Tag-App-Spezifikation.md`, `apps/tag-app/workers/app-api.ts`, `apps/tag-app/database/main.sql` |
 | Edge-Abgrenzung | Der Edge-Router transportiert nur `type` als `{rangeType}`: [`apps/edge-router/docs/TAG-RANGE-TYPE-SPEC.md`](../../edge-router/docs/TAG-RANGE-TYPE-SPEC.md) |
-| Refinement | [`apps/tag-app/docs/refinement/TAG-CLAIMING-REFINEMENT.md`](../docs/refinement/TAG-CLAIMING-REFINEMENT.md) |
+| Refinement | [`apps/tag-app/docs/refinements/TAG-CLAIMING-REFINEMENT.md`](refinements/TAG-CLAIMING-REFINEMENT.md) |
 
 ## 1. Geltungsbereich
 
@@ -198,13 +198,16 @@ Range-`pin` → Range-`pinEnv` → `defaultPin`.
 
 Die Datei ist **Deployment-Input** (sie landet in D1 `tag_ranges`) und deshalb
 keine App-Konfiguration: Die Range-Daten liegen unter `scripts/tag-ranges/`,
-nicht unter `config/`.
+nicht unter `config/`. Jeder Eintrag ist eine **Charge** (Untermenge einer
+Router-Range), nicht die Router-Range selbst.
 
 ```powershell
+# KV-Index (Edge-Router): Range in apps/edge-router/config/ranges.json eintragen, dann veröffentlichen
+pwsh -NoProfile -File apps/edge-router/scripts/publish-range-index.ps1 -DryRun
+
+# Fachliche Range (D1 tag_ranges): Eintrag in scripts/tag-ranges/tag-ranges.json
 $env:CLAIM_ADMIN_KEY = '<Wert von TAG_TEST_ADMIN_KEY_S01>'
-pwsh -NoProfile -File apps/tag-app/scripts/claimable-tag-range.ps1 `
-  -RangeId staging-claim-10-001 -GroupId claim-test `
-  -Start 2821109907457 -Count 1000 -Length 10 -Routes t -DryRun
+pwsh -NoProfile -File apps/tag-app/scripts/seed-tag-ranges.ps1 -DryRun
 ```
 
 ## 7. Regeln
@@ -304,7 +307,7 @@ Refinement geklärt.
 | D-C17 | Owner-PIN-Ausstieg | eigenes Refinement |
 
 Die zugehörige Diskussionsgrundlage mit allen Entscheidungen steht im
-[Refinement](../docs/refinement/TAG-CLAIMING-REFINEMENT.md).
+[Refinement](refinements/TAG-CLAIMING-REFINEMENT.md).
 
 ## 12. Naming und TAG-Text (Migration 0010)
 
@@ -346,12 +349,17 @@ TAGs. Der Besitzer aendert `tag_text` ueber `PATCH /api/v1/tags/{tagId}` (Feld `
 | TAG-App | `apps/tag-app/scripts/tag-ranges/tag-ranges.json` | D1 `tag_ranges` | `rangeId`, `name`, `description`, `rangeType`, `tagType`, `start`, `end`, `length`, `pinPolicy`, `pin`; `kvRangeId` nur als optionale Gruppen-Referenz |
 | Edge-Router | `apps/edge-router/config/ranges.json` | KV `tag-range-index` | `id`, `start`, `end`, `groupId`, `type`, `description`, `length`, `active`, `routes` |
 
-- Beide Dateien werden **unabhaengig** gepflegt; gemeinsame Klammer ist nur der Name
-  (`rangeId` ↔ `id`), keine Feld- oder Datei-Abhaengigkeit.
+- Beide Dateien werden **unabhängig** gepflegt; gemeinsame Klammer ist nur der Name
+  (`rangeId` ↔ `id`), keine Feld- oder Datei-Abhängigkeit.
+- Eine **D1-Range ist eine Charge** (Untermenge einer Router-Range). Zu einer Router-Range dürfen
+  **mehrere** Chargen gehören (1:n); jede Charge liegt vollständig in genau einer aktiven
+  Router-Range derselben Länge. Die Router-Range ist der äußere Rahmen und darf größer sein.
+- Ein TAG außerhalb jeder Charge erreicht die Claim-Seite, ist dort aber ohne Range-Credential nicht
+  claimbar (`404 claim_failed`) – die PIN entscheidet, nicht die KV-Sichtbarkeit.
 - `kvRangeId` ist keine technische Kopplung mehr: `claim_group_id` wird aus der optionalen
   `kvRangeId` abgeleitet, sonst bleibt das Feld `NULL`.
-- Ein Abgleich-Skript **meldet** Bereiche, die nur auf einer Seite existieren, und schreibt nie
-  automatisch.
+- Ein Abgleich-Skript **meldet** Chargen ohne deckende Router-Range, Router-Ranges ohne Charge und
+  Längen-/Typ-Abweichungen; es schreibt nie automatisch.
 
 
 ## 13. Typ setzen und wechseln (Reset)

@@ -7,7 +7,7 @@
 | Datum | 2026-12-22 |
 | Umfang | Staging, vor Produktion; kein TCC, keine TAG Control Platform |
 | Ergebnis dieser Datei | Anweisung für eine Spezifikation, **kein** Umsetzungsdetail und **kein** SQL |
-| Ziel-Spezifikation | [`apps/tag-app/doc/Tag-Claiming-Spezifikation.md`](../../doc/Tag-Claiming-Spezifikation.md) · Transport: [`apps/edge-router/docs/TAG-RANGE-TYPE-SPEC.md`](../../../edge-router/docs/TAG-RANGE-TYPE-SPEC.md) |
+| Ziel-Spezifikation | [`apps/tag-app/docs/Tag-Claiming-Spezifikation.md`](../Tag-Claiming-Spezifikation.md) · Transport: [`apps/edge-router/docs/TAG-RANGE-TYPE-SPEC.md`](../../../edge-router/docs/TAG-RANGE-TYPE-SPEC.md) |
 
 **Änderungen 0.4 gegenüber 0.3:** Zwei unabhängige Seeds (KV = grobe
 Edge-Freigabe, D1 `tag_ranges` = fachliche Ranges mit PIN/`description`). Die
@@ -21,7 +21,7 @@ bleibt die TAG-Existenz-Tabelle. Dekodierbare TAGs ohne KV-Range werden über
 
 **Ablagehinweis:** Der verbindliche Ideenspeicher des Repos ist
 `docs/00-Refinement/`. Dieses Dokument liegt auf ausdrücklichen Wunsch
-komponentennah unter `apps/tag-app/docs/refinement/` und unterliegt denselben
+komponentennah unter `apps/tag-app/docs/refinements/` und unterliegt denselben
 Unverbindlichkeitsregeln.
 
 ---
@@ -47,7 +47,7 @@ werden können. Dafür brauchen wir im Staging
 | E1 | **Modell B ist der Standard**: Claiming läuft über eine Range-Zeile mit Pin-Hash, nicht über eine Zeile pro TAG | Chargen sind der Normalfall; 1000 TAGs = 1 Zeile, keine PIN-Logistik pro Stück |
 | E2 | **Modell A bleibt nur für Re-Claim**: ein TAG-individuelles Credential, wenn ein Owner sein TAG wieder freigibt | Eine geteilte Range-PIN würde sonst alle TAGs der Charge öffnen |
 | E3 | **Range-Mitgliedschaft wird serverseitig entschieden** (Decode in der Claim-API), nicht über Client-Parameter | Die Claim-Seite ist auch direkt aufrufbar; eine Pflicht-Signatur ist damit nicht durchhaltbar |
-| E4 | **KV-Range und D1-Claim-Range sind getrennte Ebenen**: eine KV-Range (Charge) darf in D1 in mehrere Claim-Ranges aufgeteilt werden; aktuell 1:1 | Der KV-Index bleibt grob und klein, die Claim-Granularität ist D1-Sache |
+| E4 | **KV-Range und D1-Charge sind getrennte Ebenen**: eine KV-Range ist der äußere Rahmen und darf in D1 mehrere Chargen enthalten (1:n); Staging hat je KV-Range genau eine Charge | Der KV-Index bleibt grob und klein, die Claim-Granularität und die PIN sind D1-Sache |
 | E5 | **Re-Claim**: Der Owner erzeugt einen Claim-Eintrag (eigene Tabelle) und setzt den TAG auf `claimable`; danach kann ein anderer Account ihn mit der PIN übernehmen | Deckt Weitergabe/Verkauf ab, ohne die Owner-Logik zu verbiegen |
 | E6 | **5 Fehlversuche** beenden den Claim-Versuch; der Eintrag wird entfernt und der TAG ist wieder nicht claimbar | Schutz vor PIN-Raten; Details zur Zählung siehe §6.5 |
 | E7 | **Nach erfolgreichem Claim** werden alle Sessions des bisherigen Owners gelöscht und `access_version` erhöht | Der alte Owner verliert den Zugriff sofort |
@@ -81,8 +81,8 @@ der Claim-API nicht.
 | D1-App-Schema | `apps/tag-app/database/main.sql` | `tag_routing` (Status-Check **ohne** `claimable`, keine Gruppen-/Range-Spalte), `tag_ownership` (`source IN ('created','claim','transfer')`), `tag_pin_credentials`, `tag_access_sessions` |
 | Session-Entwertung | `app-api.ts` | `tag_access_sessions.access_version` wird gegen `tag_routing.access_version` geprüft → ein Bump entwertet alle Sessions sofort |
 | PIN-Hashing | `apps/tag-app/workers/pin-hash.ts` | PBKDF2-HMAC-SHA-256, 100 000 Iterationen, Material `Pepper ␀ TAG-ID ␀ PIN` |
-| Claim-API | `apps/tag-app/doc/Tag-App-Spezifikation.md` | `POST /api/v1/claim` ist spezifiziert, aber **nicht implementiert** |
-| Publish-Weg | `test/20-test-staging/publish-range-index-staging.ps1` | validiert wie der Worker, Backup + Read-back, schreibt nur `tag-range-index` |
+| Claim-API | `apps/tag-app/docs/Tag-App-Spezifikation.md` | `POST /api/v1/claim` ist spezifiziert, aber **nicht implementiert** |
+| Publish-Weg | `apps/edge-router/scripts/publish-range-index.ps1` | validiert wie der Worker, Backup + Read-back, schreibt nur `tag-range-index`; Quelle ist `apps/edge-router/config/ranges.json` |
 | Autoritätsregel | `AGENT.md`, ADR-003 | Claim-**Einlösung** = Kundenwelt (Cloudflare), Claim-**PIN-Erzeugung** = Verwaltungswelt (TCP/TCC) |
 
 **Wichtigster Befund:** Die KV-Range allein macht einen TAG nicht claimbar. Sie
@@ -517,16 +517,18 @@ Chargen, nicht mit der Zahl der TAGs oder Positionen.
 
 ## 10. Skript (Stand)
 
-`apps/tag-app/scripts/claimable-tag-range.ps1` legt die KV-Range an und
-veröffentlicht sie über `test/20-test-staging/publish-range-index-staging.ps1`
-(Validierung, Backup, Read-back). Das Skript hat die Range in Staging bereits
-erzeugt.
+Der Range-Index wird nicht mehr über ein eigenes Anlege-Skript gepflegt, sondern
+über die versionierte Router-Konfiguration `apps/edge-router/config/ranges.json`
+und den Publish-Schritt `apps/edge-router/scripts/publish-range-index.ps1`
+(Validierung, Backup, Read-back). Das frühere Hybrid-Skript
+`apps/tag-app/scripts/claimable-tag-range.ps1` ist entfallen: sein KV-Teil ist
+die Konfigurationsdatei, sein D1-Teil ist `seed-tag-ranges.ps1`.
 
 | Eigenschaft | Festlegung |
 | --- | --- |
 | Umgebung | ausschließlich Staging (`--env staging`, KV `e05d3c9e…`) |
-| Kollision | bricht ab; nur `-SupersedeRangeId` ersetzt eine Range, `-KeepSupersededStart` behält den Testanker |
-| Sicherheitsgates | `-DryRun` schreibt nichts; ohne `-NoPublish` wird veröffentlicht |
+| Kollision | Überlappung ist ungültig; das Publish-Skript bricht fail-closed ab |
+| Sicherheitsgates | `-DryRun` schreibt nichts; ohne `-DryRun` wird veröffentlicht |
 | Idempotenz | zweiter Lauf erkennt „bereits unverändert" |
 | Nicht enthalten | keine D1-Zeilen, keine Claim-PINs, keine Gruppen/Features |
 
@@ -580,8 +582,8 @@ Betriebsdetails (`D-C3` PIN-Format, `D-C8` Autoritätsweg, `D-C9` Gruppe,
 | Dokument | Inhalt | Stand |
 | --- | --- | --- |
 | [`apps/edge-router/docs/TAG-RANGE-TYPE-SPEC.md`](../../../edge-router/docs/TAG-RANGE-TYPE-SPEC.md) | Nur Transport: Range-Feld `type`, Token `{rangeType}`, Weiterleitung; keine Claim-Logik | 1.0 |
-| [`apps/tag-app/doc/Tag-Claiming-Spezifikation.md`](../../doc/Tag-Claiming-Spezifikation.md) | Claiming: Einstieg über `?type=claimable`, PIN, D1-Credentials, Re-Claim, API, Sperren | 1.0 |
-| [`docs/DOMAIN_RULES.md`](../../../docs/DOMAIN_RULES.md) | Range-Feld `type` verbindlich | aktualisiert |
+| [`apps/tag-app/docs/Tag-Claiming-Spezifikation.md`](../Tag-Claiming-Spezifikation.md) | Claiming: Einstieg über `?type=claimable`, PIN, D1-Credentials, Re-Claim, API, Sperren | 1.0 |
+| [`docs/DOMAIN_RULES.md`](../../../../docs/DOMAIN_RULES.md) | Range-Feld `type` verbindlich | aktualisiert |
 
 Der Edge-Router entscheidet nichts: Er leitet jedes TAG in einer gültigen Range
 an die TAG-App weiter und gibt `type` als `{rangeType}` mit. Die frühere

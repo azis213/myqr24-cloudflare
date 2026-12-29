@@ -78,7 +78,7 @@ und §8.4, jeweils Version 1.2) **und umgesetzt**:
 | **T17** | Menü je TAG-Typ: Registry mit Gruppen und Mindestpunkten (`Übersicht`/`Einstellungen`), Kopf ohne Kennzahlen, alter Pfad `/type` → `/settings#typ`; **Kachel entrümpelt:** kein Hauptbutton (`Öffnen`/`Zahlung`/`Details`), kein Typ-Link, Einstellungen als Zahnrad-Icon | offen |
 | **T18** | Einstellungen als **ein** Schreibort: Profilformular (Name, Untertitel, Typtextfelder), `Speichern`/`Verwerfen`, Verlassen-Dialog, `details`-Merge; **Block „TAG-Typ“** mit fünf Typkarten + `Typ speichern` (Dialog, Reset im selben Vorgang) | offen |
 | **T19** | Sofort-Aktionen: `PUT /status` (aktiv/inaktiv), **`PUT /type` mit `reset: true`** (`409 reset_required` statt `tag_type_locked`), Gast-PIN unter `#zugang`, Tarif-Block (Konto-Tarif anzeigen), Gefahrenzone | offen |
-| **T20** | **Range-Trennung:** Range-Daten (`scripts/tag-ranges/tag-ranges.json`, `kvRangeId` nur Referenz) und Router-Config (`apps/edge-router/config/ranges.json` + Publish-Skript), `claimable-tag-range.ps1` von `kvRangeId`- auf `rangeId`-Lookup, Abgleich-Skript | offen |
+| **T20** | **Range-Trennung:** Range-Daten (`scripts/tag-ranges/tag-ranges.json`, `kvRangeId` nur Referenz) und Router-Config (`apps/edge-router/config/ranges.json` + `apps/edge-router/scripts/publish-range-index.ps1`); `claimable-tag-range.ps1` entfällt (ersetzt durch Config + Publish bzw. `seed-tag-ranges.ps1`); Verhältnis **1:n** (Router-Range = Rahmen, D1-Ranges = Chargen darin); Abgleich-Skript prüft „Charge vollständig in aktiver Router-Range" und meldet Abweichungen, ohne zu schreiben | teilweise umgesetzt |
 | **T21** | **Migration 0013** (`tag_ranges.counter` + Backfill `claimable`) auf Staging anwenden; zusätzlich `tag_type IS NULL → text`-Backfill | offen |
 | **T22** | **Anlegen:** `POST /api/v1/tags { name? }` – Ausgabe-Range wählen, Counter atomar, Codec-Encode, Starttyp + Initialtext, `tier` aus dem Konto, `409 range_exhausted`; Wizard- und Kachel-UI entfernen | offen |
 | **T23** | **TAG-Speicher:** R2-Summe je TAG-Präfix, `tag_quota_usage.checked_at`, Karte in der Übersicht | offen |
@@ -535,7 +535,7 @@ bestehende API-Tests (`app-api.test.ts` u. a.) bleiben grün.
 | Tests | `npm run test --workspace=@myqr24/tag-app`, `npx tsc -b`, `git diff --check` |
 | Deploy | `pwsh -NoProfile -File apps/tag-app/scripts/deploy-tag-app.ps1 -Target staging` (oder `npm run release:staging`); der Skriptweg prueft Gates, validiert die Bindings mit `--dry-run`, prueft die Migration und deployt Worker + Pages. Alternativ einzeln: Worker `wrangler deploy --config wrangler.app-api.toml --env staging`, SPA `npm run deploy:staging` |
 | Smoke | Skript `scripts/smoke-admin.mjs`: `/accounts/tags` ohne Sitzung → Anmelde-Redirect, `/tarife` 200, `/api/v1/tariffs` 200 mit `configVersion`, `/api/v1/tags` ohne Token `401`, fremdes TAG `404`, `/tag/{tagId}` unverändert 200; das Deploy-Skript wiederholt den Lauf bei Bedarf |
-| Doku | `docs/40-Implementation/tag-app/STATUS.md` (Arbeitspakete, Evidenz), `apps/tag-app/doc/README.md` (Umsetzungsplan verlinken), Spezifikation §15 „Ist-Stand" nachziehen |
+| Doku | `docs/40-Implementation/tag-app/STATUS.md` (Arbeitspakete, Evidenz), `apps/tag-app/docs/README.md` (Umsetzungsplan verlinken), Spezifikation §15 „Ist-Stand" nachziehen |
 | Abnahme | manuelle Liste Kapitel 10 |
 
 
@@ -831,7 +831,7 @@ Worker-Version in Cloudflare auf die vorherige zurücksetzen; die Migration ist 
 | Daten | `database/migrations/0002_admin_*.sql` | `database/main.sql` |
 | Konfiguration | `scripts/seed-config.ps1`, `scripts/smoke-admin.mjs` | `wrangler.app-api.toml` (KV, Vars, Secrets), `.dev.vars`, `.dev.vars.example` |
 | Tests | `test/admin-*.test.ts`, `test/admin-schema.test.mjs`, `src/**/**.test.tsx` | `test/app-api.test.ts` (unverändert grün) |
-| Doku | – | `docs/40-Implementation/tag-app/STATUS.md`, `apps/tag-app/doc/README.md`, Spez. §15 „Ist-Stand" |
+| Doku | – | `docs/40-Implementation/tag-app/STATUS.md`, `apps/tag-app/docs/README.md`, Spez. §15 „Ist-Stand" |
 
 ## Anhang B – Abdeckung der Spezifikation
 

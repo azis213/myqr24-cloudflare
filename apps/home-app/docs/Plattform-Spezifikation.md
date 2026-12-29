@@ -602,7 +602,7 @@ Blöcke können ein **Veröffentlichungsfenster** erhalten (`publish_from`, `pub
 ### 7.3 Anwendung (tag-app)
 
 Die Routen der TAG-App stehen hier nur als Übersicht; **verbindlich** ist
-[`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md) (dort
+[`apps/tag-app/docs/Tag-App-Spezifikation.md`](../../tag-app/docs/Tag-App-Spezifikation.md) (dort
 auch `/accounts/tags/new` mit Assistent, `/tarife`, `/accounts/payments`, `/auth/start`).
 
 | Route | Zweck |
@@ -1112,7 +1112,7 @@ Die TAG-Verwaltung ist **vollständig Bestandteil der TAG-App** (`app.myqr24.com
 spezifiziert und dort umgesetzt, weil die TAG-App die zentrale Anwendung ist, in der Benutzer ihre
 TAGs ansehen, scannen, anlegen und verwalten:
 
-> **→ Spezifikation:** [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md)
+> **→ Spezifikation:** [`apps/tag-app/docs/Tag-App-Spezifikation.md`](../../tag-app/docs/Tag-App-Spezifikation.md)
 > **→ Führende Tarifquelle (bleibt hier):** [`Preis-und-Feature-Matrix.md`](Preis-und-Feature-Matrix.md)
 
 ### 12.1 Kurzfassung
@@ -1410,7 +1410,7 @@ Breit gesammelt, **nicht** Teil von v1. Jede Zeile nennt die Voraussetzung, dami
 Die Kriterien der TAG-Verwaltung (früher AC-48…AC-58) sind mit der Spezifikation in die TAG-App
 gewandert und dort als **`AC-TAG-01`…`AC-TAG-40`** geführt:
 
-> [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md#16-akzeptanzkriterien)
+> [`apps/tag-app/docs/Tag-App-Spezifikation.md`](../../tag-app/docs/Tag-App-Spezifikation.md#16-akzeptanzkriterien)
 
 Hier bleiben nur die Grenzkriterien zur Startseite; die alten IDs AC-48…AC-58 werden **nicht**
 wiederverwendet:
@@ -1481,7 +1481,7 @@ wiederverwendet:
 | **W6 – Freigaben** | `tag_releases`, Sitzungsbindung, Banner, Widerruf, Audit | AC-23…AC-28 |
 | **W6a – Tarife & Erweiterungen** | `price-tiers`/`feature-config`/`addons` in KV, `tag_entitlements`, `tag_addons`, `tag_quota_usage`, Free-Slot (`tag_test_slots`), Upgrade/Verlängerung/Boost | AC-33…AC-39, AC-45, AC-46 |
 | **W6b – Benachrichtigungen** | `myqr24-notify`, Outbox, SMTP, VAPID/Push, Service-Worker-Handler, Präferenzen | AC-47 |
-| **W6c – Meine Tags** | `/accounts/tags` mit Gruppen, Suche/Sortierung/Filter, `tag_stats`, Detail-Kopf mit Unter-Navigation, preset-spezifische Übersichten – **umgesetzt in `apps/tag-app`** nach [`Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md) | AC-TAG-07…AC-TAG-23 |
+| **W6c – Meine Tags** | `/accounts/tags` mit Gruppen, Suche/Sortierung/Filter, `tag_stats`, Detail-Kopf mit Unter-Navigation, preset-spezifische Übersichten – **umgesetzt in `apps/tag-app`** nach [`Tag-App-Spezifikation.md`](../../tag-app/docs/Tag-App-Spezifikation.md) | AC-TAG-07…AC-TAG-23 |
 | **W7 – Abnahme** | Lighthouse, Tastatur/Screenreader, Link-Crawl, Scan-Test am Gerät, Log-Review | AC-01…AC-58 |
 
 Reihenfolge: W1 → W2 → W3 parallel zu W4; W5/W6/W6a nur nach W4 (Regionstreue), W6b nach W5 (braucht TAG-Ereignisse), W6c nach W6a (braucht Status und Quoten).
@@ -1909,7 +1909,7 @@ CREATE INDEX IF NOT EXISTS notification_log_outbox_idx
 | 1.1 | 2026-12-11 | Ergänzt: Systemgrenzen (1.5), regionale Ausgabe (3.5), Dynamic-Link-Preset (4.2.4), Vorratsblöcke (4.6/4.7), Preisstufen und Free-Testfenster (4.8–4.10), vorproduzierte Spezial-TAGs (4.11), Zustände `limited`/`expired` (6.6), Preisleiter und Detailansicht (S12/S12a), Abgrenzung TCP/TCC (Kapitel 19), 19 Entscheidungen (D-13…D-31), neue Tabellen in Anhang A, Anhang D |
 | 1.2 | 2026-12-11 | Free-Modell vereinfacht: **10 Free-TAGs**, **ein aktiver Test-Slot**, `dormant`, **kein Download im Free-Modus**, Free-Grenzen je Preset, Löschfrist 14 Tage (4.9); **Erweiterungen** `storage_pack`, `duration_extension`, `event_boost`, `tier_upgrade` (4.12); **Benachrichtigungen** E-Mail + Push, SMS optional (4.13); Zustände `dormant`/`deletion_pending` (6.6); Dashboard 12.8/12.9; Erweiterungskarten S12b; AC-40…AC-47; Entscheidungen D-29…D-38; neue Tabellen (Add-ons, Quoten, Test-Slots, Push, Notifications) |
 | 1.3 | 2026-12-11 | **Kapitel 12 neu strukturiert**: 12.1 „Meine Tags" (Seitenleiste, Statusgruppen, Suche/Sortierung/Filter, Kachel, Zustände, Mobil), 12.3 TAG-Detail mit gemeinsamem Kopf und Unter-Navigation, 12.4–12.7 preset-spezifische Übersichten (Dynamic Link, Lost & Found, Content Vault, Veranstaltung), Editor/Schutz/Besitz/Besucher auf 12.8–12.11, Tarif 12.12, Benachrichtigungen 12.13; Routen 7.3 und API 7.4 erweitert (`GET /tags` mit Parametern, `GET /tags/{id}/dashboard`); `tag_stats` und `tag_views_daily` in Anhang A; AC-48…AC-58; Entscheidungen D-39…D-42 |
-| 1.4 | 2026-12-12 | **TAG-Verwaltung in die TAG-App ausgelagert**: Kapitel 12 enthält nur noch Kurzfassung, Abgrenzung und Verweis auf [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../tag-app/doc/Tag-App-Spezifikation.md); 7.3/7.4 verweisen dorthin; 16.7 auf `AC-TAG-01…40` umgestellt, Grenzkriterien AC-59/AC-60 neu; D-39…D-42 zeigen auf die TAG-App-Spezifikation; W6c umgesetzt in `apps/tag-app`; Umfang der Startseite auf Website, Preisleiter und Matrix präzisiert |
+| 1.4 | 2026-12-12 | **TAG-Verwaltung in die TAG-App ausgelagert**: Kapitel 12 enthält nur noch Kurzfassung, Abgrenzung und Verweis auf [`apps/tag-app/docs/Tag-App-Spezifikation.md`](../../tag-app/docs/Tag-App-Spezifikation.md); 7.3/7.4 verweisen dorthin; 16.7 auf `AC-TAG-01…40` umgestellt, Grenzkriterien AC-59/AC-60 neu; D-39…D-42 zeigen auf die TAG-App-Spezifikation; W6c umgesetzt in `apps/tag-app`; Umfang der Startseite auf Website, Preisleiter und Matrix präzisiert |
 
 ---
 
