@@ -72,7 +72,7 @@ und §8.4, jeweils Version 1.2) **und umgesetzt**:
 | **T11** | Scanlist `/scanlist` (IndexedDB `myqr24.tags`, Sortierung/Gruppierung), PIN-Reentry in der TAG-Ansicht, Owner-Karte „Gastzugang (PIN)“ (`/accounts/tags/{tagId}/access`) | **erledigt** (Tests grün) |
 | **T12** | Migration **0003** (`contributor_*`, `moderation_state`), servergelieferte `actions`, Varianten `small`/`medium` inkl. `?variant=`, Gäste-Upload mit `afterUpload`, Moderation, Galerie-Upload im Client (Canvas-Varianten) | **erledigt** (Tests grün) |
 | **T13** | Migration **0005** (`account_tag_scans`: `account_sub`, `scan_url`, `added_at`), API `GET/PUT/DELETE /api/v1/me/tag-scans`, Anmeldung im Header (`returnTo`-Allowlist), Schalter in der Scanlist, Seite `/tags/scans` im Verwaltungsmenü (Account führt, Cache ergänzt, Filter/Sortierung), `/account/scans` als Alt-Redirect – **beides am 2026-12-18 entfernt**, die Sammlung liegt unter `/accounts/collections/scans` | **erledigt** (Tests grün, durch T14 abgelöst) |
-| **T14** | Migration **0006** (`account_collection_entries`: `id`, `url` 1…255, `added_at`, `UNIQUE (account_sub, url)`), API `GET/POST /api/v1/me/collections/scans` + `DELETE …/{id}` (keine URL-Prüfung, `reachable` nur für Plattform-TAGs, Limit 500), Gruppe MEINE SAMMLUNG (`Meine Scans`, `Scan hinzufügen`), Scanlist nur noch mit „Scans verwalten"-Zeile, Formular ohne Prüfung | **erledigt** (Tests grün) |
+| **T14** | Migration **0006** (`account_collection_entries`: `id`, `url` 1…255, `added_at`, `UNIQUE (account_sub, url)`), API `GET/POST /api/v1/me/collections/scans` + `DELETE …/{id}` (keine URL-Prüfung, `reachable` nur für Plattform-TAGs, Limit 500), Gruppe SAMMLUNGEN & SCANS (`Meine Scans`, `+ Scan hinzufügen`), Scanlist nur noch mit „Scans verwalten"-Zeile, Formular ohne Prüfung | **erledigt** (Tests grün) |
 | **T15** | Kamera-Scanner `/scanner` (Lazy-Chunk, `BarcodeDetector` + `jsQR`), Startseiten-CTA, Cache v2 (`scans` + `captures`), WLAN-Parser, zwei Opt-ins (Auto-Sammlung, Position), `TAG speichern` mit Login-Rückweg, Scanlist-Abschnitt „Weitere Scans", Positionsanzeige | **erledigt** (Tests grün) |
 
 **Noch offen:** Deployment (Migrationen 0003/0004 und Worker/Pages) und der Abnahme-Durchlauf auf
@@ -82,8 +82,10 @@ Staging. Der Produktions-Build (`npm run build`) und alle Unit-/API-Tests laufen
 
 ### 1.1 Ergebnis (Definition of Done)
 
-- [ ] Angemeldeter Nutzer landet auf `/accounts/tags` und sieht die Seitenleiste mit `Meine Tags`,
-      `TAG erstellen`, `Tarife`, `Zahlungen`, `Einstellungen`, `Benachrichtigungen`, `Hilfe`.
+- [ ] Angemeldeter Nutzer landet auf `/accounts/tags` und sieht die Seitenleiste mit den Gruppen
+      `Tags verwalten` (`Meine Tags`, `+ TAG hinzufügen`), `Sammlungen & Scans` (`Meine Scans`,
+      `+ Scan hinzufügen`), `Abrechnung` (`Tarife`, `Zahlungen`) und `Konto` (`Einstellungen`,
+      `Benachrichtigungen`, `Hilfe`); Quelle: `SIDEBAR_GROUPS` in `src/app/Sidebar.tsx`.
 - [ ] Ohne Sitzung führt jeder Verwaltungspfad über die Anmeldung **und danach zurück** an die
       gewünschte Stelle (`returnTo`, PKCE, `state`).
 - [ ] „Meine Tags" zeigt echte TAGs aus D1, gruppiert nach Zustand, mit Suche, Sortierung und

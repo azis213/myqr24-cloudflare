@@ -1,7 +1,7 @@
 # Spezifikation: myQR24 TAG-App – TAG-Verwaltung
 
-**Version:** 1.2
-**Stand:** 2026-12-17
+**Version:** 1.22
+**Stand:** 2026-12-28
 **Status:** Konzept zur Abstimmung (Struktur verbindlich, Preise und Grenzen sind Konfiguration)
 **Gilt für:** `apps/tag-app` – TAG-Erstellung, TAG-Verwaltung, Tarifdarstellung, Checkout-Vorbereitung
 **Vorgänger:** [`Plattform-Spezifikation.md`](../../home-app/doc/Plattform-Spezifikation.md) Kapitel 12
@@ -35,9 +35,9 @@ unter `apps/tag-app/src/rendering/`.
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Zugang                 | Wer darf was ohne Anmeldung sehen; wie führt der Weg in die angemeldete App (PKCE-Handoff, Rückweg nach der Anmeldung)                                                                        |
 | Scanlist               | Geräteseitige Liste der gespeicherten Scans (`/scanlist`): Sortierung nach Datum, optionale Gruppierung nach Features, Öffnen nur mit gültigem Token, PIN-Reentry ohne neuen Scan          |
-| Navigation             | Feste Seitenleiste links auf dem Desktop, Drawer auf dem Gerät; Menüpunkte `Meine Tags`, `TAG erstellen`, `Tarife`, `Zahlungen`, `Einstellungen`, `Benachrichtigungen`, `Hilfe` |
+| Navigation             | Feste Seitenleiste links auf dem Desktop, Drawer auf dem Gerät; Gruppen `Tags verwalten` (`Meine Tags`, `+ TAG hinzufügen`), `Sammlungen & Scans` (`Meine Scans`, `+ Scan hinzufügen`), `Abrechnung` (`Tarife`, `Zahlungen`), `Konto` (`Einstellungen`, `Benachrichtigungen`, `Hilfe`) |
 | Meine Tags             | Gruppen nach Zustand, Suche, Sortierung, Filter, Kachel, Zustände, Mobilverhalten                                                                                                              |
-| TAG erstellen          | Vier-Schritt-Assistent: **Typ → Details → Tarif → Prüfen**, je TAG-Art unterschiedliche Detailfelder                                                                                  |
+| TAG hinzufügen         | Einstieg `/accounts/tags/new` (Assistent oder Claim); Vier-Schritt-Assistent: **Typ → Details → Tarif → Prüfen**, je TAG-Art unterschiedliche Detailfelder                                                                                  |
 | TAG-Detail             | Gemeinsamer Kopf, Unter-Navigation, Kennzahlen je TAG-Art inklusive **TAG-Speicher**                                                                                                      |
 | Tarife                 | Eine Datenquelle und eine Darstellung für Startseite **und** TAG-App, Kauf-Einstieg per Klick auf einen Tarif                                                                            |
 | Checkout               | Erstellen ohne Zahlung, Bezahlvorgang in Staging simuliert, Free sofort aktiv                                                                                                                   |
@@ -124,7 +124,7 @@ Scanlist G1; Übernahme (G2) und lokale TAG-Erstellung (G3) folgen später.
 3. Ein Gerät kann nur TAGs anbieten, deren Sichtbarkeit es beim Scan erhalten hat. Verweigert der
    Server den Zugang (`404`, PIN gewechselt, TAG gesperrt oder deaktiviert), bleibt der Eintrag
    sichtbar, ist aber nicht öffenbar und wird als „Zugang beendet" gekennzeichnet.
-4. **Erstellen ist ohne Anmeldung nie möglich.** Der Knopf `TAG erstellen` ist im Gast-Modus
+4. **Erstellen ist ohne Anmeldung nie möglich.** Der Eintrag `TAG hinzufügen` ist im Gast-Modus
    sichtbar, führt aber immer zuerst zur Anmeldung (3.4).
 5. Die Übernahme (G2) ist ein **Claim**: sie braucht die Berechtigung des Besitzers (Claim-PIN
    oder bestehender Login am Zielkonto) und ist damit serverseitig entscheidbar, nicht im Client.
@@ -136,7 +136,7 @@ Scanlist G1; Übernahme (G2) und lokale TAG-Erstellung (G3) folgen später.
 | Aktion                            | Ohne Anmeldung                                                                                  |
 | --------------------------------- | ----------------------------------------------------------------------------------------------- |
 | Eigene TAGs listen (`/accounts/tags`)    | nein – Anmeldung                                                                               |
-| TAG erstellen (`/accounts/tags/new`)     | nein – Anmeldung, auch nicht als Entwurf                                                       |
+| TAG hinzufügen (`/accounts/tags/new`)     | nein – Anmeldung, auch nicht als Entwurf                                                       |
 | Tarife ansehen                    | **ja** – öffentlich, cachebar (gleiche Daten wie `home-app`)                          |
 | Öffentliche TAG-Seite ansehen    | ja – bestehendes Rendering                                                                     |
 | Konto, Zahlungen, Belege          | nein                                                                                            |
@@ -291,7 +291,7 @@ Account-API-Aufruf auf dieser Seite. Die Sammlung selbst liegt unter 3.7. Die op
 ### 3.7 Sammlung „Meine Scans" `/accounts/collections/scans` (G1)
 
 Die Sammlung ist eine **Favoritenliste**. Sie liegt im **Verwaltungsrahmen** (Seitenleiste, Gruppe
-MEINE SAMMLUNG) und ist **keine** TAG-Verwaltung: Gespeichert wird jede URL bzw. jeder Scan-Text bis
+SAMMLUNGEN & SCANS) und ist **keine** TAG-Verwaltung: Gespeichert wird jede URL bzw. jeder Scan-Text bis
 **255 Zeichen** – ohne Domain-, Schema- oder Erreichbarkeitsprüfung. Fremde QR-Codes liefern damit
 nur URL + Zeitpunkt. Alte Pfade (`/account/scans`, `/tags/scans`) sind ersatzlos entfernt und fallen
 auf die Startseite zurück.
@@ -425,12 +425,12 @@ das **X** oben rechts, den Schleier, `Esc` oder einen **Wisch nach rechts**.
 
 ```text
 +----------------------+----------------------------------------------------------------+
-| [Logo] myQR24        |  Meine Tags                          [ + TAG erstellen ]      |
+| [Logo] myQR24        |  Meine Tags                          [ + TAG hinzufügen ]     |
 |                      |  Jeder TAG, seine Inhalte, sein Status.                       |
-| MEINE TAGS           |                                                               |
+| TAGS VERWALTEN       |                                                               |
 |  * Meine Tags        |  [ Suche: Name oder TAG-ID ]  Sortierung [Zuletzt v]          |
-|  + TAG erstellen     |  Filter: [Art v] [Aktiv] [Free-Test] [Limit]                  |
-| MEINE SAMMLUNG       |                                                               |
+|  + TAG hinzufügen    |  Filter: [Art v] [Aktiv] [Free-Test] [Limit]                  |
+| SAMMLUNGEN & SCANS   |                                                               |
 |  Meine Scans         |  AKTIV - 2                                                    |
 |  + Scan hinzufuegen  |  +-------------------------------------------------------+    |
 | ABRECHNUNG           |  | [Bild][Bild][Bild]  Sylvester 2026          [QR][Rad] |    |
@@ -447,8 +447,8 @@ das **X** oben rechts, den Schleier, `Esc` oder einen **Wisch nach rechts**.
 
 | Gruppe               | Einträge                                                                                  | Regel                                                                                                                                           |
 | -------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **MEINE TAGS** | `Meine Tags` (aktiv), `TAG erstellen` | Immer sichtbar; `TAG erstellen` ist auch im Gast-Modus sichtbar und führt zur Anmeldung |
-| **MEINE SAMMLUNG** | `Meine Scans`, `Scan hinzufügen` | Favoritenliste (3.7/3.8); `Meine Scans` öffnet `/accounts/collections/scans`, `Scan hinzufügen` das Formular |
+| **TAGS VERWALTEN** | `Meine Tags` (aktiv), `+ TAG hinzufügen` | Immer sichtbar; `+ TAG hinzufügen` ist auch im Gast-Modus sichtbar und führt zur Anmeldung |
+| **SAMMLUNGEN & SCANS** | `Meine Scans`, `+ Scan hinzufügen` | Favoritenliste (3.7/3.8); `Meine Scans` öffnet `/accounts/collections/scans`, `+ Scan hinzufügen` das Formular |
 | **ABRECHNUNG** | `Tarife`, `Zahlungen`                                                                  | `Tarife` auch ohne Anmeldung nutzbar (öffentlich); `Zahlungen` nur angemeldet                                                              |
 | **KONTO**      | `Einstellungen`, `Benachrichtigungen`, `Hilfe`                                       | `Hilfe` öffnet `https://www.myqr24.com/de/hilfe` in einem neuen Tab                                                                        |
 | **Fuß**       | Nutzerkarte: Avatar (Initialen), Anzeigename, `Persönliches Konto` → `Einstellungen` | Ohne Anmeldung stattdessen `Anmelden` / `Registrieren`                                                                                      |
@@ -457,6 +457,9 @@ das **X** oben rechts, den Schleier, `Esc` oder einen **Wisch nach rechts**.
 - Die Seitenleiste enthält **keine** Rendering-Einträge (Galerie, Gästebuch, Live-Wand): das ist
   die öffentliche Sicht und gehört nicht zur Verwaltung.
 - Zähler nur dort, wo sie eine Handlung auslösen (`Zahlungen` mit offenem Intent → Punkt).
+- Das **Gruppenlabel** ist eine Überschrift, das **Eintragslabel** die Aktion; sie dürfen sich
+  unterscheiden (`Tags verwalten` → `Meine Tags`). `hinzufügen` bezeichnet den Einstieg,
+  `erstellen` die abschließende Aktion (Knopf in Schritt 4 des Assistenten, §6).
 
 ### 4.2 Kopfzeile
 
@@ -491,10 +494,10 @@ zurück. Die E-Mail selbst ist kein Link – die Aktion hängt ausschließlich a
 | `/`                               | öffentliche Startseite der App (bestehend: PWA-Installation, Testfälle)                                                    | nein | bestehend                        |
 | `/scanlist`                       | **Scanlist** (3.6): gespeicherte Scans, sortier- und gruppierbar (`?sort=&group=`), Zeile „Scans verwalten: Login/Meine Sammlung", Abschnitt „Weitere Scans" | nein | neu                              |
 | `/scanner`                        | **Kamera-Scanner** (3.9): eigener Lazy-Chunk, QR/WLAN/Link/Text, Cache zuerst                                      | nein | neu                              |
-| `/accounts/collections/scans`     | **Meine Scans** (3.7): Favoritenliste + Cache, `?scope=&sort=` – Seitenleiste MEINE SAMMLUNG                                | ja   | neu                              |
+| `/accounts/collections/scans`     | **Meine Scans** (3.7): Favoritenliste + Cache, `?scope=&sort=` – Seitenleiste SAMMLUNGEN & SCANS                                | ja   | neu                              |
 | `/accounts/collections/scans/new` | **Scan hinzufügen** (3.8): URL oder Scan-Text, ohne Prüfung, max. 255 Zeichen                                              | ja   | neu                              |
 | `/accounts/tags`                           | **Meine Tags** (5)                                                                                                     | ja   | neu                              |
-| `/accounts/tags/new`                       | **TAG erstellen**, Assistent (6); `?art=&tier=&step=`                                                                | ja   | neu                              |
+| `/accounts/tags/new`                       | **TAG hinzufügen**, Assistent (6); `?art=&tier=&step=`                                                               | ja   | neu                              |
 | `/accounts/tags/{tagId}`                   | TAG-Übersicht (7.3–7.7)                                                                                                    | ja   | neu                              |
 | `/accounts/tags/{tagId}/preview`           | **Vorschau als Besitzer**: dieselbe Ansicht wie `/tag/{tagId}`, aber ohne Scan-Signatur (Rendering-Spez §2.2)       | ja   | neu                              |
 | `/accounts/tags/{tagId}/content`           | Inhalte (7.8) – **Platzhalter** (Vorschau)                                                                                   | ja   | neu (Rendering-Editor bestehend) |
@@ -614,6 +617,10 @@ Zustand, und kommt von hier in jede Detailansicht.
 ---
 
 ## 6. TAG erstellen `/accounts/tags/new`
+
+Die Seite heißt in Navigation und Kopf `TAG hinzufügen` (§4.1) und führt entweder in den Assistenten
+oder in das Claim-Formular (§5.6). Der abschließende Knopf in Schritt 4 heißt weiterhin
+`TAG erstellen`.
 
 ### 6.1 Ablauf
 
@@ -1399,7 +1406,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 
 | ID        | Kriterium                                                                                                                                                                                                                                                                                   | Prüfung        |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| AC-TAG-01 | Desktop zeigt eine feste Seitenleiste mit den Gruppen `MEINE TAGS`, `ABRECHNUNG`, `KONTO` und aktiver Markierung                                                                                                                                                                      | UI-Test         |
+| AC-TAG-01 | Desktop zeigt eine feste Seitenleiste mit den Gruppen `TAGS VERWALTEN`, `SAMMLUNGEN & SCANS`, `ABRECHNUNG`, `KONTO` und aktiver Markierung                                                                                                                                                                      | UI-Test         |
 | AC-TAG-02 | Auf dem Gerät wird die Seitenleiste zum Drawer (`<dialog>`, `Esc`, Fokusfalle)                                                                                                                                                                                                         | manuell + a11y  |
 | AC-TAG-03 | `/accounts/tags` ohne Sitzung leitet auf die Anmeldung um und kehrt danach **an dieselbe Stelle** zurück                                                                                                                                                                                    | E2E             |
 | AC-TAG-04 | `returnTo` mit absoluter URL oder fremdem Host wird abgewiesen (`invalid_return_to`)                                                                                                                                                                                                    | Unit + E2E      |
@@ -1449,7 +1456,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-48 | Bei gültiger Session öffnet die Scanlist den TAG **ohne erneuten PIN** (interner Weg, vorhandenes Cookie); der Status zeigt „Öffnen ohne PIN"                                                                                                                                     | E2E             |
 | AC-TAG-49 | Jede Karte zeigt `Hinzugefügt`, `Zuletzt gescannt` und `Zuletzt geöffnet`; `addedAt` bleibt bei erneutem Öffnen unverändert                                                                                                                                                     | UI-Test         |
 | AC-TAG-50 | Die Scanlist zeigt über der Liste nur „Scans verwalten: Login“ (ohne Sitzung) bzw. „Scans verwalten: Meine Sammlung“ (angemeldet); je Eintrag gibt es **keinen** Konto-Schalter, und `/scanlist` ruft keine Konto-API auf | UI-Test |
-| AC-TAG-51 | Seitenleiste enthält die Gruppe **MEINE SAMMLUNG** mit `Meine Scans` und `Scan hinzufügen`; `/accounts/collections/scans` liegt im sessiongeschützten `/accounts`-Baum | UI-Test |
+| AC-TAG-51 | Seitenleiste enthält die Gruppe **SAMMLUNGEN & SCANS** mit `Meine Scans` und `+ Scan hinzufügen`; `/accounts/collections/scans` liegt im sessiongeschützten `/accounts`-Baum | UI-Test |
 | AC-TAG-52 | `POST /api/v1/me/collections/scans` speichert **jede** Eingabe mit 1…255 Zeichen (auch `javascript:`) idempotent je `(Konto, URL)`; 256 Zeichen → `400 invalid_entry`; ab 500 Einträgen → `409 limit_reached`; Antwort liefert `used`/`limit` | API-Test |
 | AC-TAG-53 | Wird ein TAG gelöscht (Hard-Delete) oder auf `deactivated` gesetzt, bleibt der Sammlungseintrag bestehen und wird mit `reachable:false` sowie Badge „Nicht erreichbar“ ausgeliefert – nichts wird automatisch entfernt | API + UI-Test |
 | AC-TAG-54 | Fremde URLs erscheinen nur mit URL und Zeitpunkt (kein `tagId`/`reachable`); `http(s)` wird als Link geöffnet, jeder andere Text nur angezeigt | UI-Test |
@@ -1519,6 +1526,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.19    | 2026-12-18 | **Kopfzeile mit Marke, mobiles Menü von rechts:** Die Kopfzeile liegt wieder über die volle Breite (Marke `myQR24` + Titel); Konto/`Abmelden` nur noch im Konto-Bereich der Seitenleiste. Auf dem Gerät ist das Menü standardmäßig ausgeblendet und öffnet per Burger **rechts** als scrollbares Panel **von rechts** (X, Schleier, `Esc`, Wisch nach rechts). Die Notiz `doc/refinements/app-design.md` ist damit umgesetzt und entfernt (4.1, 4.2) |
 | 1.20    | 2026-12-21 | **Diagnose für den PWA-Compositor-Effekt:** Build-Stempel (JS + CSS) und Monitoring (Boot/Shell, Heap, Long Tasks) im Verwaltungs-Footer. Die temporäre Overlay-Testseite `/overlay-test.html` ist nach der Ursachenfindung (modaler Dialog, 1.21) wieder entfernt; das Monitoring bleibt (4.1). **Vor Production entfernen** (O-7 im Umsetzungsplan); der Deploy prüft das automatisch |
 | 1.21    | 2026-12-21 | **Mobiles Menü als modaler Dialog:** Das fixierte `div`-Menü blieb im WebAPK im Hit-Test hinter der Seite; der statische `showModal()`-Test (D) war stabil. `AppShell` rendert mobil ein natives `<dialog class="admin-drawer">` (Top Layer, Seite inert) und öffnet es mit `showModal()`; X, `Esc`, Schleier und Wisch schließen, der Fokus kehrt zum Burger zurück. Desktop behält die sticky Seitenleiste; der 1-px-Scroll- und der Hit-Test-Refresh-Ansatz entfallen (4.1) |
+| 1.22    | 2026-12-28 | **Seitenleiste und Einstieg umbenannt:** Gruppen `Tags verwalten` und `Sammlungen & Scans`, Eintrag `+ TAG hinzufügen`; Seite und Wizard-Eyebrow heißen `TAG hinzufügen`, der abschließende Knopf bleibt `TAG erstellen`. `TagsView` behält eine (visuell versteckte) `<h1>`; Konvention „Gruppenlabel ≠ Eintragslabel“ in 4.1, Routen/AC-TAG-01/51 nachgezogen (4.1, 5, 6) |
 
 
 

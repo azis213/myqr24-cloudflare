@@ -143,7 +143,7 @@ Die Verwaltung aus [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../../apps/t
 
 | Baustein | Stand | Nachweis |
 | --- | --- | --- |
-| Shell, Seitenleiste, Sitzung (PKCE) | implementiert | `src/app/**`, `src/session/**`; Tests für `returnTo`-Allowlist, State-Mismatch, aktive Markierung |
+| Shell, Seitenleiste, Sitzung (PKCE) | implementiert | `src/app/**`, `src/session/**`; Tests für `returnTo`-Allowlist, State-Mismatch, aktive Markierung. Labels und Reihenfolge kommen aus `SIDEBAR_GROUPS` (`src/app/Sidebar.tsx`), Test `src/app/Sidebar.test.tsx` |
 | Migration 0002 (`tag_ownership`, `tag_entitlements`, `tag_quota_usage`, `tag_stats`, `tag_addons`, `tag_test_slots`, `tag_issuance(_counter)`, `payment_intents/events`) | angewendet auf `myqr24-stg-db` | `test/database-schema.test.mjs` (9 Fälle, inkl. Migrationsvergleich und Kinder-Erhalt) |
 | `GET/POST /api/v1/tags`, `/issuance`, `/{id}`, `/{id}/dashboard`, `PATCH`, `DELETE`, `GET /tariffs`, `/purchase`, `/payments`, `/payments/simulate` | implementiert | `test/admin-*.test.ts` |
 | „Meine Tags", Assistent, Detail mit **Struktur-Panels**, Tarife, Zahlungen, Einstellungen, Benachrichtigungen | implementiert | Komponententests über `renderToStaticMarkup` |
@@ -172,7 +172,7 @@ Die Verwaltung aus [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../../apps/t
 | --- | --- | --- |
 | Migration **0006** `account_collection_entries` (`id`, `(account_sub, url)` eindeutig, `url` 1…255, `added_at`; keine TAG-ID-Spalte, kein Fremdschlüssel) | angewendet | `test/database-schema.test.mjs` (0001–0006, Längen- und Eindeutigkeitsprüfung) |
 | `GET/POST /api/v1/me/collections/scans`, `DELETE …/{id}` – **keine URL-Prüfung**, 255 Zeichen, 500 Einträge, `reachable` nur für Plattform-TAGs, kein Pruning | implementiert | `test/app-api-collections-scans.test.ts` (12 Fälle) |
-| Gruppe **MEINE SAMMLUNG** (`Meine Scans`, `Scan hinzufügen`), Routen `/accounts/collections/scans(/new)`; alle `/accounts`-Routen teilen eine Guard-Route, Alt-Redirects entfernt | implementiert | `src/app/Sidebar.test.tsx`, `src/App.tsx` |
+| Gruppe **SAMMLUNGEN & SCANS** (`Meine Scans`, `+ Scan hinzufügen`), Routen `/accounts/collections/scans(/new)`; alle `/accounts`-Routen teilen eine Guard-Route, Alt-Redirects entfernt | implementiert | `src/app/Sidebar.test.tsx`, `src/App.tsx` |
 | Sammlung als Favoritenliste (Merge mit Cache, Filter/Sortierung, Badge „Nicht erreichbar"), Formular ohne Prüfung | implementiert | `src/features/scans/**`, `src/pages/scans/**` |
 | Scanlist ohne Konto-Schalter, nur „Scans verwalten: Login/Meine Sammlung" | implementiert | `src/pages/scanlist/ScanListView.test.tsx` |
 | Smoke | erweitert | `scripts/smoke-admin.mjs`: Sammlung ohne Token `401`, `/accounts/collections/scans` liefert die Shell |

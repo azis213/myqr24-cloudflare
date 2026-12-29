@@ -34,11 +34,11 @@ describe("TagsView", () => {
   it("zeigt Kopf, Suche, Sortierung und den Weg zu neuen TAGs", () => {
     const html = render();
 
-    expect(html).toContain("Deine TAGs");
+    expect(html).toMatch(/<h1[^>]*>Meine Tags<\/h1>/);
     expect(html).toContain("Suche: Name oder TAG-ID");
     expect(html).toContain("Zuletzt geändert");
     expect(html).toContain('href="/accounts/tags/new"');
-    expect(html).toContain("+ TAG erstellen");
+    expect(html).toContain("+ TAG hinzufügen");
   });
 
   it("gruppiert die Fixture-TAGs mit Zähler in der Überschrift", () => {

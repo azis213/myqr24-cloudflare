@@ -204,7 +204,7 @@ export function NewTagWizard({ loadTariffs = fetchTariffs, create = apiCreateTag
 
   return (
     <section className="admin-page wizard-page">
-      <p className="eyebrow">TAG erstellen</p>
+      <p className="eyebrow">TAG hinzufügen</p>
       <h1>Neuen TAG anlegen</h1>
 
       <ol className="wizard-steps">

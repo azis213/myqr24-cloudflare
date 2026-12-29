@@ -3,7 +3,9 @@ import { NavLink } from "react-router-dom";
 /**
  * Seitenleiste der TAG-Verwaltung (Spezifikation §4.1).
  *
- * Reihenfolge und Gruppen sind fest: `MEINE TAGS`, `ABRECHNUNG`, `KONTO`.
+ * Reihenfolge und Gruppen sind fest: `Tags verwalten`, `Sammlungen & Scans`,
+ * `Abrechnung`, `Konto`. Das Gruppenlabel ist eine Überschrift, das Eintragslabel
+ * die Aktion; sie dürfen sich unterscheiden (`Tags verwalten` → `Meine Tags`).
  * Der aktive Eintrag wird von `NavLink` gesetzt (`aria-current="page"`);
  * `end` verhindert, dass „Meine Tags" auch bei `/accounts/tags/new` markiert wird.
  *
@@ -28,15 +30,15 @@ interface SidebarGroup {
 export const SIDEBAR_GROUPS: SidebarGroup[] = [
   {
     id: "tags",
-    label: "Meine Tags",
+    label: "Tags verwalten",
     items: [
       { label: "Meine Tags", to: "/accounts/tags", end: true },
-      { label: "+ TAG erstellen", to: "/accounts/tags/new" },
+      { label: "+ TAG hinzufügen", to: "/accounts/tags/new" },
     ],
   },
   {
     id: "collection",
-    label: "Meine Sammlung",
+    label: "Sammlungen & Scans",
     items: [
       { label: "Meine Scans", to: "/accounts/collections/scans", end: true },
       { label: "+ Scan hinzufügen", to: "/accounts/collections/scans/new" },

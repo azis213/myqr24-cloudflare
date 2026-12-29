@@ -1119,7 +1119,7 @@ TAGs ansehen, scannen, anlegen und verwalten:
 
 | Aspekt | Festlegung |
 | --- | --- |
-| Einstieg | `https://app.myqr24.com/tags` – feste Seitenleiste links: `Meine Tags`, `TAG erstellen`, `Tarife`, `Zahlungen`, `Einstellungen`, `Benachrichtigungen`, `Hilfe` |
+| Einstieg | `https://app.myqr24.com/tags` – feste Seitenleiste links mit den Gruppen `Tags verwalten` (`Meine Tags`, `+ TAG hinzufügen`), `Sammlungen & Scans` (`Meine Scans`, `+ Scan hinzufügen`), `Abrechnung` (`Tarife`, `Zahlungen`) und `Konto` (`Einstellungen`, `Benachrichtigungen`, `Hilfe`) |
 | Liste | TAGs gruppiert nach Zustand (`Limit`, `Free-Test`, `Aktiv`, `Entwurf`, `Abgelaufen`, `Gesperrt`), Suche über Name und `tagId`, Sortierung, Filter, URL-Zustand, 20 pro Seite |
 | Anlegen | vier Schritte: **Typ → Details → Tarif → Prüfen**; je TAG-Art eigene Felder; Free ist sofort aktiv, bezahlte TAGs sind bis zur Zahlung `draft` |
 | Detail | gemeinsamer Kopf, Unter-Navigation (`Übersicht`, `Inhalte`, `Zugriff`, `Freigaben`, `Besitz`, `Einstellungen`), Kennzahlen je TAG-Art inklusive **TAG-Speicher** |
@@ -1465,7 +1465,7 @@ wiederverwendet:
 | **D-39** | Gruppierung in „Meine Tags" | nach Status / nach Preset | **nach Status**, Art über Filter | TAG-App-Spez. 5.1 |
 | **D-40** | Suchumfang | Name+ID / auch Inhalte | **Name und `tagId`** in v1; Volltext später | TAG-App-Spez. 5.2 |
 | **D-41** | Detail-Navigation | eine Seite / Unter-Navigation | **Unter-Navigation** (mobil Tabs) | TAG-App-Spez. 7.2 |
-| **D-42** | Seitenleisten-Einträge | frei / fest | **fest**: Meine Tags, TAG erstellen, Tarife, Zahlungen, Einstellungen, Benachrichtigungen, Hilfe | TAG-App-Spez. 4.1 |
+| **D-42** | Seitenleisten-Einträge | frei / fest | **fest**: Gruppen `Tags verwalten` (Meine Tags, + TAG hinzufügen), `Sammlungen & Scans` (Meine Scans, + Scan hinzufügen), `Abrechnung` (Tarife, Zahlungen), `Konto` (Einstellungen, Benachrichtigungen, Hilfe) | TAG-App-Spez. 4.1 (mit 1.22 revidiert) |
 
 ---
 

@@ -86,12 +86,14 @@ export function TagsView(props: TagsViewProps) {
     <section className="admin-page tags-page">
       <div className="tags-head">
         <div>
+          {/* Der Seitentitel der Topbar ist kein <h1>; die Liste behaelt eine
+              eigene, nur fuer Screenreader sichtbare Ueberschrift. */}
+          <h1 className="visually-hidden">Meine Tags</h1>
           <p className="eyebrow">Meine Tags</p>
-          <h1>Deine TAGs</h1>
           <p>Jeder TAG, seine Inhalte, sein Status.</p>
         </div>
         <Link className="button button-primary" to="/accounts/tags/new">
-          + TAG erstellen
+          + TAG hinzufügen
         </Link>
       </div>
 

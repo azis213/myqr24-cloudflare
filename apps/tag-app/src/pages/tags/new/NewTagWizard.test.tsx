@@ -62,6 +62,8 @@ describe("NewTagWizard", () => {
     expect(html).toContain("TARIF");
     expect(html).toContain("REGION");
     expect(html).toContain("aus deinem Konto");
+    // Einstieg heisst „TAG hinzufuegen", der abschliessende Knopf bleibt „TAG erstellen".
+    expect(html).toContain("TAG hinzufügen");
     expect(html).toContain("TAG erstellen");
     expect(html).toContain("Abbrechen");
   });

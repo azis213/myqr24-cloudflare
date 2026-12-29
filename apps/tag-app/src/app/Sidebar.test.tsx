@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import { Sidebar } from "./Sidebar";
+import { SIDEBAR_GROUPS, Sidebar } from "./Sidebar";
 
 const render = (props: Parameters<typeof Sidebar>[0] = {}, path = "/accounts/tags") =>
   renderToStaticMarkup(
@@ -14,8 +14,10 @@ describe("Sidebar", () => {
   it("zeigt die vier festen Gruppen in der richtigen Reihenfolge", () => {
     const html = render();
 
-    const tags = html.indexOf(">Meine Tags<");
-    const collection = html.indexOf(">Meine Sammlung<");
+    // Gruppenlabels sind Ueberschriften, Eintraege stehen darunter; `&` wird im
+    // Markup als `&amp;` gerendert.
+    const tags = html.indexOf(">Tags verwalten<");
+    const collection = html.indexOf(">Sammlungen &amp; Scans<");
     const billing = html.indexOf(">Abrechnung<");
     const account = html.indexOf(">Konto<");
 
@@ -23,6 +25,9 @@ describe("Sidebar", () => {
     expect(collection).toBeGreaterThan(tags);
     expect(billing).toBeGreaterThan(collection);
     expect(account).toBeGreaterThan(billing);
+
+    // Struktur (IDs und Reihenfolge) kommt aus der Datenquelle, nicht aus dem Markup.
+    expect(SIDEBAR_GROUPS.map((group) => group.id)).toEqual(["tags", "collection", "billing", "account"]);
   });
 
   it("verlinkt alle Menüpunkte der Spezifikation", () => {
@@ -51,10 +56,10 @@ describe("Sidebar", () => {
     expect(render({}, "/accounts/tags")).toContain('aria-current="page"');
 
     const onNew = render({}, "/accounts/tags/new");
-    // „Meine Tags" ist auf /accounts/tags/new nicht aktiv, „+ TAG erstellen" schon.
+    // „Meine Tags" ist auf /accounts/tags/new nicht aktiv, „+ TAG hinzufügen" schon.
     const activeCount = onNew.split('aria-current="page"').length - 1;
     expect(activeCount).toBe(1);
-    expect(onNew).toMatch(/aria-current="page"[^>]*>\+ TAG erstellen|>\+ TAG erstellen</);
+    expect(onNew).toMatch(/aria-current="page"[^>]*>\+ TAG hinzufügen|>\+ TAG hinzufügen</);
   });
 
   it("markiert „Meine Scans“ unter /accounts/collections/scans", () => {
