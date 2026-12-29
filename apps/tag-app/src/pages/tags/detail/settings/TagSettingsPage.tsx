@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useOutletContext } from "react-router-dom";
 import { ApiError } from "../../../../api/client";
-import { patchTag } from "../../../../api/tags";
+import { patchTag, setTagType } from "../../../../api/tags";
+import type { TagType } from "../../../../api/types";
+import { ART_DEFINITIONS } from "../../new/artFields";
 import type { TagContext } from "../TagLayout";
+import "../../../../styles/wizard.css";
 
 /**
  * TAG-Einstellungen: Weiterleitung (redirect) oder Text (text).
@@ -17,6 +20,10 @@ export function TagSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string>();
   const [error, setError] = useState<string>();
+  const [selectedType, setSelectedType] = useState<TagType>(detail.tagType ?? "text");
+  const [typeBusy, setTypeBusy] = useState(false);
+  const [typeMessage, setTypeMessage] = useState<string>();
+  const [typeError, setTypeError] = useState<string>();
   const isRedirect = detail.tagType === "redirect";
   const isText = detail.tagType === "text";
 
@@ -38,6 +45,37 @@ export function TagSettingsPage() {
 
   function restoreDefault() {
     setTagText(`${window.location.origin}/info/${detail.tagId}`);
+  }
+
+  /**
+   * Typwahl als Sofort-Aktion (7.5, Block 2): Kein Zwischenschritt „undefiniert“.
+   * Ein Wechsel loescht Inhalte/Dateien und wird deshalb bestaetigt; die API
+   * bekommt `reset: true` und setzt Reset + neuen Typ in einem Vorgang.
+   */
+  async function saveType() {
+    if (detail.tagType === selectedType) {
+      setTypeMessage("Dieser Typ ist bereits gesetzt.");
+      return;
+    }
+    const isChange = detail.tagType !== null;
+    if (
+      isChange
+      && !window.confirm("Beim Typwechsel werden alle Inhalte und Dateien dieses TAGs gelöscht. Fortfahren?")
+    ) {
+      return;
+    }
+
+    setTypeBusy(true);
+    setTypeMessage(undefined);
+    setTypeError(undefined);
+    try {
+      await setTagType(detail.tagId, selectedType, { reset: isChange });
+      window.location.assign(`/accounts/tags/${detail.tagId}/settings#typ`);
+    } catch (reason) {
+      setTypeError(reason instanceof ApiError ? reason.message : "Der TAG-Typ konnte nicht gespeichert werden.");
+    } finally {
+      setTypeBusy(false);
+    }
   }
 
   return (
@@ -100,6 +138,37 @@ export function TagSettingsPage() {
           </a>
         </p>
       )}
+
+      <section className="detail-section" id="typ">
+        <h2>TAG-Typ</h2>
+        <p className="admin-note">
+          Der Typ bestimmt, was der Scan zeigt und welche Bereiche das TAG hat. Ein Wechsel löscht Inhalte
+          und Dateien dieses TAGs; Besitz und Tarif bleiben erhalten.
+        </p>
+        <div aria-label="TAG-Typ" className="wizard-art-grid" role="radiogroup">
+          {ART_DEFINITIONS.map((definition) => (
+            <button
+              aria-checked={selectedType === definition.id}
+              className={selectedType === definition.id ? "wizard-art is-selected" : "wizard-art"}
+              key={definition.id}
+              onClick={() => setSelectedType(definition.id)}
+              role="radio"
+              type="button"
+            >
+              <span aria-hidden="true" className="wizard-art-icon">{definition.icon}</span>
+              <strong>{definition.label}</strong>
+              <span>{definition.subtitle}</span>
+            </button>
+          ))}
+        </div>
+        <p>
+          <button className="button button-primary" disabled={typeBusy} onClick={() => void saveType()} type="button">
+            {typeBusy ? "Speichern …" : "Typ speichern"}
+          </button>
+        </p>
+        {typeMessage && <p role="status">{typeMessage}</p>}
+        {typeError && <p className="error-text" role="alert">{typeError}</p>}
+      </section>
     </section>
   );
 }

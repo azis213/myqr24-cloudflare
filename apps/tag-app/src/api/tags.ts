@@ -154,15 +154,16 @@ export async function patchTag(tagId: string, input: PatchTagInput, fetchImpl: t
   );
 }
 
-/** Setzt den TAG-Typ; nur erlaubt, wenn der TAG „undefiniert“ ist. */
+/** Setzt oder wechselt den TAG-Typ; ein Wechsel erfordert `reset: true` (löscht Inhalte). */
 export async function setTagType(
   tagId: string,
   tagType: TagType,
+  options: { reset?: boolean } = {},
   fetchImpl: typeof fetch = fetch,
 ): Promise<TagDetail> {
   return apiFetch<TagDetail>(
     `/api/v1/tags/${encodeURIComponent(tagId)}/type`,
-    { method: "PUT", body: { tagType } },
+    { method: "PUT", body: { tagType, ...(options.reset ? { reset: true } : {}) } },
     fetchImpl,
   );
 }

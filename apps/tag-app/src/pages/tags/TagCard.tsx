@@ -6,9 +6,10 @@ import { tagTypeIcon, tagTypeLabel } from "./tagTypeLabels";
  * Kachel eines TAGs (Spezifikation §5.3).
  *
  * Aufbau: Bildstreifen (bis 3 Thumbnails) oder Art-Icon, Titel + Art-Chip,
- * Meta-Zeile, Status **als Text**, Speicherbalken und Aktionen. Die ganze Zeile
- * ist über einen „stretched link" klickbar; die Aktionen liegen darüber, damit
- * keine Links ineinander verschachtelt sind.
+ * Meta-Zeile, Status **als Text**, Speicherbalken und **eine** Aktion:
+ * das Zahnrad für die Einstellungen. Die ganze Zeile ist über einen
+ * „stretched link“ klickbar; das Zahnrad liegt darüber, damit keine Links
+ * ineinander verschachtelt sind (Spezifikation §5.3, AC-TAG-94…96).
  */
 
 const STATUS_LABELS: Record<TagListItem["status"], string> = {
@@ -114,14 +115,18 @@ export function TagCard({ item }: TagCardProps) {
       </div>
 
       <div className="tag-row-actions">
-        <Link className="button button-secondary" to={`/accounts/tags/${item.tagId}`}>
-          {item.action === "pay" ? "Zahlung abschließen" : item.action === "details" ? "Details" : "Öffnen →"}
-        </Link>
-        <Link className="tag-row-icon-link" to={`/accounts/tags/${item.tagId}/settings`}>
-          Einstellungen
-        </Link>
-        <Link className="tag-row-icon-link" to={`/accounts/tags/${item.tagId}/type`}>
-          Typ ändern
+        <Link
+          aria-label="Einstellungen"
+          className="tag-row-icon-link"
+          title="Einstellungen"
+          to={`/accounts/tags/${item.tagId}/settings`}
+        >
+          <svg aria-hidden="true" className="tag-row-icon-glyph" viewBox="0 0 24 24">
+            <path
+              d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39 1a7 7 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42H9.11a.5.5 0 0 0-.5.42l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-1a.5.5 0 0 0-.61.22L1.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-1a7 7 0 0 0 1.62.94l.36 2.54a.5.5 0 0 0 .5.42h3.84a.5.5 0 0 0 .5-.42l.36-2.54a7 7 0 0 0 1.62-.94l2.39 1a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64ZM12 15.5A3.5 3.5 0 1 1 15.5 12 3.5 3.5 0 0 1 12 15.5Z"
+              fill="currentColor"
+            />
+          </svg>
         </Link>
       </div>
     </article>

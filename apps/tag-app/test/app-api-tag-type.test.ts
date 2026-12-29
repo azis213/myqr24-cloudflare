@@ -120,27 +120,49 @@ describe("TAG-Typ wechseln", () => {
     expect(deletedObjects.length).toBe(2);
   });
 
-  it("setzt einen neuen Typ nur aus undefiniert", async () => {
+  it("wechselt den Typ direkt mit reset und ohne Zwischenschritt", async () => {
     seedTag();
-    await handleAppApiRequest(apiRequest(`/api/v1/tags/${TAG_ID}/type/reset`, "POST"), env);
+
+    // Ohne reset: Wechsel wird abgelehnt (kein stiller Datenverlust).
+    const blocked = await handleAppApiRequest(
+      apiRequest(`/api/v1/tags/${TAG_ID}/type`, "PUT", { tagType: "content" }),
+      env,
+    );
+    expect(blocked.status).toBe(409);
+    expect((await blocked.json()) as { error: { code: string } }).toMatchObject({
+      error: { code: "reset_required" },
+    });
+
+    // Mit reset: Inhalte/Dateien weg, neuer Typ gesetzt – ein Vorgang.
+    const changed = await handleAppApiRequest(
+      apiRequest(`/api/v1/tags/${TAG_ID}/type`, "PUT", { tagType: "content", reset: true }),
+      env,
+    );
+    expect(changed.status).toBe(200);
+    expect(db.prepare("SELECT tag_type, tag_text FROM tag_routing WHERE tag_id = ?").get(TAG_ID)).toEqual({
+      tag_type: "content",
+      tag_text: `https://app.test/info/${TAG_ID}`,
+    });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM tag_content").get()).toEqual({ n: 0 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM tag_content_items").get()).toEqual({ n: 0 });
+    expect(deletedObjects.length).toBe(2);
+  });
+
+  it("ist bei gleichem Typ ohne reset ein No-op", async () => {
+    seedTag();
 
     const response = await handleAppApiRequest(
-      apiRequest(`/api/v1/tags/${TAG_ID}/type`, "PUT", { tagType: "text" }),
+      apiRequest(`/api/v1/tags/${TAG_ID}/type`, "PUT", { tagType: "redirect" }),
       env,
     );
 
     expect(response.status).toBe(200);
     expect(db.prepare("SELECT tag_type, tag_text FROM tag_routing WHERE tag_id = ?").get(TAG_ID)).toEqual({
-      tag_type: "text",
-      tag_text: `Willkommen bei TAG ${TAG_ID}`,
+      tag_type: "redirect",
+      tag_text: "/info/abc123",
     });
-
-    const again = await handleAppApiRequest(
-      apiRequest(`/api/v1/tags/${TAG_ID}/type`, "PUT", { tagType: "content" }),
-      env,
-    );
-    expect(again.status).toBe(409);
-    expect((await again.json()) as { error: { code: string } }).toMatchObject({ error: { code: "tag_type_locked" } });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM tag_content").get()).toEqual({ n: 1 });
+    expect(deletedObjects.length).toBe(0);
   });
 
   it("verlangt im Modus premium einen aktiven Premium-Anspruch", async () => {

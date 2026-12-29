@@ -149,6 +149,26 @@ Die Verwaltung aus [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../../apps/t
 | „Meine Tags", Assistent, Detail mit **Struktur-Panels**, Tarife, Zahlungen, Einstellungen, Benachrichtigungen | implementiert | Komponententests über `renderToStaticMarkup` |
 | Staging-Deploy (Worker + Pages), Smoke | erfolgreich | 6/6 Smoke-Prüfungen; E2E: Token 200 → Anlegen `active` → Kauf 1000 ct aus KV → Simulation `succeeded` |
 
+**Umgesetzt (Kachel und Typwahl, 1.25, 2026-12-29):** Die TAG-Kachel hat **keinen** Hauptbutton mehr
+(`Öffnen`/`Zahlung abschließen`/`Details` entfallen, Klick auf die Zeile öffnet das Detail) und die
+Einstellungen sind ein **Zahnrad-Icon**; der Typ-Link ist entfernt. Der TAG-Typ wird **direkt in den
+Einstellungen** gewählt (`#typ`, fünf Karten, `Typ speichern`); `PUT /api/v1/tags/{id}/type` führt
+Reset und neuen Typ in einem Vorgang aus (`reset: true`), ohne `reset` → `409 reset_required`,
+`tag_type_locked` entfällt. Tests: `TagCard.test.tsx`, `TagSettingsPage.test.tsx`,
+`app-api-tag-type.test.ts`.
+
+**Spezifiziert, noch nicht umgesetzt** (Spezifikation **1.24**, 2026-12-29): Detailansicht mit
+typabhängigem Menü (Mindestpunkte `Übersicht` + `Einstellungen`), Einstellungen als **einziger**
+Schreibort mit `Speichern`/`Verwerfen` und Verlassen-Dialog, TAG-Speicher aus echter R2-Messung,
+`aktiv`/`inaktiv`, Übergabe-PIN. **Starttyp kommt aus der Range**, in der die TAG-ID liegt; neue IDs
+entstehen aus `start + counter` per Codec-Encode (`tag_ranges.counter`, Migration 0013); Anlegen ist
+**ein** Schritt ohne Typ-/Tarifwahl, Tarif liegt am Konto. TAG-App-Ranges (`claim-ranges.json`) und
+Router-Ranges (`apps/edge-router/config/ranges.json`) werden getrennt gepflegt. Etappen **T16–T24** im
+[`Umsetzungsplan`](../../../apps/tag-app/doc/Umsetzungsplan.md), Konzept in
+[`doc/refinements/tag-detail-konfiguration.md`](../../../apps/tag-app/doc/refinements/tag-detail-konfiguration.md);
+offen: **O-7** (Quelle der Menü-/Feldmetadaten), **O-8** (Tarifwechsel im Block), **O-9** (Ort der
+Tarifwahl), **O-10** (Free-Test-Slot pro Konto).
+
 **Nicht Teil:** öffentliches Rendering der TAG-Inhalte (Gast-Ansicht) – siehe [`apps/tag-app/doc/Tag-Rendering-Spezifikation.md`](../../../apps/tag-app/doc/Tag-Rendering-Spezifikation.md). Die Detailseite zeigt dafür bereits das Gerüst.
 
 ## Kamera-Scanner (Umsetzungsplan T15, Stand 2026-12-17)

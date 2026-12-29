@@ -7,13 +7,13 @@ import { getTagDetail } from "./detail";
 import { accountPlanPremium, featureEnabled } from "./tag-features";
 
 /**
- * TAG-Typ aendern (Refinement „TAG-Aufraeumen“).
+ * TAG-Typ setzen oder wechseln.
  *
- * Der Wechsel ist nur ueber „undefiniert“ erlaubt:
- *   1. `POST /api/v1/tags/:tagId/type/reset` loescht Inhalte/Dateien und setzt
- *      `tag_type = NULL`.
- *   2. `PUT /api/v1/tags/:tagId/type` setzt einen der fuenf Typen, aber nur
- *      solange `tag_type IS NULL`.
+ * Der Wechsel ist **kein** Umweg über „undefiniert“ mehr: `PUT …/type` mit
+ * `{ tagType, reset: true }` loescht Inhalte/Dateien und setzt den neuen Typ in
+ * **einem** Vorgang. Ohne `reset` antwortet die API bei einem Wechsel
+ * `409 reset_required`; derselbe Typ ist ein No-op. `POST …/type/reset` bleibt
+ * als „auf Startzustand“ (Gefahrenzone).
  *
  * Premium-Gate: `TAG_TYPE_CHANGE_MODE` (`all` fuer Staging, `premium` fuer
  * Produktion). Premium ist der aktive TAG-Tarif `premium` oder `all`.
@@ -82,9 +82,6 @@ export async function setTagType(
   const row = await env.APP_DB.prepare("SELECT tag_type FROM tag_routing WHERE tag_id = ?1 LIMIT 1")
     .bind(gate.tagId).first<{ tag_type: string | null }>();
   if (!row) return notFound();
-  if (row.tag_type !== null) {
-    return fail(409, "tag_type_locked", "Bitte den TAG zuerst auf undefiniert zuruecksetzen.");
-  }
 
   const body = await readJsonBody(request);
   if (!body) return fail(400, "validation_failed", "Bitte sende JSON.");
@@ -95,9 +92,27 @@ export async function setTagType(
   }
 
   const tagType = value as TagType;
+  const current = (row.tag_type as TagType | null) ?? null;
+  const wantsReset = body.reset === true;
+  const isChange = current !== null && current !== tagType;
+
+  // Gleicher Typ ohne Reset: nichts tun (kein Datenverlust).
+  if (!isChange && !wantsReset) return getTagDetail(request, env, gate.tagId);
+
+  // Wechsel nur mit ausdruecklicher Bestaetigung (loescht Inhalte/Dateien).
+  if (isChange && !wantsReset) {
+    return fail(
+      409,
+      "reset_required",
+      "Ein Typwechsel loescht Inhalte und Dateien dieses TAGs; bitte mit reset: true bestaetigen.",
+    );
+  }
+
+  if (wantsReset) await resetTagContent(env, gate.tagId);
+
   const now = new Date().toISOString();
   await env.APP_DB.prepare(
-    "UPDATE tag_routing SET tag_type = ?1, tag_text = ?2, content_revision = content_revision + 1, updated_at = ?3 WHERE tag_id = ?4 AND tag_type IS NULL",
+    "UPDATE tag_routing SET tag_type = ?1, tag_text = ?2, content_revision = content_revision + 1, updated_at = ?3 WHERE tag_id = ?4",
   ).bind(tagType, defaultTagText(env.TAG_APP_ORIGIN, gate.tagId, tagType), now, gate.tagId).run();
 
   return getTagDetail(request, env, gate.tagId);

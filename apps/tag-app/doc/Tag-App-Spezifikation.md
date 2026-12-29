@@ -1,7 +1,7 @@
 # Spezifikation: myQR24 TAG-App – TAG-Verwaltung
 
-**Version:** 1.22
-**Stand:** 2026-12-28
+**Version:** 1.25
+**Stand:** 2026-12-29
 **Status:** Konzept zur Abstimmung (Struktur verbindlich, Preise und Grenzen sind Konfiguration)
 **Gilt für:** `apps/tag-app` – TAG-Erstellung, TAG-Verwaltung, Tarifdarstellung, Checkout-Vorbereitung
 **Vorgänger:** [`Plattform-Spezifikation.md`](../../home-app/doc/Plattform-Spezifikation.md) Kapitel 12
@@ -37,8 +37,8 @@ unter `apps/tag-app/src/rendering/`.
 | Scanlist               | Geräteseitige Liste der gespeicherten Scans (`/scanlist`): Sortierung nach Datum, optionale Gruppierung nach Features, Öffnen nur mit gültigem Token, PIN-Reentry ohne neuen Scan          |
 | Navigation             | Feste Seitenleiste links auf dem Desktop, Drawer auf dem Gerät; Gruppen `Tags verwalten` (`Meine Tags`, `+ TAG hinzufügen`), `Sammlungen & Scans` (`Meine Scans`, `+ Scan hinzufügen`), `Abrechnung` (`Tarife`, `Zahlungen`), `Konto` (`Einstellungen`, `Benachrichtigungen`, `Hilfe`) |
 | Meine Tags             | Gruppen nach Zustand, Suche, Sortierung, Filter, Kachel, Zustände, Mobilverhalten                                                                                                              |
-| TAG hinzufügen         | Einstieg `/accounts/tags/new` (Assistent oder Claim); Vier-Schritt-Assistent: **Typ → Details → Tarif → Prüfen**, je TAG-Art unterschiedliche Detailfelder                                                                                  |
-| TAG-Detail             | Gemeinsamer Kopf, Unter-Navigation, Kennzahlen je TAG-Art inklusive **TAG-Speicher**                                                                                                      |
+| TAG hinzufügen         | Einstieg `/accounts/tags/new` (Claim, Kennung, Scan oder Anlegen). Anlegen ist **ein** Schritt: TAG-ID aus der Ausgabe-Range, Starttyp und Initialinhalt aus der Range (§2.1.2, §2.1.3); alles Weitere folgt in den Einstellungen |
+| TAG-Detail             | Gemeinsamer Kopf, **Menü je TAG-Typ** (Mindestpunkte `Übersicht` + `Einstellungen`), Übersicht mit Kennzahlen und **TAG-Speicher**, Einstellungen als einziger Schreibort |
 | Tarife                 | Eine Datenquelle und eine Darstellung für Startseite **und** TAG-App, Kauf-Einstieg per Klick auf einen Tarif                                                                            |
 | Checkout               | Erstellen ohne Zahlung, Bezahlvorgang in Staging simuliert, Free sofort aktiv                                                                                                                   |
 | Laufzeit und Löschung | Free-Deaktivierung, Kulanz, bezahlte TAGs werden nie wegen Speicher gelöscht (Details in der Matrix)                                                                                           |
@@ -72,7 +72,7 @@ unter `apps/tag-app/src/rendering/`.
 | Begriff                                | Bedeutung                                                                                                                                 |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | **TAG**                          | Ein physischer oder gedruckter Code mit `tagId`; technisch ein Datensatz in D1 plus Inhalte in R2                                       |
-| **TAG-Art** (Preset)             | Startkonfiguration: `dynamic-link`, `lost-found`, `content-vault`, `event` („Veranstaltung")                                     |
+| **TAG-Typ** (Registry)           | Startkonfiguration: `text`, `redirect`, `content`, `lost-found`, `event` („Veranstaltung“) – §2.1                                     |
 | **Feature**                      | Additive Fähigkeit am TAG (`tag-vault`, `tag-guestbook`, `release`, `tag-chat`, `redirect`)                                    |
 | **Stufe** (Tier)                 | `free`, `starter`, `standard`, `comfort`, `premium`, `all` – Preis und Grenzen je TAG                                        |
 | **Entitlement**                  | Der bezahlte oder befristete Anspruch eines TAGs: Stufe, `config_version`, `valid_until`                                              |
@@ -83,6 +83,119 @@ unter `apps/tag-app/src/rendering/`.
 | **Cache-TAG / Scanlist-Eintrag** | Ein im Browser des Geräts gescannter TAG, der (noch) keinem Konto gehört; in v1 in der Scanlist sichtbar, Übernahme (G2) folgt Phase 2 |
 | **Übernahme**                   | Ein Scanlist-Eintrag wird in das Konto übertragen (Claim/Transfer), Phase 2                                                              |
 | **Beleg**                        | `payment_intents` + `payment_events` eines Kaufs, in Staging mit Kennzeichen `SIMULATION`                                           |
+
+### 2.1 TAG-Typen (Registry, verbindlich)
+
+Die Typen liegen in der Registry `tag_types` (ein neuer Typ ist ein `INSERT`, kein Tabellenneubau).
+`family` und `render_kind` steuern die gemeinsame Darstellung, `panel_set` die Menü-/Struktur-Panels
+(§7.3), `feature_key` die Laufzeit- und Tarifprüfung. `sort_order` ist die Reihenfolge in Filtern und Übersicht.
+
+| `tag_type` | Label | `family` | `render_kind` | Menü-Panels | `feature_key` | Mindest-Tarif (Default) | R2-Speicher | Initialer Inhalt |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `text` | Text | text | text | `overview`, `settings` | `text` | Starter | nein | **Initialtext (§2.1.1)** |
+| `redirect` | Weiterleitung | link | redirect | `overview`, `settings` | `redirect` | Starter | nein | `/info/<tagId>` |
+| `content` | Inhalte | content | content | `overview`, `content`, `settings` | `content` | Standard | **ja** | `/info/<tagId>` |
+| `lost-found` | Lost & Found | content | content | `overview`, `reports`, `settings` | `lost-found` | Starter | **ja** | `/info/<tagId>` |
+| `event` | Veranstaltung | content | content | `overview`, `album`, `downloads`, `guests`, `qr`, `live-wall`, `moderation`, `settings` | `event` | Standard | **ja** | `/info/<tagId>` |
+
+Verbindliche Regeln:
+
+1. **Es gibt kein „undefiniertes“ TAG.** Jedes TAG hat genau einen Typ aus der Registry.
+2. **Der Starttyp ist immer der `tag_type` der Range, in der die TAG-ID liegt** (§2.1.2). Es gibt
+   **keinen** Sonderfall und keinen Fallback: Ohne Ausgabe-Range entsteht kein TAG (§6.3). Der Starttyp
+   wird **kopiert**, nicht referenziert: Eine spätere Änderung der Range ändert kein bestehendes TAG.
+3. **`text` und `redirect` haben nur die Mindestpunkte** `Übersicht` und `Einstellungen`; alle
+   weiteren Bereiche hängen am Typ (§7.3).
+4. **Typwechsel** ist nur über den Reset möglich (`POST /type/reset`, löscht Inhalte, R2-Dateien,
+   `tag_stats`, `tag_quota_usage`); Besitz und Tarif bleiben erhalten (§7.5, Block „TAG-Typ“).
+5. **`event` und `lost-found` sind `content`-Typen** mit eigenem `panel_set`: gleiche Darstellung,
+   andere Menüpunkte und Felder.
+6. Ein neuer Typ braucht drei Dinge: `INSERT` in `tag_types`, eine Zeile in der Menü-Matrix (§7.3)
+   und – falls er eigene Felder hat – eine Zeile in der Feld-Matrix (§7.5).
+
+### 2.1.1 Initialtext beim Starttyp `text`
+
+Ein neu angelegtes TAG muss **sofort beweisen, dass es funktioniert**: Ist der Starttyp `text`, zeigt der
+erste Scan einen Text, der die TAG-ID nennt und den nächsten Schritt erklärt. Der Initialtext lautet
+(`<TAG-ID>` = `tagId` in Großbuchstaben):
+
+> **Dein TAG `<TAG-ID>` funktioniert.**
+> Dieser Text erscheint, wenn jemand den Code scannt.
+> Du kannst ihn jederzeit in den Einstellungen ändern.
+
+| Regel | Festlegung |
+| --- | --- |
+| Länge | 3 Zeilen, ≤ 200 Zeichen (Grenze des Textfelds bleibt 2048) |
+| Inhalt | TAG-ID · „funktioniert“ · „erscheint beim Scan“ · Verweis auf die Einstellungen |
+| Sprache | Deutsch, keine Emojis, keine Werbung, keine externen Links |
+| Ablage | `tag_routing.tag_text` – identisch zum Feld `Text` in §7.5 |
+| Änderbar | sofort in den Einstellungen; der Initialtext ist der **Startwert**, keine Sperre |
+| Wiederherstellen | Aktion `Initialtext wiederherstellen` im Textfeld (setzt diesen Text mit der aktuellen TAG-ID) |
+| Erzeugung | serverseitig (`defaultTagText`), damit auch Claim und Import ihn erhalten |
+
+Der Initialtext gilt **nur für den Starttyp `text`**. Hat die Range einen anderen Starttyp
+(`redirect`, `content`, `lost-found`, `event`), gilt stattdessen der Typ-Default aus §2.1.3.
+
+### 2.1.2 Starttyp je Weg (verbindlich)
+
+Der Starttyp wird **immer aus der Range abgeleitet, in der die TAG-ID liegt** – unabhängig davon, ob
+das TAG angelegt oder geclaimt wird:
+
+1. TAG-ID → Codec-Decode → dekodierter Wert (dezimal).
+2. `tag_ranges` nach `length` und `start ≤ value ≤ end` suchen (Status `open`/`limited`).
+3. `tag_type` dieser Range ist der Starttyp.
+
+| Weg | Starttyp | Beleg im Datensatz |
+| --- | --- | --- |
+| **Anlegen** (manuell, `POST /api/v1/tags`) | `range.tag_type` der Ausgabe-Range | `tag_issuance.block_id = <rangeId>` |
+| **Claim** (Erstclaim) | `range.tag_type` der Treffer-Range | `claim_range_id`, `claim_group_id` |
+| **Re-Claim** | unverändert (kein Typwechsel) | – |
+| **Reset** (`POST /type/reset`) | `text` (bewusster Minimalzustand) | – |
+| **kein Range-Treffer** | – | **kein TAG**: `503 issuance_unavailable` (Claim: neutral `404 claim_failed`) |
+
+Regeln:
+
+1. **Kopie, keine Referenz:** Wird `tag_type` in der Range geändert, gilt das nur für **künftige** TAGs.
+2. **Der Client setzt den Starttyp nicht.** Ein `tagType` im Anlege-Body wird abgelehnt (`400 tag_type_fixed`);
+   es zählt ausschließlich `tag_ranges.tag_type`. Fehlt das Feld in der Range, gilt der DB-Default
+   `redirect`.
+3. **Eine Range hat genau eine Rolle.** `free`/`issuance` vergeben neue IDs, `claimable` wird
+   geclaimt, `test` ist ein Anker. Der Zähler der Range setzt das voraus (§12.1).
+4. **IDs entstehen im Bereich der Range.** `decoded = start + offset`, public ID per Codec-Encode;
+   ist der Bereich erschöpft, antwortet die API `409 range_exhausted` (§11).
+
+### 2.1.3 Initialinhalt und Renderer je Typ
+
+| `tag_type` | `tag_text` beim Anlegen/Claim | Öffentliche Ansicht | R2 |
+| --- | --- | --- | --- |
+| `text` | **Initialtext (§2.1.1)** | Text-Ansicht `/tag/{tagId}` (`TagTextPage`) | nein |
+| `redirect` | `<TAG_APP_ORIGIN>/info/<tagId>` | Edge-Router `302` auf `tag_text` | nein |
+| `content` | `<TAG_APP_ORIGIN>/info/<tagId>` | R2-Rendering (`document.view`) | ja |
+| `lost-found` | `<TAG_APP_ORIGIN>/info/<tagId>` | R2-Rendering + Fundmeldung | ja |
+| `event` | `<TAG_APP_ORIGIN>/info/<tagId>` | R2-Rendering + Galerie | ja |
+
+Regeln:
+
+- Die **Text-Ansicht** liest ausschließlich `tag_text`; sie erzeugt kein R2-Dokument und nutzt keinen
+  Rendering-Stack. Ein Text-TAG ist damit ohne weitere Schritte vorführbar.
+- Der **Edge-Router rendert nie HTML**: Bei `redirect` antwortet er mit `302` auf `tag_text`.
+- Ein TAG der Content-Familie zeigt die Info-Seite, solange keine Inhalte veröffentlicht sind.
+
+### 2.2 Begriffe der Detailansicht
+
+| Begriff | Bedeutung |
+| --- | --- |
+| **Detailansicht** | Alles unter `/accounts/tags/{tagId}`: ein Rahmen (Kopf + Menü) und genau ein Bereich |
+| **Bereich** | Unterseite der Detailansicht mit eigener Route (z. B. `/settings`) |
+| **Menüpunkt** | Eintrag der Detail-Navigation; immer ein Link mit `aria-current="page"` |
+| **Mindestpunkt** | `Übersicht` und `Einstellungen` – bei **jedem** TAG vorhanden (§7.3) |
+| **Gruppenüberschrift** | Überschrift über mehreren Menüpunkten (z. B. `Album`, `Für Gäste`, `Verwalten`) |
+| **Übersicht** | Lesende Startseite des TAGs: Kennzahlen, Aktionen, TAG-Speicher – **kein** Formular |
+| **Einstellungen** | Der **einzige** Ort, an dem Daten des TAGs geändert werden (§7.5) |
+| **Formularblock** | Block mit `Speichern`/`Verwerfen` und Verlassen-Warnung – nur „Profil“ |
+| **Sofort-Aktion** | Änderung, die nach eigener Bestätigung sofort wirkt (Typ, Tarif, Betrieb, PINs, Löschen) |
+| **Verlassen-Dialog** | Warnung bei ungespeicherten Änderungen mit drei Wegen (§7.6) |
+| **TAG-Speicher** | Belegter R2-Speicher des TAGs gegen die Grenze der Stufe (§7.7) |
 
 ---
 
@@ -176,11 +289,11 @@ Der Weg ist derselbe wie in der Startseite (ADR-004), ergänzt um ein **Rückspr
 | Verifier           | 43–128 Zeichen `[A-Za-z0-9-._~]`, nur im `sessionStorage`, nach dem Tausch gelöscht                                                                                                  |
 | Fehler             | `invalid_grant`, `invalid_state`, `token_unavailable` → neutrale Meldung + `Erneut anmelden`                                                                                      |
 | Kein Redirect-Loop | schlägt der Tausch fehl, zeigt `/auth/callback` die Meldung statt erneut umzuleiten                                                                                                     |
-| Deep-Link-Erhalt   | `art` (TAG-Art) und `tier` (Stufe) werden über die Anmeldung hinweg mitgeführt                                                                                                       |
+| Deep-Link-Erhalt   | `returnTo` und optional `claim=<tagId>` werden über die Anmeldung hinweg mitgeführt                                                                                                       |
 
-**Deep-Link vom Tarifklick der Startseite:** `GET /tags/new?art=event&tier=comfort&step=details`.
-Nach der Anmeldung steht der Assistent **direkt auf Schritt 2** mit vorbelegter Art und
-vorbelegtem Tarif; Schritt 1 bleibt über den Schrittweg erreichbar.
+**Deep-Link vom Tarifklick der Startseite:** `GET /tags/new` (ohne `art`/`tier`). Typ und Tarif werden
+beim Anlegen nicht mehr gewählt: Der Starttyp kommt aus der Range (§2.1.2), der Tarif aus dem Konto
+(§8.1.1). Nach der Anmeldung landet der Nutzer direkt im Anlege-Schritt (§6.1).
 
 ### 3.5 Sitzung und Zustand im Client
 
@@ -188,7 +301,6 @@ vorbelegtem Tarif; Schritt 1 bleibt über den Schrittweg erreichbar.
 | --------------------------------------- | ----------------------------------------------------- | --------------------------------------------- |
 | `sessionStorage` `myqr24.session`   | Bearer-Token, `expiresAt`                           | Tab-Sitzung                                   |
 | `sessionStorage` `myqr24.pkce`      | `verifier`, `state`, `returnTo`                 | bis zum Tausch                                |
-| `localStorage` `myqr24.draft.<art>` | Assistent-Entwurf (Schritt, Felder)                   | 7 Tage, „Entwurf verwerfen" löscht          |
 | `localStorage` `myqr24.ui.tags`     | Gruppen auf/zu, Sortierung, Ansicht                   | bis zum Zurücksetzen                         |
 | IndexedDB `myqr24.tags` (Store `scans`) | **Scanlist**-Einträge je myQR24-TAG (Metadaten, 3.6) | bis Eintrag entfernt oder „Gerät vergessen" |
 | IndexedDB `myqr24.tags` (Store `captures`) | weitere Scans: fremder Link, Text, WLAN (3.6/3.9) | bis Eintrag entfernt oder „Gerät vergessen" |
@@ -459,7 +571,7 @@ das **X** oben rechts, den Schleier, `Esc` oder einen **Wisch nach rechts**.
 - Zähler nur dort, wo sie eine Handlung auslösen (`Zahlungen` mit offenem Intent → Punkt).
 - Das **Gruppenlabel** ist eine Überschrift, das **Eintragslabel** die Aktion; sie dürfen sich
   unterscheiden (`Tags verwalten` → `Meine Tags`). `hinzufügen` bezeichnet den Einstieg,
-  `erstellen` die abschließende Aktion (Knopf in Schritt 4 des Assistenten, §6).
+  `erstellen` die abschließende Aktion beim Anlegen eines TAGs (§6.1).
 
 ### 4.2 Kopfzeile
 
@@ -497,7 +609,7 @@ zurück. Die E-Mail selbst ist kein Link – die Aktion hängt ausschließlich a
 | `/accounts/collections/scans`     | **Meine Scans** (3.7): Favoritenliste + Cache, `?scope=&sort=` – Seitenleiste SAMMLUNGEN & SCANS                                | ja   | neu                              |
 | `/accounts/collections/scans/new` | **Scan hinzufügen** (3.8): URL oder Scan-Text, ohne Prüfung, max. 255 Zeichen                                              | ja   | neu                              |
 | `/accounts/tags`                           | **Meine Tags** (5)                                                                                                     | ja   | neu                              |
-| `/accounts/tags/new`                       | **TAG hinzufügen**, Assistent (6); `?art=&tier=&step=`                                                               | ja   | neu                              |
+| `/accounts/tags/new`                       | **TAG hinzufügen** (6); Deep-Link `?claim=<tagId>` für den Claim       | ja   | neu                              |
 | `/accounts/tags/{tagId}`                   | TAG-Übersicht (7.3–7.7)                                                                                                    | ja   | neu                              |
 | `/accounts/tags/{tagId}/preview`           | **Vorschau als Besitzer**: dieselbe Ansicht wie `/tag/{tagId}`, aber ohne Scan-Signatur (Rendering-Spez §2.2)       | ja   | neu                              |
 | `/accounts/tags/{tagId}/content`           | Inhalte (7.8) – **Platzhalter** (Vorschau)                                                                                   | ja   | neu (Rendering-Editor bestehend) |
@@ -539,8 +651,8 @@ ausschließlich geräteseitige Metadaten (3.6) und keine Inhalte.
   Fokusfalle, `Esc` schließt, Fokus kehrt zum Burger zurück.
 - Kennzahlen als Text („20 Tage bis zur Veranstaltung"), nicht als Farbe allein.
 - Touch-Ziele ≥ 44 px, keine horizontal scrollenden Tabellen.
-- Der Assistent ist ohne Maus bedienbar (Schrittleiste als Linkliste, `Weiter`/`Zurück` als
-  echte Buttons, Fehler am Feld mit `aria-describedby`).
+- Detailansicht und Einstellungen sind ohne Maus bedienbar (Menü als Linkliste, `Speichern`/`Verwerfen`
+  als echte Buttons, Fehler am Feld mit `aria-describedby`).
 
 ---
 
@@ -558,6 +670,7 @@ Zustand, und kommt von hier in jede Detailansicht.
 | Aktiv          | `active` (bezahlt)                           | `AKTIV · n`          | Restlaufzeit + TAG-Speicher-Balken            |
 | Entwurf        | `draft`, `dormant`                         | `ENTWURF · n`        | `Zahlung offen` bzw. `Test-Slot belegt`   |
 | Abgelaufen     | `limited`, `expired`, `deletion_pending` | `ABGELAUFEN · n`     | Löschhinweis, `Aktivieren`/`Verlängern` |
+| Inaktiv        | `deactivated`                                | `INAKTIV · n`        | Scan antwortet neutral `404`; Aktionen `Konfigurieren`, `Aktivieren` |
 | Gesperrt       | `suspended`                                  | `GESPERRT · n`       | nur lesen, Support-Link                       |
 
 - Gruppen sind auf-/zuklappbar (`<section aria-labelledby>`), Zustand in `localStorage`
@@ -573,7 +686,7 @@ Zustand, und kommt von hier in jede Detailansicht.
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Suche        | Name und `tagId` (Teilstring, Groß/Klein egal), serverseitig, 300 ms entprellt                                                     |
 | Sortierung   | `Zuletzt geändert` (Standard), `Erstellt`, `Ablauf`, `Name`, `Speicher`                                                    |
-| Filter       | TAG-Art (Dynamic Link, Lost & Found, Content Vault, Veranstaltung), Status (Mehrfachauswahl), Region (`eu`/`world`), `nur Free` |
+| Filter       | TAG-Typ (Weiterleitung, Text, Inhalte, Lost & Found, Veranstaltung), Status (Mehrfachauswahl), Region (`eu`/`world`), `nur Free` |
 | Anzeige      | aktive Filter als entfernbare Chips + `Zurücksetzen`                                                                               |
 | URL-Zustand  | `?q=&sort=&status=&art=&region=&free=` (teilbar, Back-Button-fähig)                                                                |
 | Pagination   | 20 Einträge, `Mehr laden` mit Cursor – kein Endlos-Scroll                                                                         |
@@ -588,12 +701,16 @@ Zustand, und kommt von hier in jede Detailansicht.
 | 3 | Meta           | `tagId` (Monospace) · erstellt am · Anzahl Inhalte · TAG-Speicher                                  |
 | 4 | Status         | Stufe + `gültig bis` + Restlaufzeit · Free-Countdown · `Test beendet am …` · `Zahlung offen` |
 | 5 | Speicherbalken | nur bei Content/Event; Farbe ab 80 % und bei 100 %                                                      |
-| 6 | Aktionen       | `QR` (Download), `Einstellungen`, Hauptbutton `Öffnen →` bzw. `Zahlung abschließen`          |
+| 6 | Aktionen       | nur `Einstellungen` (Zahnrad-Icon); **kein** Hauptbutton, **kein** QR in der Kachel (QR steht im Detail)          |
 
-- Die ganze Zeile ist ein Link (`<a href="/tags/{tagId}">`); die Aktionen liegen als eigene
-  Buttons darin (Fokusreihenfolge: Link → QR → Einstellungen → Öffnen).
+- Die ganze Zeile ist ein Link (Stretched Link auf den Titel, `::after`-Overlay); das Zahnrad liegt
+  mit `z-index` darüber (Fokusreihenfolge: Titel-Link → Einstellungen).
 - Status wird immer **als Text** angezeigt, nie nur über Farbe.
-- Ein TAG im Zustand `draft` zeigt als Hauptaktion `Zahlung abschließen` und **kein** `Öffnen`.
+- **Kein Hauptbutton:** `Öffnen`, `Zahlung abschließen` und `Aktivieren` entfallen in der Kachel. Der
+  Klick auf die Zeile führt in die Detailansicht; dort steht der Hinweisbalken mit der fälligen Aktion
+  (`Bezahlen`, `Verlängern`, `Aktivieren`).
+- Ein TAG im Zustand `deactivated` zeigt im Bildstreifen ein Ruhe-Icon statt der Thumbnails.
+- **Kein Typ-Link:** Der TAG-Typ wird ausschließlich in den Einstellungen geändert (§7.5, Block 2).
 
 ### 5.4 Zustände der Liste
 
@@ -616,277 +733,290 @@ Zustand, und kommt von hier in jede Detailansicht.
 
 ---
 
-## 6. TAG erstellen `/accounts/tags/new`
+## 6. TAG hinzufügen `/accounts/tags/new`
 
-Die Seite heißt in Navigation und Kopf `TAG hinzufügen` (§4.1) und führt entweder in den Assistenten
-oder in das Claim-Formular (§5.6). Der abschließende Knopf in Schritt 4 heißt weiterhin
-`TAG erstellen`.
+Die Seite heißt in Navigation und Kopf `TAG hinzufügen` (§4.1). Sie bietet vier Wege: **Claim per PIN**,
+**Kennung**, **Scan** und **Anlegen**. Claim, Kennung und Scan beschreibt die
+[`Tag-Claiming-Spezifikation.md`](Tag-Claiming-Spezifikation.md).
 
-### 6.1 Ablauf
+### 6.1 Anlegen (einziger Weg)
 
-Vier Schritte, immer gleich – unabhängig von der TAG-Art. Die Schrittleiste bleibt sichtbar und
-klickbar, sobald ein Schritt gültig abgeschlossen ist.
+Ein TAG entsteht in **einem** Schritt. Es gibt keinen Assistenten mehr: Typ und Tarif werden beim
+Anlegen **nicht** gewählt.
 
-```text
-1 Typ        2 Details        3 Tarif            4 Prüfen
-   |            |                 |                  |
-   v            v                 v                  v
- TAG-Art      Felder je Art    Free-Test oder     Zusammenfassung
- wählen       ausfüllen        Stufe wählen       + Erstellen
-                                                     |
-                                    Free -----------> sofort aktiv
-                                    bezahlt --------> Entwurf + Checkout
-```
+| Schritt | Oberfläche | API |
+| --- | --- | --- |
+| 1 | `+ TAG hinzufügen` → `TAG anlegen` (Feld `Name` optional) | `POST /api/v1/tags` mit `{ name? }` |
+| 2 | Antwort `201 { tagId, tagType, status, tier, tagText }` | – |
+| 3 | Weiterleitung in die **Einstellungen** des neuen TAGs mit Hinweis „Dein TAG ist aktiv. Hier gestaltest du es.“ | – |
 
-| Schritt       | Inhalt                                                                              | Pflicht   | Vorlage                                                                                     |
-| ------------- | ----------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------- |
-| 1 `Typ`     | Vier Karten der TAG-Arten mit Bild, Titel, Untertitel, Preis-Hinweis                | ja        | [`assets/Screenshot 2026-12-12 012259.png`](<assets/Screenshot%202026-12-12%20012259.png>) |
-| 2 `Details` | Name, Untertitel, Art-Felder, optional Owner-PIN                                    | ja (Name) | –                                                                                          |
-| 3 `Tarif`   | Free-Test oder Stufe, passend zur TAG-Art; Feature-Liste je Karte                   | ja        | [`assets/Screenshot 2026-12-12 011027.png`](<assets/Screenshot%202026-12-12%20011027.png>) |
-| 4 `Prüfen` | Zusammenfassung aller Angaben, Hinweis zu Laufzeit und Löschung, `TAG erstellen` | –        | [`assets/Screenshot 2026-12-12 011050.png`](<assets/Screenshot%202026-12-12%20011050.png>) |
-| Ergebnis      | `tagId`, QR (SVG/PNG), Anleitung, `Bezahlen` oder `Öffnen`                   | –        | [`assets/Screenshot 2026-12-12 011235.png`](<assets/Screenshot%202026-12-12%20011235.png>) |
+| Regel | Festlegung |
+| --- | --- |
+| Name | optional; ohne Eingabe `Mein TAG <TAG-ID>`, sonst 3–60 Zeichen |
+| Typ | **nicht wählbar** – kommt aus der Range (§2.1.2) und wird nur angezeigt |
+| Tarif | **nicht wählbar** – kommt aus dem Konto (§8.1.1) |
+| Inhalt | Initialinhalt des Starttyps (§2.1.3) |
+| Dauer | ein Klick, kein Zwischenschritt, kein Client-Entwurf |
+| Nach Erfolg | TAG existiert und ist konfigurierbar (§7) und – im Entwurf – löschbar (§10.3) |
 
-**Regeln**
+Der Weg ist bewusst so kurz: **Erstellen muss immer gehen.** Alles Weitere – Typwechsel, Text,
+Weiterleitungsziel, Inhalte, Tarif – passiert in der Detailansicht (§7), nicht im Anlegefluss.
 
-1. Die Region wird **nicht** gewählt, sondern aus dem Konto übernommen und im Schritt 4 angezeigt.
-2. Kein Schritt sendet Daten an den Server; erst `TAG erstellen` in Schritt 4 erzeugt den TAG
-   (`POST /api/v1/tags`). Ausnahme: Verfügbarkeitsprüfungen (`GET /api/v1/tags/issuance`) sind
-   lesend und ohne Nebenwirkung.
-3. Schritt 2 und 3 sind wechselseitig erreichbar: die gewählte Stufe darf die Detailfelder nicht
-   verändern und umgekehrt.
-4. Nach `TAG erstellen` gibt es **kein** „Zurück" mehr; der Assistent ist beendet, die Seite wird
-   zur Ergebnis-/Detailansicht.
+### 6.2 Was serverseitig passiert
 
-### 6.2 Schritt 1 – TAG-Art wählen
+1. Konto prüfen (`requireAccount`) und `ensureTagAccount` sicherstellen.
+2. **Ausgabe-Range** wählen: `tag_ranges` mit `range_type IN ('free','issuance')` und Status `open`/`limited`.
+3. **Offset atomar ziehen:** `UPDATE tag_ranges SET counter = counter + 1 … WHERE counter < limit RETURNING counter`;
+   kein Datensatz → `409 range_exhausted`.
+4. **Wert und ID:** `decoded = start + (counter − 1)`, danach Codec-Encode → `tagId`
+   (`503 codec_unavailable`, wenn der Codec nicht antwortet).
+5. **Kollision:** existiert die `tag_id` bereits in `tag_routing`, nächster Offset (max. 5 Versuche).
+6. **Datensatz:** `tag_type = range.tag_type`, `tag_text = defaultTagText(startType)`, `tier` aus dem Konto,
+   `status` nach §9.1, `tag_issuance.block_id = range.range_id`.
+7. Antwort `201` mit `tagId`, `tagType`, `status`, `tier`, `tagText`.
 
-Vier Karten im Raster (2 Spalten Desktop, 1 Spalte Gerät), jede mit Bild, Titel, einem Satz
-Untertitel und Statuszeile:
+### 6.3 Fehlerfälle beim Anlegen
 
-| TAG-Art (Preset)  | Titel                   | Untertitel                                               | Preishinweis                  |
-| ----------------- | ----------------------- | -------------------------------------------------------- | ----------------------------- |
-| `event`         | **Veranstaltung** | Fotos, Videos und Grüße von deinen Gästen             | Free-Test 30 Tage · ab 10 € |
-| `content-vault` | **Content Vault** | Alles, was bleiben soll: Anleitungen, Wartung, Dokumente | Free-Test 14 Tage · ab 10 € |
-| `lost-found`    | **Lost & Found**  | Finder meldet sich, ohne deine Nummer zu sehen           | Free-Test 3 Tage · ab 5 €   |
-| `dynamic-link`  | **Dynamic Link**  | Ein Link, der sich ändern darf                          | Free-Test 7 Tage · ab 5 €   |
+| Fall | Antwort | Anzeige |
+| --- | --- | --- |
+| Kein Konto / keine Session | `401 unauthenticated` | Anmeldung mit `returnTo=/accounts/tags/new` |
+| Keine Ausgabe-Range konfiguriert | `503 issuance_unavailable` | „Zurzeit können keine TAGs ausgegeben werden.“ |
+| Range erschöpft | `409 range_exhausted` | „Dieser TAG-Vorrat ist aufgebraucht.“ + Support-Link |
+| Codec nicht erreichbar | `503 codec_unavailable` | „Bitte in einem Moment erneut versuchen.“ |
+| Name ungültig | `400 validation_failed` (Feld `name`) | Feldfehler am Eingabefeld |
+| Kollision nach 5 Versuchen | `503 issuance_unavailable` | wie oben |
 
-- Ausgewählte Karte: Rahmen + Häkchen **und** `aria-checked="true"` in einer Radiogruppe.
-- Der Preishinweis wird aus der Tarif-Konfiguration erzeugt (8), nicht getippt.
-- Wird die Art gewechselt, bleiben Name und Untertitel erhalten; die Art-Felder aus Schritt 2
-  werden zurückgesetzt (mit Hinweis, wenn sie befüllt waren).
-
-### 6.3 Schritt 2 – Details je TAG-Art
-
-Gemeinsame Felder: **Name** (Pflicht, 3–60 Zeichen), **Untertitel** (optional, 0–80), **Owner-PIN**
-(optional, 4–8 Ziffern, doppelt einzugeben). Danach je Art:
-
-| Feld                                               | `event`                                 | `content-vault` | `lost-found`                          | `dynamic-link`  |
-| -------------------------------------------------- | ----------------------------------------- | ----------------- | --------------------------------------- | ----------------- |
-| Datum                                              | **Pflicht** (Beginn; Ende optional) | –                | –                                      | –                |
-| Ort / Ortstext                                     | optional                                  | optional          | –                                      | –                |
-| Galerie-Freigabe (sofort / nach dem Fest)          | Pflicht                                   | –                | –                                      | –                |
-| Gästebuch aktivieren                              | optional (ab Premium)                     | –                | –                                      | –                |
-| Ziel-URL (HTTPS)                                   | –                                        | –                | –                                      | **Pflicht** |
-| Rückgabehinweis an Finder                         | –                                        | –                | **Pflicht**                       | –                |
-| Kontaktweg (nur intern, nie öffentlich)           | –                                        | –                | **Pflicht** (E-Mail oder Telefon) | –                |
-| Kategorie (Wartung, Garantie, Sammlung, Sonstiges) | –                                        | optional          | –                                      | –                |
-| Startblock „Kopfbereich" vorbereiten              | automatisch                               | automatisch       | automatisch                             | entfällt         |
-| Weitere Sichtbarkeit                               | –                                        | –                | `öffentlich` / `PIN`               | –                |
-
-**Prüfungen, die schon hier greifen (Client, wiederholt auf dem Server):**
-
-| Regel                              | Fehlertext am Feld                                                |
-| ---------------------------------- | ----------------------------------------------------------------- |
-| Name leer                          | `Bitte gib dem TAG einen Namen.`                                |
-| Name zu lang                       | `Höchstens 60 Zeichen.`                                        |
-| Ziel-URL kein HTTPS                | `Nur HTTPS-Adressen sind erlaubt.`                              |
-| Ziel-URL intern/Loop               | `Diese Adresse kann nicht verwendet werden.`                    |
-| Datum in der Vergangenheit (Event) | `Das Datum liegt in der Vergangenheit.`                         |
-| Kontaktweg fehlt (Lost & Found)    | `Ohne Kontaktweg kann dich niemand erreichen.`                  |
-| PIN zu kurz/ungleich               | `Die PIN braucht 4 bis 8 Ziffern und muss zweimal gleich sein.` |
-
-Alle Felder sind auch nach dem Anlegen im TAG-Detail (`/accounts/tags/{tagId}`) und in den
-TAG-Einstellungen änderbar – der Assistent ist nur der Einstieg.
-
-### 6.4 Schritt 3 – Tarif wählen
-
-Die Karten kommen aus derselben Komponente wie die öffentliche Preisleiter (Abschnitt 8), nur
-**gefiltert nach TAG-Art und Mindeststufe**.
-
-| Regel                  | Festlegung                                                                                                              |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Sichtbare Karten       | Stufen mit `tier >= minTier` der TAG-Art **plus** immer `Free`                                                |
-| Free-Karte             | zeigt Testdauer der Art (`3/14/30/7` Tage), Grenzen des Free-Modus, `Kostenlos testen`                              |
-| Bezahlte Karte         | Preis einmalig, Laufzeit 24 Monate, Verlängerung +36 Monate, Grenzen der Stufe                                         |
-| Empfohlen              | genau eine Karte (`recommended: true` aus der Konfiguration) mit Label `EMPFOHLEN`                                  |
-| „All Inclusive"       | Label `ALLES INKLUSIVE`                                                                                               |
-| Nicht wählbar         | `Gestrichen`/`nicht verfügbar` erscheint **nicht** – fehlende Karten sind weggelassen, nicht deaktiviert    |
-| Auswahl                | Karte anklicken wählt sie; Button **in** der Karte heißt bei Auswahl `Ausgewählt`, sonst `Nimm <Stufe>`    |
-| Free bei belegtem Slot | Karte bleibt sichtbar, Hinweis `Test-Slot belegt – TAG wird als Entwurf angelegt` und Aktion `Als Entwurf anlegen` |
-| Preisfortschreibung    | Fußnote `Zahlung einmalig · keine Abo · Steuern siehst du beim Bezahlen`                                           |
-| Feature-Vergleich      | aufklappbar `Alle Funktionen vergleichen` → Matrix (8.2), gleiche Daten                                              |
-| Bestandsschutz         | Hinweis `Für diesen TAG gilt die Konfiguration vom <Datum>` nur bei Abweichung                                       |
-
-Der Schritt zeigt zusätzlich den **TAG-Speicher** als Erwartungswert: `bis zu 5 GB` (bzw.
-`100 MB` im Free) – damit ist die Verbindung zwischen Tarif und Detailseite (7) sichtbar.
-
-### 6.5 Schritt 4 – Prüfen und erstellen
-
-Zusammenfassung als Definitionsliste (`<dl>`), nicht als Formular:
-
-| Zeile      | Inhalt                                                                                                       |
-| ---------- | ------------------------------------------------------------------------------------------------------------ |
-| TAG-ART    | Titel der Art                                                                                                |
-| NAME       | Name (+ Untertitel)                                                                                          |
-| Art-Felder | z. B. `VERANSTALTUNGSDATUM 17. Dezember 2026`, `ZIEL-URL https://…`                                     |
-| TARIF      | `Free · 0 €` oder `Comfort · 15 €`                                                                   |
-| REGION     | `Europa` (aus dem Konto)                                                                                   |
-| LAUFZEIT   | `Test bis 11.01.2027` bzw. `24 Monate ab Bezahlung`                                                      |
-| DANACH     | bei Free: `14 Tage kulant, dann Inhalte gelöscht` · bei bezahlt: `Daten bleiben 12 Monate nach Ablauf` |
-| LINK       | `app.myqr24.com/t/{tagId}` als Vorschau (noch nicht aktiv)                                                 |
-| HINWEIS    | was der TAG nach dem Erstellen kann und was nicht                                                            |
-| Owner-PIN  | `gesetzt` / `nicht gesetzt`                                                                              |
-
-Aktionen: `← Zurück`, `TAG erstellen` (primär). Nach Erfolg:
-
-| Ergebnis          | Anzeige                                                                                                            |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Free aktiv        | `Dein TAG ist aktiv.` + QR (SVG/PNG in drei Größen) + `Anleitung zum Anbringen` + `TAG öffnen`            |
-| Free, Slot belegt | `Dein TAG ist angelegt und wartet auf den Test-Slot.` + `Als Entwurf gespeichert`                              |
-| Bezahlt           | `Dein TAG ist fertig – bezahle, damit er live geht.` + `Bezahlen <Preis> & live gehen` + `Später bezahlen` |
-| Fehler            | Grund aus 6.7, **nichts** angelegt (kein halber TAG)                                                         |
-
-### 6.6 Entwurf und Wiederaufnahme
-
-| Situation                   | Verhalten                                                                                                               |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Tab geschlossen             | Entwurf liegt in `localStorage` (`myqr24.draft.<art>`), 7 Tage; `/accounts/tags/new` bietet `Entwurf fortsetzen`         |
-| Entwurf gespeichert         | Schritt, Art, Felder, gewählte Stufe; **keine** Preise (immer frisch aus 8)                                      |
-| `Entwurf verwerfen`       | löscht den Eintrag; fragt nach, wenn Felder befüllt sind                                                              |
-| TAG angelegt, Zahlung offen | TAG existiert in D1 als `draft` – **das ist kein lokaler Entwurf**, sondern ein echter Datensatz mit `tagId` |
-| Zahlung abgebrochen         | `draft` bleibt, Hinweis in Meine Tags (`ENTWURF · Zahlung offen`), jederzeit löschbar                             |
-
-### 6.7 Fehlerfälle beim Erstellen
-
-| Code                     | Auslöser                             | Anzeige                                                           | Handlung                             |
-| ------------------------ | ------------------------------------- | ----------------------------------------------------------------- | ------------------------------------ |
-| `validation_failed`    | Feld ungültig (Server)               | Feldfehler wie 6.3                                                | Feld korrigieren                     |
-| `preset_not_allowed`   | Art im Vorratsblock nicht erlaubt     | `Diese TAG-Art ist gerade nicht verfügbar.`                    | andere Art                           |
-| `tier_too_low`         | Stufe unter `minTier`               | `Diese Stufe passt nicht zu dieser TAG-Art.`                    | Karte wechseln                       |
-| `region_mismatch`      | Client schickt andere Region          | `Die Region kommt aus deinem Konto.`                            | neu laden                            |
-| `issuance_unavailable` | Vorratsblock leer/gesperrt            | `Zurzeit können keine neuen TAGs ausgegeben werden.`           | später, Support-Link                |
-| `test_slot_busy`       | zweiter Free-Test                     | `Dein Test-Slot ist belegt.` + `Als Entwurf anlegen`          | Entwurf oder kaufen                  |
-| `quota_exceeded`       | TAG-Kontingent der Stufe erreicht     | `Dein Kontingent ist ausgeschöpft.`                            | höhere Stufe (8.5)                  |
-| `unauthenticated`      | Sitzung abgelaufen                    | `Deine Sitzung ist abgelaufen.`                                 | `Erneut anmelden` mit `returnTo` |
-| `codec_unavailable`    | `tagId` konnte nicht erzeugt werden | wie `issuance_unavailable`, reservierter Wert bleibt verbraucht | Support                              |
-
-Grundsatz: **jeder** Fehler lässt den Assistenten auf dem betroffenen Schritt stehen, mit
-unveränderten Eingaben.
-
----
+In **keinem** Fehlerfall entsteht ein halber TAG: Zähler, Codec und Insert sind so geordnet, dass
+entweder ein vollständiger Datensatz existiert oder nichts (§12.1).
 
 ## 7. TAG-Detail `/accounts/tags/{tagId}`
 
+Die Detailansicht ist der Arbeitsplatz eines TAGs: **ein Rahmen** (Kopf + Menü) und **ein Bereich**.
+Der Rahmen wird einmal geladen und bleibt beim Wechsel stehen; nur der Bereich wechselt.
+
 ### 7.1 Gemeinsamer Kopf
 
-| Kopf-Element  | Inhalt                                                                                                                                                                                             |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Brotkrumen    | `← Meine Tags`                                                                                                                                                                                  |
-| Eyebrow       | `Veranstaltung · erstellt am 12.03.2026`                                                                                                                                                        |
-| `h1`        | `displayName` (+ Untertitel als `p`)                                                                                                                                                           |
-| Kennung       | `tagId` in Monospace mit `Kopieren`                                                                                                                                                            |
-| Chips         | Status (`active`, `draft`, `limited`, `dormant`, `expired`, `suspended`), Region (`Europa`/`Global`), Stufe (`Free` … `All Inclusive`), optional `Freigabe aktiv bis HH:MM` |
-| Laufzeit      | `gültig bis 11.03.2028` · Restlaufzeit in Tagen · bei Free der Countdown                                                                                                                      |
-| Aktionen      | `Vorschau` (öffnet `/accounts/tags/{tagId}/preview` – Besitzer-Weg ohne Scan-Signatur), `QR`, `Übergeben`, `Einstellungen`                                                                     |
-| Hinweisbalken | bei `draft`: `Zahlung offen` + `Bezahlen` · bei Free/Limit: Freischalten · bei Ablauf: Löschfrist · bei Sperre: Support                                                                  |
+| Kopf-Element  | Inhalt |
+| ------------- | ------ |
+| Brotkrumen    | `← Meine Tags` |
+| Eyebrow       | `<Typ-Label> · erstellt am 12.03.2026` (§2.1) |
+| `h1`          | `displayName` (+ Untertitel als `p`) |
+| Kennung       | `tagId` in Monospace mit `Kopieren` |
+| Chips         | Status (`aktiv`, `inaktiv`, `Zahlung offen`, `Test-Slot belegt`, `Test beendet`, `abgelaufen`, `gesperrt`), Tarif, Region (`Europa`/`Global`) |
+| Laufzeit      | `gültig bis …` · Restlaufzeit in Tagen · bei Free der Countdown |
+| Aktionen      | `Vorschau` (öffnet `/accounts/tags/{tagId}/preview`) · `QR` (Download) |
+| Hinweisbalken | nur bei Handlungsbedarf: `draft` → `Bezahlen` · Free/Limit → `Freischalten` · Ablauf → Löschfrist · Sperre → Support · `inaktiv` → `Aktivieren` |
 
-### 7.2 Unter-Navigation (links; nicht zutreffende Punkte werden ausgeblendet)
+Der Kopf enthält **keine Kennzahlen** – die stehen in der Übersicht (7.4). Er bleibt auf allen
+Bereichen sichtbar, das Menü klebt beim Scrollen oben.
 
-| Eintrag           | Route                             | Sichtbar bei                                                                     |
-| ----------------- | --------------------------------- | -------------------------------------------------------------------------------- |
-| `Übersicht`    | `/accounts/tags/{tagId}`                 | immer                                                                            |
-| `Inhalte`       | `/accounts/tags/{tagId}/content`         | Arten mit Blöcken (Content Vault, Veranstaltung; bei Lost & Found die Hinweise) |
-| `Zugriff`       | `/accounts/tags/{tagId}/access`          | immer                                                                            |
-| `Freigaben`     | `/accounts/tags/{tagId}/access#freigabe` | ab Premium                                                                       |
-| `Besitz`        | `/accounts/tags/{tagId}/ownership`       | immer                                                                            |
-| `Einstellungen` | `/accounts/tags/{tagId}/settings`        | immer                                                                            |
+### 7.2 Rahmen und Menü
 
-Die `Übersicht` nutzt für **alle** Arten dasselbe Raster: **Kennzahlblock links**,
-**Medien-/Statusblock rechts**, darunter Karten für Aktionen, Checkliste, Aktivität und Speicher
-(Vorlage: [`assets/Screenshot 2026-12-11 215919.png`](<assets/Screenshot%202026-12-11%20215919.png>)).
+- **Aufbau:** Kopf (7.1) → Menü → Bereich. Auf dem Desktop steht das Menü **links** unter dem Kopf; auf
+  dem Gerät ist es eine aufklappbare Liste über dem Bereich (gleiche Einträge, gleiche Reihenfolge).
+- **Links, keine Tabs:** Jeder Menüpunkt ist ein `<Link>` mit eigener Route, `aria-current="page"` setzt
+  `NavLink`. Kein ARIA-`tablist`: Deep-Link, Reload und Zurück-Button bleiben unverändert.
+- **Reihenfolge (fest):** `Übersicht` immer zuerst (ohne Gruppenüberschrift) – dann die typabhängigen
+  Gruppen (7.3) – dann `Einstellungen` immer zuletzt (in der Gruppe `Verwalten`, wenn es sie gibt).
+- **Ausblenden statt deaktivieren:** Ein Punkt, der zum Typ nicht gehört, wird **nicht gerendert**.
+- **Gruppenüberschrift** nur bei mindestens zwei Einträgen; eine Gruppe mit einem Eintrag zeigt den
+  Eintrag ohne Überschrift.
+- **Zustand:** Der aktive Punkt ist zusätzlich zur Farbe markiert; das Menü bleibt oben stehen
+  (`position: sticky`).
+- **Alte Pfade bleiben gültig:** `/access` → `/settings#zugang`, `/ownership` → `/settings#uebergabe`,
+  `/type` → `/settings#typ`, `/dashboard` → `/`. Die Kachel verlinkt nicht mehr auf `/type`.
 
-**Dauerhafter Rahmen:** Kopf (7.1) und Tab-Leiste werden von **einem** Layout gerendert und bleiben
-auf allen Bereichen sichtbar – auch auf `Zugriff`, `Inhalte`, `Besitz`, `Einstellungen` und
-`Dashboard`. Die Tab-Leiste klebt beim Scrollen oben (`position: sticky`), der große Kopf scrollt
-darüber weg. Die Einträge sind **Links mit `aria-current="page"`** (keine ARIA-`tablist`), damit
-Deep-Links, Reload und der Zurück-Button des Browsers unverändert funktionieren. `Vorschau` liegt
-außerhalb dieses Rahmens und zeigt keine Verwaltungs-Tabs.
+### 7.3 Menü je TAG-Typ (verbindlich)
 
-### 7.3 Raster der Übersicht
+**Mindestpunkte:** `Übersicht` und `Einstellungen` hat **jedes** TAG. Alle weiteren Punkte hängen am
+Typ. Die Tabelle ist die einzige Quelle der Menüstruktur (Spiegel von `tag_types.panel_set`).
 
-| Bereich                | Inhalt                                                                                                |
-| ---------------------- | ----------------------------------------------------------------------------------------------------- |
-| Kennzahl links         | große Zahl + Label (je Art, 7.4–7.7), darunter die Metrikliste                                      |
-| Medienblock rechts     | Collage/Streifen (3–4 Thumbnails) mit `Automatisch: die neuesten Inhalte` / `Inhalte auswählen` |
-| Aktionskarte           | `Für deine Gäste` / `QR & Link`: Link kopieren, QR herunterladen, Vorschau                      |
-| Checkliste             | `Vor dem Einsatz`, 3–4 Punkte, jeder mit `Einrichten`-Aktion                                     |
-| Aktivität             | Zeitverlauf (Balken je Stunde/Tag, umschaltbar) – nur wenn Daten vorhanden                           |
-| Teilnahme              | Punkteraster `n von m haben etwas geteilt` (Veranstaltung), bei Lost & Found Meldungen              |
-| **TAG-Speicher** | `9 MB von 5 GB` mit Balken, `+10 GB` buchen, Warnung ab 80 %                                      |
+| TAG-Typ | Gruppe | Einträge in dieser Reihenfolge | Route | Stand |
+| --- | --- | --- | --- | --- |
+| `text` | – | `Übersicht`, `Einstellungen` | `/`, `/settings` | umgesetzt |
+| `redirect` | – | `Übersicht`, `Einstellungen` | `/`, `/settings` | umgesetzt |
+| `content` | `Inhalte` | `Inhalte` | `/content` | Platzhalter (7.8) |
+| `lost-found` | `Meldungen` | `Meldungen` | `/reports` | geplant |
+| `event` | `Album` | `Album`, `Downloads` | `/album`, `/downloads` | geplant |
+| `event` | `Für Gäste` | `Gästeseiten`, `QR & Schilder`, `Live-Wand` | `/guests`, `/qr`, `/live-wall` | geplant |
+| `event` | `Verwalten` | `Moderation`, `Einstellungen` | `/moderation`, `/settings` | `Moderation` geplant |
 
-### 7.4 Übersicht `event` (Veranstaltung)
+Menübild:
 
-| Bereich     | Inhalt                                                                                                                        |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Kennzahl    | große Zahl = **Tage bis zur Veranstaltung** (negativ = `Tage seit dem Fest`), Badge `Fotos werden gesammelt`       |
-| Metriken    | Fotos, Videos, Sprachnachrichten, `Tage noch online`; Platzanzeige `25 von 60 Plätzen`                                   |
-| Zeitfenster | `Ablauf vor dem Fest` / `Galerie nach dem Fest` mit Status                                                                |
-| Aktionen    | `Galerie ansehen`, `Originale herunterladen` (nicht im Free), `Gästebuch moderieren`, `Event-Boost`                  |
-| Free        | `20 Bilder / 100 MB`, Video ≤ 30 s, **kein Download**, kein Gästebuch; Kauf während des Fests schaltet sofort frei |
+```text
+event                          text / redirect
+  Übersicht                      Übersicht
+  ALBUM                          Einstellungen
+    Album
+    Downloads
+  FÜR GÄSTE
+    Gästeseiten
+    QR & Schilder
+    Live-Wand
+  VERWALTEN
+    Moderation
+    Einstellungen
+```
 
-### 7.5 Übersicht `content-vault`
+Regeln:
 
-| Bereich  | Inhalt                                                                                                 |
-| -------- | ------------------------------------------------------------------------------------------------------ |
-| Kennzahl | große Zahl = **Inhalte** (Blöcke + Medien), darunter `8 Blöcke · 25 Bilder · 2 Dokumente` |
-| Speicher | Balken `1,2 GB von 5 GB`, Warnung ab 80 %, `+10 GB` buchen                                         |
-| Verlauf  | letzte 3 Einträge + `nächste Fälligkeit 11.09.2026` (nur wenn Verlauf genutzt)                    |
-| Aktionen | `Inhalte bearbeiten`, `Vorschau`, `Erweiterung buchen`, `Übergeben`                           |
-| Free     | `30 Bilder / 100 MB`, **kein Download**, keine Dokumente, Löschhinweis nach Testende          |
+- Ein neuer Typ ergänzt **eine Zeile je Gruppe** in dieser Tabelle (plus `INSERT` in `tag_types`, §2.1).
+- `Übersicht` und `Einstellungen` sind **nicht** typabhängig und dürfen nie fehlen.
+- Der Bereich `Inhalte` ist bei `content` heute ein Platzhalter; der Editor ersetzt ihn, ohne die
+  Menüstruktur zu ändern.
+- Die Reihenfolge innerhalb einer Gruppe ist die Reihenfolge der Tabellenzeilen.
 
-### 7.6 Übersicht `lost-found`
+### 7.4 Übersicht (für alle Typen, ein Raster)
 
-| Bereich  | Inhalt                                                                                                           |
-| -------- | ---------------------------------------------------------------------------------------------------------------- |
-| Kennzahl | große Zahl = **offene Fundmeldungen**, darunter `Meldungen insgesamt`, `letzte Meldung vor 2 Stunden` |
-| Liste    | letzte 5 Meldungen: Zeitpunkt, Kurztext, Status (`neu`, `beantwortet`, `erledigt`)                         |
-| Rechts   | Karte `Was Finder sehen`: Vorschau der öffentlichen Seite (ohne Telefonnummer)                                |
-| Aktionen | `Meldungen ansehen`, `Vorschau`, `Verlängern`, `Upgrade`                                                |
-| Free     | `Test endet in 2 Tagen`, danach `limited` + Löschhinweis; Chat erst ab Premium                              |
+Die Übersicht **liest** und **führt vor**; sie enthält **kein Eingabefeld** für Daten des TAGs.
+Aufbau von oben nach unten:
 
-### 7.7 Übersicht `dynamic-link`
+| Bereich | Inhalt | Bedingung |
+| --- | --- | --- |
+| Kennzahl | große Zahl + Label je Typ (7.4.1) | immer |
+| Metriken | Kennzahlen mit Wert (7.9) | immer |
+| Aktionskarte | typabhängige Aktionen (7.4.2) | immer |
+| Checkliste | `Vor dem Einsatz`, 3–4 Punkte, jeder mit Aktion | nur `event` |
+| Aktivität | Zeitverlauf (Stunde/Tag umschaltbar) | nur wenn Daten vorhanden |
+| Teilnahme / Meldungen | Punkteraster bzw. letzte Meldungen | `event` / `lost-found` |
+| **TAG-Speicher** | Werte, Balken, Warnung (7.7) | immer (7.7.2) |
 
-| Bereich  | Inhalt                                                                                             |
-| -------- | -------------------------------------------------------------------------------------------------- |
-| Kennzahl | große Zahl = **Tage bis Ablauf** (bzw. Countdown im Free), darunter Stufe + `gültig bis` |
-| Ziel-URL | Feld mit aktueller URL, `Ändern`, `zuletzt geändert am … · 2 von 30 Änderungen heute`     |
-| Prüfung | Hinweis bei ungültigem Ziel (kein HTTPS, intern, eigener Host) mit Grund                          |
-| Rechts   | Vorschau-Karte: Zielhost, Favicon-Platzhalter, `Vorschau öffnen`                                |
-| Aktionen | `Ziel ändern`, `Vorschau`, `Verlängern`, `Upgrade`                                       |
-| Free     | `Kein Download, Zielwechsel 3/Tag` + `Aktivieren ab 5 €`                                      |
+#### 7.4.1 Kennzahl je Typ
 
-### 7.8 Weitere Detailseiten
+| Typ | große Zahl | Badge |
+| --- | --- | --- |
+| `text` | Zeichen des Textes (`312 Zeichen`) | `Text aktiv` |
+| `redirect` | Tage bis Ablauf | `Weiterleitung aktiv` |
+| `content` | Anzahl Inhalte | `Inhalte online` |
+| `lost-found` | offene Meldungen | `Fundmeldungen` |
+| `event` | Tage bis zur Veranstaltung (negativ: `Tage seit dem Fest`) | `Fotos werden gesammelt` |
 
-| Seite             | Inhalt (aus Kapitel 12 übernommen, unverändert gültig)                                                                                                                                                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Inhalte`       | Blöcke (`Kopfbereich`, `Text`, `Galerie`, `Dokumente`, `Link`, `Verlauf`, `Hinweis`, `Kontakt`), Sichtbarkeit, Reihenfolge, Verlauf unveränderlich, Veröffentlichen als neue Revision                                                                              |
-| `Zugriff`       | Owner-PIN setzen/ändern; **Gastzugang (PIN)** mit **Sessiondauer** (1 h / 6 h / 24 h / 7 d / 30 d / 90 d, Default 30 d), Aktionen `Speichern & Gäste abmelden`, `PIN entfernen`; Freigabe (`Nur geteilte`/`Auch private`, 15 Min.), Liste der letzten Freigaben |
-| `Besitz`        | `Du besitzt diesen TAG.` + `TAG übergeben`, erzeugte Übergabe-PIN, angenommene Übergabe, Claim ausstehend                                                                                                                                                                      |
-| `Einstellungen` | Name, Untertitel, Art-Felder, Benachrichtigungen je Ereignis, Gefahrenzone (`TAG löschen` bei `draft` sofort)                                                                                                                                                                    |
-| `Dashboard`     | Kennzahlen als eigenes Deep-Link-Ziel (Alias auf die Übersicht, kein eigener Tab)                                                                                                                                                                                                |
+#### 7.4.2 Aktionen der Aktionskarte
 
-`Inhalte`, `Besitz`, `Einstellungen` und `Dashboard` zeigen bis zur Umsetzung eine
-**Platzhalter-Vorschau** mit TAG-ID, geplantem Umfang und Rückweg (`← Zum TAG`). Der Rahmen
-(Kopf, Hinweisbalken, Tabs) bleibt dabei sichtbar.
+| Typ | Aktionen |
+| --- | --- |
+| `text` | `Vorschau öffnen` · `Text bearbeiten` (→ `/settings#profil`) · `QR teilen` |
+| `redirect` | **`Ziel testen`** (öffnet das Ziel in neuem Tab, `noopener,noreferrer`) · `Ziel bearbeiten` (→ `/settings#profil`) · `QR teilen` |
+| `content` | `Inhalte bearbeiten` (→ `/content`) · `Vorschau öffnen` · `QR teilen` |
+| `lost-found` | `Meldungen ansehen` (→ `/reports`) · `Vorschau öffnen` · `QR teilen` |
+| `event` | `Album ansehen` · `Gästeseite öffnen` · `QR & Schilder` (→ `/qr`) · `Vorschau öffnen` |
+
+`Ziel testen` ist der **Test-Knopf** der Weiterleitung: Er prüft nicht nur die URL, sondern zeigt das
+Ergebnis. Ist das Ziel ungültig, ist der Knopf deaktiviert und ein Hinweis nennt den Grund (kein HTTPS,
+interner Host, leer).
+
+### 7.5 Einstellungen (der einzige Schreibort)
+
+Die Einstellungen bündeln **alle** Änderungen am TAG: **ein Formularblock** und **sechs
+Sofort-Aktionen**. Die Trennung ist verbindlich – was im Formular steht, wird erst mit `Speichern`
+wirksam; was eine Sofort-Aktion ist, wirkt nach ihrer eigenen Bestätigung sofort.
+
+| # | Block | Inhalt | Modus |
+| --- | --- | --- | --- |
+| 1 | **Profil** (`#profil`) | Name, Untertitel, Typtextfelder (7.5.1) | **Formular**: `Speichern` / `Verwerfen`, Verlassen-Dialog (7.6) |
+| 2 | **TAG-Typ** (`#typ`) | fünf Typkarten (Radiogruppe), aktueller Typ markiert, `Typ speichern` | Sofort-Aktion: bei Wechsel Dialog „Inhalte werden gelöscht“; Reset **und** neuer Typ in einem Vorgang, **kein** Zwischenschritt „undefiniert“ |
+| 3 | **Tarif & Laufzeit** (`#tarif`) | Tarif, `gültig bis`, Restlaufzeit, `Tarif ändern` | Sofort-Aktion: führt in den Kauf-/Upgrade-Weg (§8, §9) |
+| 4 | **Betrieb** (`#betrieb`) | Schalter `aktiv` / `inaktiv` | Sofort-Aktion mit Bestätigung; `inaktiv` ⇒ Scan `404` |
+| 5 | **Gastzugang** (`#zugang`) | Gäste-PIN setzen/ändern/entfernen + Sitzungsdauer | Sofort-Aktionen (bestehende Access-API) |
+| 6 | **Übergabe** (`#uebergabe`) | Besitzer, Übergabe-PIN erzeugen/anzeigen/widerrufen | Sofort-Aktionen (Claim-PIN) |
+| 7 | **Gefahrenzone** (`#gefahrenzone`) | `TAG löschen` | Sofort-Aktion; nur `draft` ohne Frist (§10.3) |
+
+Die Anker (`#profil`, `#typ`, `#tarif`, `#betrieb`, `#zugang`, `#uebergabe`, `#gefahrenzone`) sind
+Pflicht, weil Übersicht (7.4.2) und alte Pfade (7.2) darauf verlinken.
+
+#### 7.5.1 Profil: Felder je TAG-Typ
+
+| Typ | Feld | Art | Pflicht | Grenze / Regel |
+| --- | --- | --- | --- | --- |
+| alle | Name | Text | ja | 3–60 Zeichen |
+| alle | Untertitel | Text | nein | ≤ 80 Zeichen |
+| `text` | Text | Textarea | ja | 1–2048 Zeichen; `Initialtext wiederherstellen` (§2.1.1) |
+| `redirect` | Ziel-URL | URL | ja | nur `https:` oder `/info/…`, ≤ 2048, kein eigener Host |
+| `content` | Kategorie | Select | nein | `wartung`, `garantie`, `sammlung`, `sonstiges` |
+| `content` | Ort | Text | nein | ≤ 80 Zeichen |
+| `lost-found` | Rückgabehinweis | Textarea | ja | 10–300 Zeichen, ohne Telefonnummer |
+| `lost-found` | Kontaktweg | Select | ja | `form`, `email`, `phone` – **nie öffentlich** |
+| `event` | Datum | Datum | ja | ISO-Datum; beim Aktivieren nicht in der Vergangenheit |
+| `event` | Ort | Text | nein | ≤ 80 Zeichen |
+| `event` | Galerie | Select | nein | `now` (sofort), `after` (nach dem Fest) |
+| `event` | Gästebuch | Checkbox | nein | ab Premium; sonst mit Hinweis gesperrt |
+
+Regeln:
+
+- Die Feldliste ist **eine** Quelle für Oberfläche und Server; die Prüfung ist identisch (§11).
+- Beim Typwechsel werden nur die Felder des neuen Typs angeboten; Werte des alten Typs sind mit dem
+  Reset gelöscht (7.5, Block 2).
+- Pflichtfelder werden beim **Aktivieren** erzwungen; ein `draft` darf unvollständig sein (§6.3).
+- Der Typwechsel ist ein eigener Dialog mit zwei Schritten: Warnung („Inhalte, Dateien und Kennzahlen
+  dieses TAGs werden gelöscht“), danach Typwahl. Der Besitz und der Tarif bleiben erhalten.
+
+### 7.6 Speichern, Verwerfen, Verlassen
+
+- `Speichern` (primary) und `Verwerfen` (secondary) sind **nur bei Änderungen** aktiv; nach dem
+  Speichern zeigt eine Statuszeile `Gespeichert.` mit Uhrzeit.
+- Fehler erscheinen **am Feld** (`aria-describedby`) und einmal als Zusammenfassung über dem Formular;
+  der Fokus springt auf das erste fehlerhafte Feld.
+- Beim Verlassen mit ungespeicherten Änderungen (Menüpunkt, Brotkrumen, Browser-Zurück, Reload,
+  Tab-Schließen) erscheint der Dialog **„Änderungen verwerfen?“**:
+
+| Aktion | Wirkung |
+| --- | --- |
+| `Weiter bearbeiten` | Standardfokus; Dialog schließt, nichts wird gespeichert |
+| `Verwerfen` | Änderungen gehen verloren, die Navigation wird ausgeführt |
+| `Speichern und verlassen` | speichert und navigiert; bei Feldfehlern bleibt die Seite mit Fehlern stehen |
+
+- Der Dialog ist ein natives `<dialog>` (Top-Layer, Fokusfalle, `Esc` = `Weiter bearbeiten`).
+- **Kein** Dialog für Sofort-Aktionen: Sie sind nach ihrer Bestätigung abgeschlossen und erzeugen keinen
+  ungespeicherten Zustand.
+- **Kein** Dialog bei Links mit `target="_blank"` (`Vorschau`, `Ziel testen`): Der Zustand bleibt
+  erhalten, weil die Seite nicht verlassen wird.
+- Der Schutz gilt auch für den Bereichswechsel innerhalb der Detailansicht, nicht für das Verlassen der
+  Verwaltung insgesamt ohne Änderungen.
+
+### 7.7 TAG-Speicher
+
+Der TAG-Speicher ist die **unterste Karte der Übersicht** (7.4) und für **jeden** Typ vorhanden.
+
+| Element | Inhalt |
+| --- | --- |
+| Titel | `TAG-Speicher` |
+| Wert | `9 MB von 5 GB` (binär; eine Nachkommastelle ab 1 GB) |
+| Balken | Füllstand in Prozent; neutral, ab 80 % Warnfarbe, bei 100 % gesperrt |
+| Stand | `Stand 14:32` – Zeitpunkt der letzten Messung |
+| Aktion | `Speicher buchen` – nur wenn der Typ ein Kontingent hat und die Stufe es erlaubt |
+| Hinweis ab 80 % | „Der Speicher ist fast voll. Weitere Uploads können abgelehnt werden.“ |
+| Hinweis bei 100 % | „Keine Uploads mehr möglich, bis Speicher freigegeben oder gebucht ist.“ |
+
+#### 7.7.1 Quelle und Messung
+
+- Der Wert ist die **Summe der R2-Objekte** unter dem TAG-Präfix `content/v1/tags/<numeric>/`
+  (Inhalte, Medien, Quellrevisionen).
+- Gemessen wird serverseitig; das Ergebnis wird in `tag_quota_usage` (`bytes`, `limit_value`,
+  `checked_at`) zwischengespeichert, damit die Übersicht nicht bei jedem Aufruf den Bucket listet.
+- Die Grenze kommt aus `feature-config` + `tag_addons` (effektiv `min(Tag-Limit, Pool-Rest)`), nie aus
+  einer Konstante im Client.
+- D1-Zeilen zählen **nicht**: Sie sind vernachlässigbar klein (§10.1). Angezeigt wird ausschließlich
+  R2-Speicher.
+- Fehlt eine Messung, zeigt die Karte `wird gemessen …` statt einer erfundenen `0`.
+
+#### 7.7.2 Typen ohne Speicheranteil
+
+`text` und `redirect` belegen keinen R2-Speicher. Die Karte zeigt dann **keine `0 B`-Zeile**, sondern
+den Satz „Für diesen Typ wird kein Speicher belegt.“; der Balken entfällt.
+
+### 7.8 Bereiche mit Platzhalter
+
+Ein noch nicht gebauter Bereich bleibt erreichbar und erklärend: Eyebrow, Titel, Umfang (3–5
+Stichpunkte), Etappe und Rückweg `← Zum TAG`. Kopf und Menü bleiben sichtbar (7.2); es wird nichts
+geladen und nichts gespeichert.
+
+| Bereich | Typ | Stand | Inhalt, sobald gebaut |
+| --- | --- | --- | --- |
+| `Inhalte` | `content` | Platzhalter | Blöcke, Reihenfolge, Veröffentlichen |
+| `Meldungen` | `lost-found` | geplant | Fundmeldungen mit Status |
+| `Album`, `Downloads` | `event` | geplant | Galerie, Originale |
+| `Gästeseiten`, `QR & Schilder`, `Live-Wand` | `event` | geplant | Gästesicht, Druckvorlagen, Wand |
+| `Moderation` | `event` | geplant | Beiträge prüfen |
 
 ### 7.9 Kennzahlen: Definition und Herkunft
 
@@ -894,26 +1024,36 @@ Alle Kennzahlen kommen aus **einer** Antwort `GET /api/v1/tags/{tagId}/dashboard
 nicht sieben Anfragen stellt. Fehlt ein Wert (z. B. Verlauf nicht genutzt), wird die Karte
 **ausgeblendet**, nicht leer angezeigt.
 
-| Kennzahl                                           | Bedeutung                                               | Quelle                              |
-| -------------------------------------------------- | ------------------------------------------------------- | ----------------------------------- |
-| `days_to_expiry`                                 | Tage bis `valid_until` (negativ nach Ablauf)          | `tag_entitlements`                |
-| `days_to_event`                                  | Tage bis zum Veranstaltungsdatum                        | `tag_stats`                       |
-| `open_reports` / `reports_total`               | offene bzw. alle Fundmeldungen                          | `lost_found_reports`              |
-| `media_count`, `photos`, `videos`, `audio` | Inhalte nach Typ                                        | `tag_content_items`               |
-| `storage_bytes`                                  | **TAG-Speicher** belegt                           | `tag_quota_usage`                 |
-| `storage_limit_bytes`                            | Grenze der Stufe + aktive Erweiterungen                 | `feature-config` + `tag_addons` |
-| `views_7d`                                       | Zugriffe der letzten 7 Tage, datensparsam               | `tag_views_daily`                 |
-| `participants`                                   | Geräte/Personen, die etwas beigetragen haben           | `tag_stats`                       |
-| `quota`                                          | je Feature `used`/`limit` (`120 von 200 Bildern`) | `tag_quota_usage`                 |
+| Kennzahl | Bedeutung | Quelle |
+| --- | --- | --- |
+| `status` | Routing-Status inkl. `deactivated` | `tag_routing.status` |
+| `days_to_expiry` | Tage bis `valid_until` (negativ nach Ablauf) | `tag_entitlements` |
+| `days_to_event` | Tage bis zum Veranstaltungsdatum | `tag_details` (JSON), `tag_stats` |
+| `text_chars` | Zeichen des Textes (nur `text`) | `tag_routing.tag_text` |
+| `target_host` | Host des Weiterleitungsziels (nur `redirect`, ohne Pfad/Query) | `tag_routing.tag_text` |
+| `open_reports` / `reports_total` | offene bzw. alle Fundmeldungen | `lost_found_reports` |
+| `media_count`, `photos`, `videos`, `audio` | Inhalte nach Typ | `tag_stats`, `tag_content_items` |
+| `storage_bytes` | belegter R2-Speicher | `tag_quota_usage.bytes` (Messung 7.7.1) |
+| `storage_limit_bytes` | Grenze der Stufe + aktive Erweiterungen | `feature-config` + `tag_addons` |
+| `storage_checked_at` | Zeitpunkt der letzten Speichermessung | `tag_quota_usage.checked_at` |
+| `views_7d` | Zugriffe der letzten 7 Tage, datensparsam | `tag_views_daily` |
+| `participants` | Geräte/Personen, die etwas beigetragen haben | `tag_stats` |
+| `quota` | je Feature `used`/`limit` (`120 von 200 Bildern`) | `tag_quota_usage` |
 
----
+Regeln:
+
+- **Keine erfundenen Zahlen:** Fehlt ein Wert, wird die Karte ausgeblendet; ist eine Messung
+  ausstehend, steht `wird gemessen …` (7.7.1).
+- Der **TAG-Speicher** (7.7) ist die einzige Kennzahl, die zusätzlich als eigene Karte erscheint.
+- Kennzahlen sind **lesend**; sie werden nie im Bereich selbst geändert.
 
 ## 8. Tarife – eine Datenquelle, eine Optik, mehrere Orte
 
-Tarife erscheinen an **vier** Stellen: Startseite (`/de/`, Preisleiter S12), Unterseite
-`/de/preise`, TAG-App `/tarife` und TAG-App Assistent Schritt 3. Dazu kommen Upgrade- und
-Verlängerungsdialoge. Diese Vielfalt ist der Grund für eine gemeinsame, testbare Lösung statt
-kopierter Tabellen.
+Tarife erscheinen an **drei** Stellen: Startseite (`/de/`, Preisleiter S12), Unterseite
+`/de/preise` und TAG-App `/tarife`. Dazu kommen Upgrade- und Verlängerungsdialoge. Diese Vielfalt ist
+der Grund für eine gemeinsame, testbare Lösung statt kopierter Tabellen.
+
+Seit **1.24** wird der Tarif **am Konto** gewählt, nicht im Anlegefluss (§8.1.1).
 
 ### 8.1 Führende Quelle und Datenvertrag
 
@@ -960,12 +1100,28 @@ cache-control: public, max-age=300, stale-while-revalidate=3600
 - Fehlt ein KV-Dokument oder ist es ungültig: `503 config_invalid`. Es gibt **keine**
   Default-Preise, weder in der API noch im Build (Matrix 5.5).
 
+#### 8.1.1 Tarifquelle: das Konto, nicht der TAG
+
+Bis auf Weiteres wird der Tarif **am Konto** gewählt (beim Login der TAG-App), nicht je TAG.
+
+| Ebene | Feld | Wirkung |
+| --- | --- | --- |
+| Konto | `tag_accounts.plan` (`free`/`premium`) | Quelle für **neue** TAGs |
+| TAG | `tag_routing.tier` | beim Anlegen aus dem Konto **kopiert**, danach eigenständig |
+
+- Beim Anlegen leitet der Server `tier` aus dem Konto ab (`free` → `free`, `premium` → `premium`);
+  der Client sendet **keinen** Tarif (§6.2).
+- Tarife auf **TAG-Ebene** (Upgrade, Verlängerung, Add-ons) folgen später; §7.5 (Block „Tarif &
+  Laufzeit“) und §8.6 bleiben die Stellen dafür.
+- Ein Wechsel des Konto-Tarifs wirkt auf **neue** TAGs; bestehende behalten ihren Tarif
+  (Bestandsschutz, §10.2).
+
 ### 8.2 Drei Darstellungen, ein Modell
 
 | Darstellung                  | Ort                                             | Form                                             | Daten                 |
 | ---------------------------- | ----------------------------------------------- | ------------------------------------------------ | --------------------- |
 | **Leiste**             | Startseite S12                                  | sechs Karten nebeneinander, kompakt, ohne Matrix | `tiers`             |
-| **Karten mit Auswahl** | Assistent Schritt 3, `/tarife`                | Karten mit Feature-Liste und Auswahlzustand      | `tiers` (gefiltert) |
+| **Karten mit Auswahl** | `/tarife` (Konto-Tarif wählen)                | Karten mit Feature-Liste und Auswahlzustand      | `tiers` (gefiltert) |
 | **Matrix**             | `/de/preise`, `Alle Funktionen vergleichen` | Tabelle Feature × Stufe, horizontal scrollbar   | `matrix`            |
 
 Alle drei zeigen **denselben** Inhalt: gleiche Stufen, gleiche Preise, gleiche Feature-Texte. Das
@@ -1048,15 +1204,14 @@ Renderer ab, schlägt der Test in **beiden** Apps fehl.
 
 | Ausgangspunkt                          | Klick auf einen Tarif        | Ergebnis                                                                                                  |
 | -------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Startseite `/de/` (nicht angemeldet) | `TAG anlegen` in der Karte | `/auth/start?returnTo=/tags/new?art=<art>&tier=<tier>&step=details` → Anmeldung → Assistent Schritt 2 |
+| Startseite `/de/` (nicht angemeldet) | `TAG anlegen` in der Karte | `/auth/start?returnTo=/tags/new` → Anmeldung → Anlegen (§6.1) |
 | Unterseite `/de/preise`              | `TAG anlegen`              | derselbe Weg                                                                                              |
-| TAG-App `/tarife` (angemeldet)       | `Nimm <Stufe>`             | `/accounts/tags/new?tier=<tier>`, Schritt 1 mit vorbelegter Stufe                                                |
-| Assistent Schritt 3                    | Karte wählen                | weiter zu Schritt 4                                                                                       |
-| TAG-Detail (Upgrade)                   | `Upgrade`                  | `/accounts/tags/{tagId}/settings#tarif` mit Differenzpreis                                                       |
+| TAG-App `/tarife` (angemeldet)       | `Tarif wählen`             | setzt den **Konto-Tarif** (§8.1.1); neue TAGs erben ihn                                                  |
+| TAG-Detail (Upgrade)                   | `Upgrade`                  | `/accounts/tags/{tagId}/settings#tarif` mit Differenzpreis (ab T19)                                             |
 | TAG-Detail (Verlängerung)             | `Verlängern`              | Dialog `+36 Monate` mit Kulanzhinweis                                                                   |
 
-Die Kette ist damit geschlossen: **Tarif ansehen → anmelden → im Assistenten an der richtigen
-Stelle stehen → TAG erstellen → bezahlen.** Es gibt keinen Tarif-Klick, der „nur" eine Info-Seite
+Die Kette ist damit geschlossen: **Tarif ansehen → anmelden → Tarif im Konto wählen → TAG anlegen
+(ein Schritt) → bei bezahltem Konto bezahlen.** Es gibt keinen Tarif-Klick, der „nur" eine Info-Seite
 öffnet.
 
 ### 8.7 Preise pflegen
@@ -1075,11 +1230,12 @@ angezeigten Preis. Deshalb ist das Deploy-Gate aus 8.4 Pflicht, nicht Komfort.
 
 ## 9. Checkout und Bezahlung (Staging simuliert)
 
-### 9.1 Ablauf nach `TAG erstellen`
+### 9.1 Ablauf nach `TAG anlegen`
 
 ```text
-Schritt 4  "TAG erstellen"
-  -> POST /api/v1/tags            { art, name, region?, details }   -> 201 { tagId, status }
+"TAG anlegen"
+  -> POST /api/v1/tags            { name? }   -> 201 { tagId, tagType, status, tier, tagText }
+     |  Ausgabe-Range -> counter -> Codec-Encode -> tagId, Starttyp aus der Range (§6.2)
      |  status = draft (bezahlt) | active (Free, Slot frei) | dormant (Slot belegt)
      +-> Free aktiv:        Ergebnis "Dein TAG ist aktiv" + QR
      +-> Free Slot belegt:  Ergebnis "wartet auf Test-Slot" (dormant)
@@ -1132,10 +1288,13 @@ aktuelle Arbeitsstand der Matrix und ausdrücklich **Konfiguration**.
 
 | TAG-Art           | Free-Test                  | Bezahlt ab     | Free-Grenzen                                       | Nach dem Test                             |
 | ----------------- | -------------------------- | -------------- | -------------------------------------------------- | ----------------------------------------- |
-| `dynamic-link`  | 14 Tage (Vorschlag 7 Tage) | Starter 5 €   | 1 Ziel, 3 Wechsel/Tag, kein Download               | `limited` → Deaktivierung → Löschung |
+| `redirect`      | 14 Tage (Vorschlag 7 Tage) | Starter 5 €   | 1 Ziel, 3 Wechsel/Tag, kein Download               | `limited` → Deaktivierung → Löschung |
 | `lost-found`    | 3 Tage                     | Starter 5 €   | 5 Meldungen/Tag, kein Chat                         | `limited` → Deaktivierung → Löschung |
-| `content-vault` | 14 Tage                    | Standard 10 € | 3 Blöcke, 30 Bilder / 100 MB, keine Dokumente     | `limited` → Löschung nach Frist       |
+| `content`       | 14 Tage                    | Standard 10 € | 3 Blöcke, 30 Bilder / 100 MB, keine Dokumente     | `limited` → Löschung nach Frist       |
 | `event`         | 30 Tage                    | Standard 10 € | 20 Bilder / 100 MB, Video ≤ 30 s, kein Gästebuch | `limited` → Löschung nach Frist       |
+
+`text` folgt der Zeile von `redirect` (Starter 5 €, 3 Änderungen/Tag, kein Download) – es hat keine
+eigene Laufzeitmatrix, weil es denselben Kanal nutzt und keinen R2-Speicher belegt (§7.7.2).
 
 ### 10.2 Zustände und was die App zeigt
 
@@ -1192,11 +1351,11 @@ Neu für die Verwaltung:
 | Methode + Pfad                              | Zweck                                                                                                                                              | Auth                          |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | `GET /api/v1/tags`                        | eigene TAGs: `?q=&sort=&status=&art=&region=&free=&cursor=&limit=`; Antwort `{ items[], counts{}, nextCursor }`                                | Bearer                        |
-| `POST /api/v1/tags`                       | TAG anlegen: `{ art, name, subtitle?, details{}, ownerPin? }`                                                                                    | Bearer                        |
+| `POST /api/v1/tags`                       | TAG anlegen: `{ name? }`; TAG-ID aus der Ausgabe-Range (Counter + Codec-Encode), Starttyp aus `tag_ranges.tag_type` (§2.1.2), `tier` aus dem Konto (§8.1.1)                                                                                    | Bearer                        |
 | `GET /api/v1/tags/issuance`               | Verfügbarkeit prüfen (Art, Block, Test-Slot, Kontingent) – ohne Nebenwirkung                                                                    | Bearer                        |
 | `GET /api/v1/tags/{tagId}`                | Kopf und Eckdaten eines TAGs                                                                                                                       | Bearer                        |
-| `PATCH /api/v1/tags/{tagId}`              | Name, Untertitel, Art-Felder ändern                                                                                                               | Bearer                        |
-| `GET /api/v1/tags/{tagId}/dashboard`      | Kennzahlen der Übersicht (7.9)                                                                                                                    | Bearer                        |
+| `PATCH /api/v1/tags/{tagId}`              | Name, Untertitel, Typtextfelder (`details` wird zusammengeführt) und `tagText` ändern                                                                                                               | Bearer                        |
+| `GET /api/v1/tags/{tagId}/dashboard`      | Kennzahlen der Übersicht inkl. TAG-Speicher (7.9)                                                                                                                    | Bearer                        |
 | `DELETE /api/v1/tags/{tagId}`             | nur `draft` sofort; sonst `409 tag_not_deletable`                                                                                              | Bearer                        |
 | `GET /api/v1/tariffs`                     | Tarifprojektion aus KV (`?art=&schema=`)                                                                                                         | öffentlich, cachebar         |
 | `POST /api/v1/tags/{tagId}/purchase`      | Intent anlegen (`tier`, `upgrade`, `renewal`, `addon`)                                                                                     | Bearer                        |
@@ -1212,6 +1371,21 @@ Neu für die Verwaltung:
 | `GET /api/v1/me/collections/scans` | Sammlung des Kontos: `{ items: [{ id, url, addedAt, tagId?, reachable? }], used, limit }`, `addedAt DESC` (3.7) | Bearer |
 | `POST /api/v1/me/collections/scans` | `{ url, addedAt? }` → `{ id, url, addedAt, created }`; **keine URL-Prüfung**, 1…255 Zeichen, idempotent je `(Konto, URL)`, `400 invalid_entry`, `409 limit_reached` ab 500 | Bearer |
 | `DELETE /api/v1/me/collections/scans/{id}` | Eintrag entfernen (`{ id, removed }`, idempotent, nur eigenes Konto) | Bearer |
+
+**Detailansicht (7.5) – Endpunkte für die Sofort-Aktionen:**
+
+| Methode + Pfad | Zweck | Auth |
+| --- | --- | --- |
+| `PUT /api/v1/tags/{tagId}/type` | Typ setzen; **Wechsel** nur mit `{ tagType, reset: true }`, sonst `409 reset_required` | Bearer |
+| `POST /api/v1/tags/{tagId}/type/reset` | Inhalte/Dateien löschen und auf `text` mit Initialtext zurücksetzen (§2.1.1) | Bearer |
+| `PUT /api/v1/tags/{tagId}/status` | `{ status: "active" }` bzw. `{ status: "deactivated" }`; Owner darf nur diese zwei Werte | Bearer |
+| `GET /api/v1/tags/{tagId}/claim-pin` | Übergabe-PIN: `{ configured, expiresAt }` – **nie** die PIN selbst | Bearer |
+| `PUT /api/v1/tags/{tagId}/claim-pin` | Übergabe-PIN erzeugen/ersetzen (`{ pin?, expiresInDays? }`); Klartext **einmalig** in der Antwort | Bearer |
+| `DELETE /api/v1/tags/{tagId}/claim-pin` | Übergabe-PIN widerrufen | Bearer |
+
+Regeln: `status` ist die einzige frei schaltbare Zustandsachse des Owners; `suspended` und
+`deletion_pending` bleiben Administration. Ein Wechsel auf `deactivated` wirkt sofort – der Edge-Router
+antwortet neutral `404`, die TAG-App zeigt den Zustand `inaktiv` (§5.1).
 
 **Sitzungen des Gastzugangs (verbindlich):**
 
@@ -1266,12 +1440,12 @@ System of Record ein – sie nutzt die Tabellen aus dem Anhang der Plattform-Spe
 
 | Tabelle                                         | Verwendung hier                                                                                                                                                                              |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tag_routing`                                 | `tagId`, Art/Preset, Region, Status – Grundlage jeder Liste                                                                                                                               |
+| `tag_routing`                                 | `tagId`, `tag_type` (Registry, **fachlich nie NULL**), Region, Status inkl. `deactivated` – Grundlage jeder Liste                                                                                                                               |
 | `tag_issuance`, `tag_issuance_counter`      | Ausgabequelle, Blockzähler                                                                                                                                                                  |
 | `tag_ownership`, `ownership_events`         | Besitzer, Übergabe, Claim                                                                                                                                                                   |
 | `tag_entitlements`                            | Stufe, `valid_from`, `valid_until`, `config_version`, `renewal_count`                                                                                                                |
 | `tag_addons`                                  | Erweiterungen (`+10 GB`, `+36 Monate`, `Event-Boost`)                                                                                                                                  |
-| `tag_quota_usage`                             | Zähler und Bytes je Feature (**TAG-Speicher**)                                                                                                                                        |
+| `tag_quota_usage`                             | Zähler und Bytes je Feature (**TAG-Speicher**) plus `checked_at` (Zeitpunkt der letzten R2-Messung, 7.7.1)                                                                                                                                        |
 | `tag_test_slots`                              | der eine aktive Free-Slot je Konto                                                                                                                                                           |
 | `tag_stats`, `tag_views_daily`              | Kennzahlen der Übersicht                                                                                                                                                                    |
 | `payment_intents`, `payment_events`         | Belege, Simulation, Idempotenz                                                                                                                                                               |
@@ -1284,10 +1458,42 @@ System of Record ein – sie nutzt die Tabellen aus dem Anhang der Plattform-Spe
 | `lost_found_reports`                          | Meldungen (bestehend)                                                                                                                                                                        |
 | `notification_outbox`, `push_subscriptions` | Benachrichtigungen (bestehend)                                                                                                                                                               |
 
+Ergänzend für Detailansicht, Typen und Übergabe (7.3–7.7):
+
+| Tabelle | Verwendung hier |
+| --- | --- |
+| `tag_types` | Registry der TAG-Typen: `label`, `family`, `render_kind`, `panel_set`, `feature_key`, `sort_order` (§2.1) |
+| `tag_ranges` | Range-Registry: `range_type` (Vertriebsart), `tag_type` (**Starttyp**, §2.1.2), `start`/`end` (dekodierte Werte), `counter` (§12.1) |
+| `tag_claim_credentials` | Übergabe-/Claim-PIN (`claim_pin_hash`, `pin_version`, `status`, `expires_at`) – Klartext wird **nie** gespeichert |
+| `tag_quota_usage.checked_at` | Zeitpunkt der letzten Speichermessung (7.7.1) |
+
+**Bestand (Migration):** TAGs mit `tag_type IS NULL` werden auf `text` gesetzt und erhalten den
+Initialtext (§2.1.1), sofern `tag_text` leer ist. Danach ist `tag_type` fachlich **nie** NULL (§2.1, Regel 1).
+
+#### 12.1 Range-Zähler (`tag_ranges.counter`)
+
+Ein Zähler, zwei Bedeutungen – abhängig von `range_type`:
+
+| `range_type` | Bedeutung von `counter` | Grenze |
+| --- | --- | --- |
+| `free`, `issuance` | Anzahl **ausgegebener** IDs = Offset für die nächste ID | `counter < end − start + 1` |
+| `claimable` | Anzahl **geclaimter** TAGs (Statistik, keine ID-Vergabe) | keine |
+| `test` | unbenutzt (`0`) | – |
+
+- **Atomare Vergabe:** `UPDATE tag_ranges SET counter = counter + 1 … WHERE counter < limit RETURNING counter`
+  → `offset = counter − 1`; kein Datensatz ⇒ `409 range_exhausted`.
+- **Claim** erhöht `counter` im **selben** `batch()` wie `tag_routing`/`tag_ownership` – Claim und Zähler
+  oder nichts.
+- `counter` ist **nie** über die API setzbar (nur lesbar): `used = counter`,
+  `remaining = (end − start + 1) − counter`.
+- **Eine Range hat genau eine Rolle** – `free`/`issuance` vergeben, `claimable` wird geclaimt, `test` ist
+  ein Anker. Sonst wäre der eine Zähler mehrdeutig.
+- **Backfill** bei der Migration: `counter` = Anzahl der `tag_routing`-Zeilen mit dieser `claim_range_id`.
+
 Neue KV-Dokumente (Konfiguration, keine Zustände): `price-tiers`, `feature-config`, `addons`,
 `issuance-blocks` – alle bereits in der Matrix definiert. **Kein** KV-Eintrag pro TAG.
 
-Clientseitig (nur Anzeigezustand): `myqr24.session`, `myqr24.pkce`, `myqr24.draft.<art>`,
+Clientseitig (nur Anzeigezustand): `myqr24.session`, `myqr24.pkce`,
 `myqr24.ui.tags`, `myqr24.scanner.prefs.v1`, `myqr24.scanner.pending` (nur während eines Logins),
 IndexedDB `myqr24.tags` mit den Stores `scans` (Scanlist, 3.6) und `captures` (Link/Text/WLAN, 3.9) –
 **nur Metadaten**, keine Inhalte, keine Tokens, keine WLAN-Passwörter. Die Account-Sammlung (3.7) wird
@@ -1392,7 +1598,7 @@ Seitenleiste; sie wandert in die Fußzeile.
 | **T1 – Rahmen**      | Seitenleiste (Desktop + Drawer), Routen, Auth-Gate, PKCE-Handoff mit `returnTo`, Sitzungsspeicher                                   | Navigation und Anmeldung stehen; alle Menüpunkte erreichbar | account-app (vorhanden)        |
 | **T2 – Tarife**      | `GET /api/v1/tariffs`, `@myqr24/tariff-model`, `tariff.css`, Renderer A (Startseite) und B (TAG-App), Vertragstest, Deploy-Gate | eine Preisquelle, zwei Apps, gleiche Optik                   | T1                             |
 | **T3 – Meine Tags**  | `GET /api/v1/tags`, Gruppen, Suche/Sortierung/Filter, Kachel, Zustände                                                             | `/accounts/tags` vollständig                                       | T1                             |
-| **T4 – Assistent**   | `/accounts/tags/new` mit vier Schritten je TAG-Art, `POST /api/v1/tags`, Entwurf                                                           | TAG anlegen inklusive Fehlerfällen                          | T2, T3                         |
+| **T4 – Anlegen**     | `/accounts/tags/new`: **ein** Schritt, `POST /api/v1/tags` ohne Typ/Tarif, TAG-ID aus der Ausgabe-Range (§2.1.2)                        | TAG anlegen inklusive Fehlerfällen                          | T2, T3                         |
 | **T5 – Detail**      | Kopf, Unter-Navigation, Übersichten je Art, `GET /api/v1/tags/{id}/dashboard`                                                      | TAG-Detail vollständig                                      | T3, T4                         |
 | **T6 – Checkout**    | `purchase`, `/staging/checkout`, Zustände `draft`/`pending`, `/accounts/payments`                                                  | kostenpflichtiger TAG live                                   | T4, Zahlungsmodell (vorhanden) |
 | **T7 – Feinschliff** | Benachrichtigungen, `/accounts/configurations`, Barrierefreiheit, Lasttest, Doku                                                              | abnahmefähig                                                | T1–T6                         |
@@ -1410,27 +1616,27 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-02 | Auf dem Gerät wird die Seitenleiste zum Drawer (`<dialog>`, `Esc`, Fokusfalle)                                                                                                                                                                                                         | manuell + a11y  |
 | AC-TAG-03 | `/accounts/tags` ohne Sitzung leitet auf die Anmeldung um und kehrt danach **an dieselbe Stelle** zurück                                                                                                                                                                                    | E2E             |
 | AC-TAG-04 | `returnTo` mit absoluter URL oder fremdem Host wird abgewiesen (`invalid_return_to`)                                                                                                                                                                                                    | Unit + E2E      |
-| AC-TAG-05 | `TAG erstellen` führt ohne Anmeldung **nie** zur Ausgabe; jeder Weg endet in der Anmeldung                                                                                                                                                                                         | E2E             |
-| AC-TAG-06 | Nach der Anmeldung aus `?art=event&tier=comfort` steht der Assistent auf Schritt 2 mit vorbelegter Art und Stufe                                                                                                                                                                          | E2E             |
+| AC-TAG-05 | `TAG anlegen` führt ohne Anmeldung **nie** zur Ausgabe; jeder Weg endet in der Anmeldung | E2E |
+| AC-TAG-06 | Nach der Anmeldung aus `returnTo=/accounts/tags/new` landet der Nutzer direkt im Anlege-Schritt (§6.1) | E2E |
 | AC-TAG-07 | Gruppen sind nach Zustand geordnet; Zähler stimmen mit den Zeilen überein; leere Gruppen fehlen                                                                                                                                                                                           | E2E             |
 | AC-TAG-08 | Suche nach Name und `tagId` filtert serverseitig, 300 ms entprellt, im URL-Zustand sichtbar                                                                                                                                                                                               | E2E             |
 | AC-TAG-09 | Sortierung wirkt innerhalb der Gruppen, nie über sie hinweg                                                                                                                                                                                                                                | E2E             |
 | AC-TAG-10 | Kachel zeigt 3 Thumbnails oder das Art-Icon; Status ist Text, nicht nur Farbe                                                                                                                                                                                                               | UI-Test         |
 | AC-TAG-11 | Ein TAG mit `draft` erscheint unter `ENTWURF` und zeigt `Zahlung abschließen` statt `Öffnen`                                                                                                                                                                                      | UI-Test         |
-| AC-TAG-12 | Der Assistent hat immer vier Schritte in der Reihenfolge Typ → Details → Tarif → Prüfen                                                                                                                                                                                                 | UI-Test         |
-| AC-TAG-13 | Schritt 1 zeigt genau die vier TAG-Arten mit Bild, Titel, Untertitel und Preishinweis aus der Konfiguration                                                                                                                                                                                 | UI-Test         |
-| AC-TAG-14 | Schritt 2 verlangt je Art die Pflichtfelder aus 6.3 und blockiert `Weiter` mit Feldfehler                                                                                                                                                                                                 | Unit + UI       |
-| AC-TAG-15 | Schritt 3 zeigt nur Stufen `>= minTier` der Art plus Free; die empfohlene Karte ist markiert                                                                                                                                                                                              | UI-Test         |
-| AC-TAG-16 | Schritt 4 zeigt Zusammenfassung inklusive Region, Laufzeit, Danach-Regel und `tagId`-Vorschau                                                                                                                                                                                             | UI-Test         |
-| AC-TAG-17 | `TAG erstellen` ohne Zahlung erzeugt `draft` (nicht öffentlich), Free erzeugt `active` oder `dormant`                                                                                                                                                                              | E2E             |
-| AC-TAG-18 | Jeder Fehler aus 6.7 lässt den Assistenten auf dem betroffenen Schritt mit unveränderten Eingaben                                                                                                                                                                                         | E2E             |
-| AC-TAG-19 | Entwurf überlebt ein Neuladen (`localStorage`) und ist verwerfbar                                                                                                                                                                                                                        | UI-Test         |
+| AC-TAG-12 | Das Anlegen ist **ein** Schritt; Typ und Tarif sind nicht wählbar (§6.1) | UI-Test |
+| AC-TAG-13 | Der Starttyp des neuen TAGs entspricht `tag_ranges.tag_type` der Ausgabe-Range; eine fehlende Range verhindert das Anlegen (§2.1.2) | API-Test |
+| AC-TAG-14 | Die TAG-ID entsteht aus `start + offset` per Codec-Encode; bei erschöpfter Range `409 range_exhausted` (§12.1) | API-Test |
+| AC-TAG-15 | Der `tier` des neuen TAGs entspricht dem Konto-Plan; der Client kann keinen Tarif setzen (§8.1.1) | API-Test |
+| AC-TAG-16 | Nach dem Anlegen liefert die Antwort `tagId`, `tagType`, `status`, `tier`, `tagText`, und die Oberfläche öffnet die Einstellungen | UI-Test |
+| AC-TAG-17 | `TAG anlegen` ohne Zahlung erzeugt `draft` (nicht öffentlich), Free erzeugt `active` oder `dormant` | E2E |
+| AC-TAG-18 | Jeder Fehler aus §6.3 lässt die Anlege-Seite mit unveränderten Eingaben stehen; es entsteht kein halber TAG | E2E |
+| AC-TAG-19 | Kein Client-Entwurf: Anlegen hat keinen Zustand, der ein Neuladen überleben müsste (§6.1) | UI-Test |
 | AC-TAG-20 | TAG-Detail zeigt Kennzahl, Metriken, Medienblock, Checkliste und **TAG-Speicher** je Art                                                                                                                                                                                              | UI-Test         |
 | AC-TAG-21 | Unter-Navigation blendet nicht zutreffende Punkte aus (`Freigaben` unter Premium)                                                                                                                                                                                                         | UI-Test         |
 | AC-TAG-22 | Alle Kennzahlen kommen aus **einer** Dashboard-Antwort                                                                                                                                                                                                                                | Netzwerk-Test   |
 | AC-TAG-23 | Speicherbalken färbt ab 80 % und markiert 100 %, Zahl immer als Text                                                                                                                                                                                                                       | UI-Test         |
-| AC-TAG-24 | Klick auf einen Tarif in `/tarife` führt angemeldet zu `/accounts/tags/new` mit vorbelegter Stufe                                                                                                                                                                                               | E2E             |
-| AC-TAG-25 | Klick auf einen Tarif auf der Startseite (nicht angemeldet) führt nach der Anmeldung auf Schritt 2 des Assistenten                                                                                                                                                                         | E2E             |
+| AC-TAG-24 | Klick auf einen Tarif in `/tarife` setzt den **Konto-Tarif**; ein anschließendes Anlegen erbt ihn (§8.1.1) | E2E |
+| AC-TAG-25 | Klick auf einen Tarif auf der Startseite (nicht angemeldet) führt nach der Anmeldung in den Anlege-Schritt (§6.1) | E2E |
 | AC-TAG-26 | Startseite und TAG-App zeigen für dasselbe `configVersion` identische Stufen, Preise, Laufzeiten und Feature-Texte                                                                                                                                                                       | Vertragstest    |
 | AC-TAG-27 | Die Preisleiter der Startseite ist **ohne JavaScript** vollständig lesbar                                                                                                                                                                                                            | noscript-Test   |
 | AC-TAG-28 | Fehlt die Tarif-Konfiguration, bricht der Build ab bzw. antwortet die API `503 config_invalid` – keine Default-Preise                                                                                                                                                                    | Build-Test      |
@@ -1441,9 +1647,9 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-33 | Löschhinweise erscheinen 14 Tage vorher und sind nicht clientseitig abgeleitet (Serverzustand)                                                                                                                                                                                             | API-Test        |
 | AC-TAG-34 | Fremdes TAG liefert `404` ohne Existenzhinweis; `GET /api/v1/tags` filtert strikt auf `account_sub`                                                                                                                                                                                   | API-Test        |
 | AC-TAG-35 | Verwaltungsantworten tragen `cache-control: no-store`, `/api/v1/tariffs` ist cachebar                                                                                                                                                                                                   | API-Test        |
-| AC-TAG-36 | Sitzung abgelaufen mitten im Assistenten: Hinweis, `Erneut anmelden`, Rückkehr mit erhaltenen Eingaben                                                                                                                                                                                   | E2E             |
-| AC-TAG-37 | 1.000 TAGs im Konto: Liste p95 < 300 ms, Pagination 20                                                                                                                                                                                                                                      | Lasttest        |
-| AC-TAG-38 | Tastaturbedienung: Seitenleiste, Assistent, Filter und Gruppen ohne Maus                                                                                                                                                                                                                    | manuell + a11y  |
+| AC-TAG-36 | Sitzung abgelaufen mitten in den Einstellungen: Hinweis, `Erneut anmelden`, Rückkehr mit erhaltenen Eingaben | E2E |
+| AC-TAG-37 | 1.000 TAGs im Konto: Liste p95 < 300 ms, Pagination 20 | Lasttest |
+| AC-TAG-38 | Tastaturbedienung: Seitenleiste, Detailmenü, Einstellungen, Filter und Gruppen ohne Maus | manuell + a11y |
 | AC-TAG-39 | Mobile Ansicht ohne horizontales Scrollen, Touch-Ziele ≥ 44 px                                                                                                                                                                                                                             | manuell         |
 | AC-TAG-40 | Gespeicherte Scans erscheinen unter `/scanlist` als „nur auf diesem Gerät", ohne Inhalte und ohne Tokens, und sind nicht bearbeitbar                                                                                                                                                    | E2E             |
 | AC-TAG-41 | `/scanlist` sortiert nach Datum (`lastOpenedAt` absteigend, Fallback `scannedAt`) und gruppiert nach Features in fester Reihenfolge (`vault` → `lost-found` → `guestbook` → `check-in`; erstes Feature gewinnt)                                                            | UI-Test         |
@@ -1473,6 +1679,28 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | AC-TAG-65 | TAG-Kopf (Name, Kennung, Status, Region, Stufe), Status-Hinweis und Tab-Leiste bleiben auf **allen** TAG-Bereichen sichtbar; die Tabs sind Links mit `aria-current="page"`, die Leiste ist sticky, `/preview` zeigt keine Tabs. Die Übersicht enthält nur die Struktur-Panels | Unit-Test (`TagLayout`, `TagOverview`) + Sichtprüfung |
 | AC-TAG-66 | Die öffentliche Kopfzeile zeigt `Meine Tags` (Link auf `/accounts/tags`) auf allen öffentlichen Seiten **außer** `/tag/{tagId}`; ohne Sitzung führt der Klick über die Guard-Route in die Anmeldung mit `returnTo`, mit Sitzung direkt in die Verwaltung. Die E-Mail bleibt Text, `Abmelden` bleibt | Unit-Test (`PublicHeader`) + Sichtprüfung |
 | AC-TAG-67 | `Abmelden` aus der Verwaltung navigiert **zuerst** mit `SIGN_OUT_STATE` auf `/`; dort führt `SignOutOnHome` das `signOut()` in einem Layout-Effekt aus (vor dem Paint), sodass die Kopfzeile sofort „Anmelden" zeigt und die `/accounts`-Guard-Route nie `/auth/start` mit IdP-Weiterleitung rendert | Unit-Test (`signOut`) + Sichtprüfung |
+| AC-TAG-68 | Jede Detailansicht zeigt mindestens `Übersicht` und `Einstellungen`; `Übersicht` ist immer der erste, `Einstellungen` immer der letzte Menüpunkt | UI-Test (`TagMenu`) |
+| AC-TAG-69 | Die weiteren Menüpunkte entsprechen exakt der Matrix in 7.3; Punkte, die zum Typ nicht gehören, werden **nicht gerendert** (nicht deaktiviert) | UI-Test (`TagMenu`, alle fünf Typen) |
+| AC-TAG-70 | Menüpunkte sind Links mit `aria-current="page"`; Deep-Link, Reload und Browser-Zurück führen in den richtigen Bereich | UI-Test + Sichtprüfung |
+| AC-TAG-71 | Kopf und Menü bleiben beim Bereichswechsel stehen; nur der Bereich wird ausgetauscht (kein erneutes Laden des TAGs) | UI-Test (`TagLayout`) |
+| AC-TAG-72 | Der Kopf zeigt Typ-Label, Status, Tarif, Region, Laufzeit sowie `Vorschau` und `QR`; er enthält **keine** Kennzahlen | UI-Test (`TagHeader`) |
+| AC-TAG-73 | Die Übersicht enthält kein Eingabefeld für TAG-Daten; die Aktionen der Aktionskarte entsprechen 7.4.2 | UI-Test (`TagOverview`) |
+| AC-TAG-74 | Bei `redirect` öffnet `Ziel testen` das Ziel in einem neuen Tab (`noopener,noreferrer`); ist das Ziel ungültig, ist der Knopf deaktiviert und ein Hinweis nennt den Grund | UI-Test |
+| AC-TAG-75 | `Speichern` und `Verwerfen` sind nur bei Änderungen aktiv; nach dem Speichern erscheint `Gespeichert.` mit Uhrzeit | UI-Test (`TagSettingsPage`) |
+| AC-TAG-76 | Verlassen mit Änderungen öffnet den Dialog mit den drei Wegen; `Esc` wirkt wie `Weiter bearbeiten`, `Speichern und verlassen` speichert vor der Navigation | UI-Test |
+| AC-TAG-77 | Ein Typwechsel ist **direkt** in den Einstellungen möglich (kein Zwischenschritt „undefiniert“); ohne Bestätigung/`reset` antwortet die API `409 reset_required` – `tag_type_locked` existiert nicht mehr | API- + UI-Test |
+| AC-TAG-78 | `aktiv`/`inaktiv` wirkt sofort nach Bestätigung; ein inaktives TAG antwortet beim Scan `404` und erscheint in der Gruppe `INAKTIV` | API- + UI-Test |
+| AC-TAG-79 | Gäste-PIN und Sitzungsdauer werden unter `#zugang` gesetzt; ein PIN-Wechsel beendet alle Gäste-Sitzungen sofort | API- + UI-Test |
+| AC-TAG-80 | Die Übergabe-PIN lässt sich erzeugen und widerrufen; sie wird **nie** im Klartext gespeichert und nur einmalig in der Antwort ausgegeben | API-Test |
+| AC-TAG-81 | Die Feldprüfung im Profil entspricht der Serverprüfung (Name, Untertitel, Typtextfelder) | API- + UI-Test |
+| AC-TAG-82 | Die Karte `TAG-Speicher` ist bei jedem Typ sichtbar; ohne Speicheranteil zeigt sie „Für diesen Typ wird kein Speicher belegt.“ statt `0 B` | UI-Test |
+| AC-TAG-83 | Der angezeigte Speicherwert ist die R2-Summe des TAG-Präfixes; ab 80 % erscheint die Warnung, bei 100 % der Upload-Hinweis, immer mit `Stand HH:MM` | API- + UI-Test |
+| AC-TAG-84 | Ein neu angelegtes TAG hat den Starttyp seiner Ausgabe-Range; bei `text` nennt der Initialtext (2.1.1) die TAG-ID, und der TAG ist ohne weitere Konfiguration scanbar | API- + E2E-Test |
+| AC-TAG-85 | Es gibt kein „undefiniertes“ TAG: Bestand mit `tag_type IS NULL` ist auf `text` migriert, ein `Undefiniert`-Chip existiert nicht mehr | Migrationstest + UI-Test |
+| AC-TAG-94 | Die Kachel enthält **keinen** Hauptbutton (`Öffnen`, `Zahlung abschließen`, `Details`); ein Klick auf die Zeile öffnet `/accounts/tags/{tagId}` | UI-Test |
+| AC-TAG-95 | Einstellungen sind ein **Zahnrad-Icon** mit `aria-label="Einstellungen"` und ≥ 44 px Ziel; kein Text-Link | UI-Test + a11y |
+| AC-TAG-96 | Die Kachel enthält **keinen** Typ-Link; der Typ wird ausschließlich unter `/settings#typ` geändert | UI-Test |
+| AC-TAG-97 | Ein `draft`-TAG zeigt in der Kachel nur den Status „Zahlung offen“ als Text und keinen Button; die Aktion steht im Hinweisbalken der Detailansicht | UI-Test |
 
 
 ---
@@ -1484,7 +1712,7 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | **D-50** | Ort der Verwaltungs-Spezifikation       | in der Startseiten-Spezifikation / eigene TAG-App-Spezifikation                  | **eigene Spezifikation** (`apps/tag-app/doc/`), Startseite verweist                                                                                                                                   | dieses Dokument |
 | **D-51** | Gemeinsame Tarifdarstellung             | React in beiden / Web Component / **Modell + CSS + zwei Renderer** / Kopie | **Modell + CSS + zwei Renderer** (8.3)                                                                                                                                                                  | T2              |
 | **D-52** | Preisquelle der Startseite              | Live-API zur Laufzeit / **Lock-Datei im Build**                            | **Lock-Datei + Deploy-Gate** (8.4)                                                                                                                                                                      | T2              |
-| **D-53** | Assistent-Zustand                       | nur Client / Server-Draft                                                        | **Client** (7 Tage), Server erst ab `POST /tags`                                                                                                                                                      | T4              |
+| **D-53** | Anlege-Zustand                          | Client-Entwurf / keiner                                                          | **keiner** (1.24): Anlegen ist ein Schritt, ohne Entwurf und ohne Typ-/Tarifwahl                                                                                                                                                      | T4              |
 | **D-54** | Free-Test Dynamic Link                  | 14 Tage / **7 Tage**                                                       | **7 Tage** (Vorschlag, Konfiguration)                                                                                                                                                                   | Matrix          |
 | **D-55** | Free-Aufbewahrung bei geringem Speicher | 14 / 30 / **60 Tage**                                                      | **60 Tage** als Obergrenze, 14 Tage Standard                                                                                                                                                            | Matrix          |
 | **D-56** | TAG löschen                            | sofort / nur `draft` sofort, sonst Frist                                       | **nur `draft` sofort**, sonst 14 Tage Frist mit Bestätigung                                                                                                                                          | T5              |
@@ -1496,6 +1724,10 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | **D-75** | Scanner-Technik | nur native API / jsQR-Fallback / ZXing | **`BarcodeDetector` + Lazy-`jsQR`**: iOS-tauglich, kleiner Chunk (kein Kamera-Code im Start-Bundle) | 3.9 |
 | **D-76** | Fremde QR-Inhalte | nur anzeigen / **alle cachen** | **alle cachen**: Links/Text/WLAN in `captures`; Öffnen nur `http(s)`, fremde Links im neuen Tab | 3.9 |
 | **D-77** | WLAN-Passwort | mitspeichern / **nie speichern** | **nie speichern**: nur SSID/Sicherheit/`hasPassword`; Passwort nur im Ergebnis-Screen kopierbar (später optionaler Opt-in) | 3.9 |
+| **O-7** | Quelle der Menü- und Feldmetadaten je TAG-Typ | Frontend-Registry / `tag_types.panel_set` + `GET /api/v1/tag-types` / Hybrid | **offen** – die Spezifikation beschreibt nur die Struktur (7.3, 7.5.1); die technische Quelle entscheidet die Umsetzung | T17 |
+| **O-8** | Tarifwechsel in den Einstellungen | reine Anzeige + Weg in den Kauf / Upgrade direkt im Block | **offen** – Empfehlung: Anzeige + Weg (kein zweiter Checkout in der Detailansicht) | T18 |
+| **O-9** | Ort der Tarifwahl | beim Login der TAG-App / im Konto-Bereich / `/tarife` | **offen** – Empfehlung: `/tarife` im angemeldeten Bereich setzt den Konto-Tarif (§8.1.1) | T19 |
+| **O-10** | Free-Test-Slot pro Konto | beibehalten / durch Konto-Tarif ersetzen | **offen** – mit Tarif am Konto wird `tag_test_slots` neu bewertet (§2.1.2, §10.2) | T20 |
 
 
 ---
@@ -1526,7 +1758,8 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.19    | 2026-12-18 | **Kopfzeile mit Marke, mobiles Menü von rechts:** Die Kopfzeile liegt wieder über die volle Breite (Marke `myQR24` + Titel); Konto/`Abmelden` nur noch im Konto-Bereich der Seitenleiste. Auf dem Gerät ist das Menü standardmäßig ausgeblendet und öffnet per Burger **rechts** als scrollbares Panel **von rechts** (X, Schleier, `Esc`, Wisch nach rechts). Die Notiz `doc/refinements/app-design.md` ist damit umgesetzt und entfernt (4.1, 4.2) |
 | 1.20    | 2026-12-21 | **Diagnose für den PWA-Compositor-Effekt:** Build-Stempel (JS + CSS) und Monitoring (Boot/Shell, Heap, Long Tasks) im Verwaltungs-Footer. Die temporäre Overlay-Testseite `/overlay-test.html` ist nach der Ursachenfindung (modaler Dialog, 1.21) wieder entfernt; das Monitoring bleibt (4.1). **Vor Production entfernen** (O-7 im Umsetzungsplan); der Deploy prüft das automatisch |
 | 1.21    | 2026-12-21 | **Mobiles Menü als modaler Dialog:** Das fixierte `div`-Menü blieb im WebAPK im Hit-Test hinter der Seite; der statische `showModal()`-Test (D) war stabil. `AppShell` rendert mobil ein natives `<dialog class="admin-drawer">` (Top Layer, Seite inert) und öffnet es mit `showModal()`; X, `Esc`, Schleier und Wisch schließen, der Fokus kehrt zum Burger zurück. Desktop behält die sticky Seitenleiste; der 1-px-Scroll- und der Hit-Test-Refresh-Ansatz entfallen (4.1) |
-| 1.22    | 2026-12-28 | **Seitenleiste und Einstieg umbenannt:** Gruppen `Tags verwalten` und `Sammlungen & Scans`, Eintrag `+ TAG hinzufügen`; Seite und Wizard-Eyebrow heißen `TAG hinzufügen`, der abschließende Knopf bleibt `TAG erstellen`. `TagsView` behält eine (visuell versteckte) `<h1>`; Konvention „Gruppenlabel ≠ Eintragslabel“ in 4.1, Routen/AC-TAG-01/51 nachgezogen (4.1, 5, 6) |
+| 1.25    | 2026-12-29 | **Kachel entrümpelt, Typwahl in die Einstellungen:** kein Hauptbutton mehr (`Öffnen`/`Zahlung abschließen`/`Details` entfallen, Klick auf die Zeile öffnet das Detail, fällige Aktion im Hinweisbalken), `Einstellungen` als Zahnrad-Icon, kein Typ-Link in der Kachel (5.3); Typwechsel **direkt** in den Einstellungen – fünf Typkarten + `Typ speichern`, Reset und neuer Typ in einem Vorgang, `409 reset_required` statt `tag_type_locked` (7.2, 7.5, 11); AC-TAG-77 neu, AC-TAG-94…97 neu |
+| 1.24    | 2026-12-29 | **Starttyp ausschließlich aus der Range, kein Anlege-Assistent, Tarif am Konto:** `tag_type` ist bei **jedem** neuen TAG der `tag_type` der Range, in der die TAG-ID liegt (2.1.2) – **kein Sonderfall, kein Fallback** (ohne Ausgabe-Range entsteht kein TAG; fehlt der Wert, gilt der DB-Default `redirect`); neue IDs entstehen aus `start + counter` per Codec-Encode mit Range-Zähler `tag_ranges.counter` (12.1, Rolle je `range_type`); Anlegen ist **ein** Schritt ohne Typ-/Tarifwahl (6.1–6.3), Tarif kommt aus dem Konto (8.1.1); TAG-App-Ranges (`claim-ranges.json`) und Router-Ranges (KV) werden getrennt gepflegt; `tag_text`-Default und Renderer je Typ (2.1.3); AC-TAG-05/06/12–19/24/25/36/38/84 nachgezogen, O-9/O-10 neu |
 
 
 

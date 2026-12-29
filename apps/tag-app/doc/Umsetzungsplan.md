@@ -74,6 +74,15 @@ und §8.4, jeweils Version 1.2) **und umgesetzt**:
 | **T13** | Migration **0005** (`account_tag_scans`: `account_sub`, `scan_url`, `added_at`), API `GET/PUT/DELETE /api/v1/me/tag-scans`, Anmeldung im Header (`returnTo`-Allowlist), Schalter in der Scanlist, Seite `/tags/scans` im Verwaltungsmenü (Account führt, Cache ergänzt, Filter/Sortierung), `/account/scans` als Alt-Redirect – **beides am 2026-12-18 entfernt**, die Sammlung liegt unter `/accounts/collections/scans` | **erledigt** (Tests grün, durch T14 abgelöst) |
 | **T14** | Migration **0006** (`account_collection_entries`: `id`, `url` 1…255, `added_at`, `UNIQUE (account_sub, url)`), API `GET/POST /api/v1/me/collections/scans` + `DELETE …/{id}` (keine URL-Prüfung, `reachable` nur für Plattform-TAGs, Limit 500), Gruppe SAMMLUNGEN & SCANS (`Meine Scans`, `+ Scan hinzufügen`), Scanlist nur noch mit „Scans verwalten"-Zeile, Formular ohne Prüfung | **erledigt** (Tests grün) |
 | **T15** | Kamera-Scanner `/scanner` (Lazy-Chunk, `BarcodeDetector` + `jsQR`), Startseiten-CTA, Cache v2 (`scans` + `captures`), WLAN-Parser, zwei Opt-ins (Auto-Sammlung, Position), `TAG speichern` mit Login-Rückweg, Scanlist-Abschnitt „Weitere Scans", Positionsanzeige | **erledigt** (Tests grün) |
+| **T16** | **Doku:** Spezifikation **1.24** (§2.1 Typen-Registry, §2.1.1 Initialtext, §2.1.2 Starttyp je Weg, §2.1.3 Renderer, §2.2 Begriffe, §7 Detailansicht mit Menü-Matrix, Einstellungen als einziger Schreibort, TAG-Speicher, §12.1 Range-Zähler, §6 ohne Assistent, §8.1.1 Tarif am Konto, AC-TAG-05/06/12–16 + 68…85), Claiming-Spez. §12/§12.1/§12.2, Router-Config + `TAG-RANGE-TYPE-SPEC.md`, Refinement `doc/refinements/tag-detail-konfiguration.md` | **erledigt** (2026-12-29) |
+| **T17** | Menü je TAG-Typ: Registry mit Gruppen und Mindestpunkten (`Übersicht`/`Einstellungen`), Kopf ohne Kennzahlen, alter Pfad `/type` → `/settings#typ`; **Kachel entrümpelt:** kein Hauptbutton (`Öffnen`/`Zahlung`/`Details`), kein Typ-Link, Einstellungen als Zahnrad-Icon | offen |
+| **T18** | Einstellungen als **ein** Schreibort: Profilformular (Name, Untertitel, Typtextfelder), `Speichern`/`Verwerfen`, Verlassen-Dialog, `details`-Merge; **Block „TAG-Typ“** mit fünf Typkarten + `Typ speichern` (Dialog, Reset im selben Vorgang) | offen |
+| **T19** | Sofort-Aktionen: `PUT /status` (aktiv/inaktiv), **`PUT /type` mit `reset: true`** (`409 reset_required` statt `tag_type_locked`), Gast-PIN unter `#zugang`, Tarif-Block (Konto-Tarif anzeigen), Gefahrenzone | offen |
+| **T20** | **Range-Trennung:** TAG-App-Config (`claim-ranges.json`, `kvRangeId` nur Referenz) und Router-Config (`apps/edge-router/config/ranges.json` + Publish-Skript), `claimable-tag-range.ps1` von `kvRangeId`- auf `rangeId`-Lookup, Abgleich-Skript | offen |
+| **T21** | **Migration 0013** (`tag_ranges.counter` + Backfill `claimable`) auf Staging anwenden; zusätzlich `tag_type IS NULL → text`-Backfill | offen |
+| **T22** | **Anlegen:** `POST /api/v1/tags { name? }` – Ausgabe-Range wählen, Counter atomar, Codec-Encode, Starttyp + Initialtext, `tier` aus dem Konto, `409 range_exhausted`; Wizard- und Kachel-UI entfernen | offen |
+| **T23** | **TAG-Speicher:** R2-Summe je TAG-Präfix, `tag_quota_usage.checked_at`, Karte in der Übersicht | offen |
+| **T24** | **Übergabe-PIN:** `GET/PUT/DELETE /claim-pin` auf `tag_claim_credentials` | offen |
 
 **Noch offen:** Deployment (Migrationen 0003/0004 und Worker/Pages) und der Abnahme-Durchlauf auf
 Staging. Der Produktions-Build (`npm run build`) und alle Unit-/API-Tests laufen lokal grün.
@@ -86,6 +95,14 @@ Staging. Der Produktions-Build (`npm run build`) und alle Unit-/API-Tests laufen
       `Tags verwalten` (`Meine Tags`, `+ TAG hinzufügen`), `Sammlungen & Scans` (`Meine Scans`,
       `+ Scan hinzufügen`), `Abrechnung` (`Tarife`, `Zahlungen`) und `Konto` (`Einstellungen`,
       `Benachrichtigungen`, `Hilfe`); Quelle: `SIDEBAR_GROUPS` in `src/app/Sidebar.tsx`.
+- [ ] Ein neu angelegtes TAG erscheint **sofort** unter „Meine Tags“, ist ohne weitere Konfiguration
+      scanbar und hat den **Starttyp seiner Range** (Spezifikation §2.1.1, §2.1.2).
+- [ ] Neues TAG = **ein** Schritt: ID aus der Ausgabe-Range (`start + counter`, Codec-Encode), Typ und
+      Tarif nicht wählbar; beides kann der Nutzer nicht versehentlich ändern (§6.1, §12.1).
+- [ ] Die Detailansicht lässt sich vollständig in den **Einstellungen** konfigurieren: Name, Untertitel,
+      Typtext, TAG-Typ, Tarif, `aktiv`/`inaktiv`, Gast-PIN, Übergabe-PIN, Gefahrenzone (§7.5).
+- [ ] Das Menü zeigt je TAG-Typ die Punkte aus §7.3 – mindestens `Übersicht` und `Einstellungen` –, und
+      die Übersicht endet mit dem **TAG-Speicher** aus echter R2-Messung (§7.7).
 - [ ] Ohne Sitzung führt jeder Verwaltungspfad über die Anmeldung **und danach zurück** an die
       gewünschte Stelle (`returnTo`, PKCE, `state`).
 - [ ] „Meine Tags" zeigt echte TAGs aus D1, gruppiert nach Zustand, mit Suche, Sortierung und

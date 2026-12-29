@@ -82,6 +82,8 @@ sie nicht weiter und wertet sie nicht aus.
 | R-TYPE-04 | Der Router kennt keine Claim-PIN, keine Ownership und keine D1-Claim-Tabellen. |
 | R-TYPE-05 | Die Range bleibt stabil; `type` ist Konfiguration, kein Zustand. |
 | R-TYPE-06 | Der Range-Index bleibt streng aufsteigend, überlappungsfrei und kanonisch. |
+| R-TYPE-07 | `type` ist die **Vertriebsart** (`claimable`, `free`, `issuance`, `test`). Der **Starttyp** eines TAGs (`tag_type`) ist Sache der TAG-App und steht **nicht** im Range-Index. |
+| R-TYPE-08 | Die Range-Liste des Routers ist eine **eigene** Konfiguration (`apps/edge-router/config/ranges.json`) und wird unabhängig von `apps/tag-app/config/scripts/claim-ranges.json` gepflegt. Gemeinsam ist nur der Name (`id` ↔ `rangeId`). |
 
 ## 6. Akzeptanzkriterien und Testfälle
 
@@ -102,8 +104,21 @@ Die Testfälle liegen in `apps/edge-router/test/worker.test.ts`
    damit `{rangeType}` bekannt ist.
 2. **Danach** das Feature-Template auf `…?type={rangeType}` umstellen
    (KV-Key `feature:test-pwa-redirect`).
-3. Range-Index über `test/20-test-staging/publish-range-index-staging.ps1`
-   veröffentlichen (validiert `type`/`description`, Backup, Read-back).
+3. Range-Index aus **`apps/edge-router/config/ranges.json`** veröffentlichen
+   (Skript validiert `type`/`description`/`length`/Überlappung, Backup, Read-back).
+   Der Staging-Seed `test/20-test-staging/seed/tag-range-index.staging.json` ist nur noch ein
+   **Snapshot** derselben Struktur, keine eigene Quelle.
+
+## 7.1 Zwei getrennte Range-Konfigurationen
+
+| Seite | Datei | Ziel | Felder |
+| --- | --- | --- | --- |
+| Edge-Router | `apps/edge-router/config/ranges.json` | KV `tag-range-index` | `id`, `start`, `end`, `groupId`, `type`, `description`, `length`, `active`, `routes` |
+| TAG-App | `apps/tag-app/config/scripts/claim-ranges.json` | D1 `tag_ranges` | `rangeId`, `name`, `description`, `rangeType`, `tagType`, `start`, `end`, `length`, `pinPolicy`, `pin` |
+
+Der Router kennt **keinen** TAG-Typ und **keine** Claim-PIN. Die TAG-App kennt **keine** KV-Sichtbarkeit
+(`active`, `routes`). Beide Dateien nennen dieselben Bereiche, dürfen aber unabhängig voneinander
+geändert werden; ein Abgleich-Skript meldet Abweichungen, ohne zu schreiben.
 
 `HOME_APP_PATH` steht in `[env.staging.vars]` (`https://www-staging.myqr24.com/`)
 und `[env.production.vars]` (`https://www.myqr24.com/`). Lokal bleibt sie ungesetzt,

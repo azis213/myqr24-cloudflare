@@ -45,4 +45,16 @@ describe("TagSettingsPage", () => {
     expect(html).toContain("Willkommen bei TAG abc123");
     expect(html).toContain("/2048 Zeichen");
   });
+
+  it("zeigt den Typ-Block mit fuenf Karten und Speichern", () => {
+    const html = renderPage(detail);
+
+    expect(html).toContain('id="typ"');
+    expect(html).toContain('role="radiogroup"');
+    expect(html).toContain("Typ speichern");
+    expect(html).toContain("Veranstaltung");
+    expect(html).toContain("Lost &amp; Found");
+    // Der aktuelle Typ ist markiert.
+    expect(html).toContain('aria-checked="true"');
+  });
 });

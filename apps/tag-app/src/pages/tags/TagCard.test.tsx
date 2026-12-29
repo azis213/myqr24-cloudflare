@@ -29,7 +29,7 @@ const render = (item: TagListItem) =>
   );
 
 describe("TagCard", () => {
-  it("zeigt Titel, Art, Stufe, Kennung und Aktionen", () => {
+  it("zeigt Titel, Art, Stufe, Kennung und das Einstellungen-Zahnrad", () => {
     const html = render(base);
 
     expect(html).toContain("Sylvester 2026");
@@ -38,17 +38,22 @@ describe("TagCard", () => {
     expect(html).toContain("4F7K2M");
     expect(html).toContain('href="/accounts/tags/4f7k2m"');
     expect(html).toContain('href="/accounts/tags/4f7k2m/settings"');
-    expect(html).toContain("Öffnen");
+    expect(html).toContain('aria-label="Einstellungen"');
+    // Kein Hauptbutton, kein Typ-Link (AC-TAG-94/96).
+    expect(html).not.toContain("Öffnen");
+    expect(html).not.toContain("Typ ändern");
+    expect(html).not.toContain("/type");
     // Status ist Text, nicht nur Farbe.
     expect(html).toContain("noch 731 Tage");
   });
 
-  it("nennt bei einem Entwurf die Zahlung als Hauptaktion", () => {
+  it("zeigt bei einem Entwurf nur den Status, keinen Button", () => {
     const html = render({ ...base, status: "draft", action: "pay", daysToExpiry: undefined, validUntil: undefined });
 
     expect(html).toContain("Zahlung offen");
-    expect(html).toContain("Zahlung abschließen");
-    expect(html).not.toContain("Öffnen →");
+    expect(html).not.toContain("Zahlung abschließen");
+    expect(html).not.toContain("Öffnen");
+    expect(html).not.toContain("<button");
   });
 
   it("zeigt den Free-Countdown statt einer Restlaufzeit", () => {

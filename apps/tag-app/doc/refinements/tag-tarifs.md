@@ -1,0 +1,3 @@
+Diese Dokument ist nur für ein Refinement und soll nicht bei der Umsetzung einbezigen werden, sondern dieser Inhalt wird zunächst aktive refined.
+
+Lass uns mal annehmen, das wir diese 6 Tarifstufen auf Accountebene haben und Pro TAG und TAG-Art noch zusätzliche Tariferweiterungen haben. Für alle Tarife werde wir zunächst die Zahlungen im Staging simulieren, bis wir in Produktion gehen, so dass wir mit verschiedenen Accounts auch verschiedene Tarife testen können. Wir lassen die Features der Tarife zunächst als Platzhalter für Speicher, Laufzeit und evtl. auch Anzahl Scans mit möglichst sinnvollen Zahlen vorbelegen. Z.B. ist Speicher für ein Redirect oder Lost&Found TAG unwichtig. Bei einem Wartungs-TAG könnte man auf 10 MB oder 50 MB den Speicher begrenzen.

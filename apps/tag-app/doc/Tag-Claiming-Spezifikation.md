@@ -276,6 +276,10 @@ pwsh -NoProfile -File apps/tag-app/scripts/claimable-tag-range.ps1 `
 | TC-CLAIM-20 | 5 Fehlversuche durch Client A, danach Client B | A gesperrt, B kann claimen, Credential bleibt |
 | TC-CLAIM-21 | 5 Fehlversuche verteilt über 5 Clients | TAG gesperrt für `CLAIM_TAG_LOCK_SECONDS`; danach frei |
 | TC-CLAIM-22 | Owner gibt TAG mit Inhalten frei, neuer Account claimt | Inhalte unverändert sichtbar |
+| TC-CLAIM-23 | Drei Anlagen in einer `free`-Range | IDs `start`, `start+1`, `start+2`; `counter = 3`; `tag_type` = `tag_ranges.tag_type` |
+| TC-CLAIM-24 | `free`-Range erschöpft (`counter = limit`) | `409 range_exhausted`; **kein** `tag_routing`-Datensatz, `counter` unverändert |
+| TC-CLAIM-25 | `free`-Range ohne `tag_type` | neues TAG erhält den DB-Default `redirect` (kein Sonderfall) |
+| TC-CLAIM-26 | Claim in einer `claimable`-Range | `counter` steigt um 1, `tag_type` unverändert aus der Range |
 
 ## 9. Owner-PIN-Ausstieg (eigenes Vorhaben)
 
@@ -302,9 +306,10 @@ Die zugehörige Diskussionsgrundlage mit allen Entscheidungen steht im
 
 | Feld | Bedeutung |
 | --- | --- |
-| `tag_ranges.range_type` | Vertriebstyp: `claimable`, `free`, `issuance`, `test` (Config `rangeType`) |
-| `tag_ranges.tag_type` | Default-TAG-Typ je Range (Config `tagType`) |
-| `tag_routing.tag_type` | TAG-Typ: `redirect`, `text`, `content`, `lost-found`, `event` |
+| `tag_ranges.range_type` | **Vertriebsart** der Range: `claimable`, `free`, `issuance`, `test` (Config `rangeType`). Erscheint im Edge-Router als `{rangeType}` – **kein** TAG-Typ. |
+| `tag_ranges.tag_type` | **Starttyp** der Range (Config `tagType`): gilt beim Anlegen **und** beim Claim (TAG-App-Spez. §2.1.2) |
+| `tag_ranges.counter` | Zähler je Range: Offset für neue IDs (`free`/`issuance`) bzw. Anzahl Claims (`claimable`) – §12.1 |
+| `tag_routing.tag_type` | TAG-Typ des konkreten TAGs: `redirect`, `text`, `content`, `lost-found`, `event` |
 | `tag_routing.tag_text` | Ziel-URL (`redirect`) oder Anzeigetext (`text`), max. 2048 Zeichen |
 | `tag_types` | Registry: `family`, `render_kind`, `panel_set`, `feature_key`, `label` |
 
@@ -313,29 +318,54 @@ spezieller Content-Typ (`family='content'`, eigener `panel_set='event'`), ebenso
 `lost-found`. Neue Typen (z. B. `contact`) sind eine Zeile in `tag_types` plus
 Feature-Config und UI-Panels – kein Tabellenneubau.
 
-Beim Claim wird `tag_type` aus der Range uebernommen und `tag_text` mit dem
-Default gefuellt: `https://<TAG_APP_ORIGIN>/info/<tagId>` bzw.
-`Willkommen bei TAG <tagId>`. Die TAG-App fuehrt den Redirect clientseitig aus
-(`/info/<tagId>` ist die oeffentliche Standardseite); spaeter uebernimmt das der
-Edge-Router. Der Besitzer aendert `tag_text` ueber
-`PATCH /api/v1/tags/{tagId}` (Feld `tagText`).
+**Starttyp = Range:** Beim Claim wird `tag_type` aus der Range **kopiert** und `tag_text` mit dem
+Typ-Default gefuellt: `https://<TAG_APP_ORIGIN>/info/<tagId>` bzw. der Initialtext fuer `text`
+(TAG-App-Spez. §2.1.1). Eine spaetere Aenderung von `tag_type` in der Range wirkt nur auf kuenftige
+TAGs. Der Besitzer aendert `tag_text` ueber `PATCH /api/v1/tags/{tagId}` (Feld `tagText`).
+
+### 12.1 Range-Zaehler (`tag_ranges.counter`)
+
+- **Zwei Zwecke, ein Feld:** bei `free`/`issuance` ist `counter` der Offset fuer die naechste ID
+  (`decoded = start + counter`, dann Codec-Encode); bei `claimable` ist `counter` die Anzahl
+  geclaimter TAGs. `test` nutzt ihn nicht.
+- **Atomar:** `UPDATE tag_ranges SET counter = counter + 1 WHERE range_id = ?1 AND counter < ?limit
+  RETURNING counter`; kein Datensatz → `409 range_exhausted`, kein TAG entsteht.
+- **Claim:** `counter` wird im **selben** `batch()` wie `tag_routing`/`tag_ownership` erhoeht.
+- **Backfill:** `counter` = Anzahl der `tag_routing`-Zeilen mit dieser `claim_range_id`.
+- **Eine Range hat genau eine Rolle** (vergeben **oder** claimen) – sonst waere der eine Zaehler
+  mehrdeutig. `free`/`issuance` vergeben, `claimable` claimt, `test` ist ein Anker.
+
+### 12.2 Zwei Range-Konfigurationen (getrennt)
+
+| Seite | Datei | Ziel | Felder |
+| --- | --- | --- | --- |
+| TAG-App | `apps/tag-app/config/scripts/claim-ranges.json` | D1 `tag_ranges` | `rangeId`, `name`, `description`, `rangeType`, `tagType`, `start`, `end`, `length`, `pinPolicy`, `pin`; `kvRangeId` nur als optionale Gruppen-Referenz |
+| Edge-Router | `apps/edge-router/config/ranges.json` | KV `tag-range-index` | `id`, `start`, `end`, `groupId`, `type`, `description`, `length`, `active`, `routes` |
+
+- Beide Dateien werden **unabhaengig** gepflegt; gemeinsame Klammer ist nur der Name
+  (`rangeId` ↔ `id`), keine Feld- oder Datei-Abhaengigkeit.
+- `kvRangeId` ist keine technische Kopplung mehr: `claim_group_id` wird aus der optionalen
+  `kvRangeId` abgeleitet, sonst bleibt das Feld `NULL`.
+- Ein Abgleich-Skript **meldet** Bereiche, die nur auf einer Seite existieren, und schreibt nie
+  automatisch.
 
 
-## 13. Typ-Wechsel: Reset auf undefiniert
+## 13. Typ setzen und wechseln (Reset)
 
-- `tag_type IS NULL` = **undefiniert**; „Meine Tags“ zeigt den Chip „Undefiniert“.
+- Jedes TAG hat einen Typ (`text`, `redirect`, `content`, `lost-found`, `event`); ein „undefiniertes“
+  TAG gibt es **nicht**. Ein Claim ohne Typ in der Range nutzt den DB-Default `redirect` (kein Sonderfall,
+  kein Fallback).
 - `POST /api/v1/tags/{tagId}/type/reset` loescht alle Inhalte/Dateien (R2-Prefix,
-  `tag_content*`, `tag_stats`, `tag_quota_usage`) und setzt `tag_type`,
-  `tag_text`, `tag_details`, `external_url` auf NULL. `display_name`/`subtitle`,
-  Besitz, Tarif und Issuance bleiben.
-- `PUT /api/v1/tags/{tagId}/type` setzt einen der fuenf Typen – nur solange
-  `tag_type IS NULL` (sonst `409 tag_type_locked`).
-- Premium-Gate: `TAG_TYPE_CHANGE_MODE` = `all` (Staging) oder `premium`
-  (Produktion). Premium = aktiver TAG-Tarif `premium`/`all`; Account-Tarife
-  kommen spaeter als ODER-Bedingung dazu.
-- Die Detailseite `/accounts/tags/{tagId}/type` waehlt den Typ (gleiche
-  Kartenoptik wie im Wizard), pflegt die Felder des Typs (`tag_details`) und
-  bietet den Reset an.
+  `tag_content*`, `tag_stats`, `tag_quota_usage`), setzt `tag_type` auf `text`, `tag_text` auf den
+  Initialtext und leert `tag_details`/`external_url`. `display_name`/`subtitle`, Besitz, Tarif und
+  Issuance bleiben.
+- `PUT /api/v1/tags/{tagId}/type` setzt einen der fuenf Typen. Ein **Wechsel** ist nur zusammen mit
+  `{ reset: true }` erlaubt (sonst `409 reset_required`), damit keine Inhalte eines fremden Typs
+  liegen bleiben.
+- Premium-Gate: `TAG_TYPE_CHANGE_MODE` = `all` (Staging) oder `premium` (Produktion). Premium = aktiver
+  TAG-Tarif `premium`/`all`; Account-Tarife kommen spaeter als ODER-Bedingung dazu.
+- Die Oberflaeche bietet Typwahl und Typwechsel unter **Einstellungen → Block „TAG-Typ“** an
+  (Spezifikation §7.5); ein eigener Menuepunkt `/type` entfaellt und leitet dorthin weiter.
 
 
 ## 14. Account-Eigenschaften und Features (Pool + TAG)

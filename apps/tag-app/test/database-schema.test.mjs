@@ -16,6 +16,7 @@ const renderTypeMigration = readFileSync(fileURLToPath(new URL("../database/migr
 const tagTypeMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0010_tag_type_registry.sql", import.meta.url)), "utf8");
 const tagDetailsMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0011_tag_type_reset.sql", import.meta.url)), "utf8");
 const accountFeaturesMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0012_account_features.sql", import.meta.url)), "utf8");
+const tagRangeCounterMigration = readFileSync(fileURLToPath(new URL("../database/migrations/0013_tag_range_counter.sql", import.meta.url)), "utf8");
 
 const EXPECTED_TABLES = [
   "account_collection_entries",
@@ -60,7 +61,7 @@ function tableNames(db) {
 }
 
 describe("TAG Application D1 schema", () => {
-  it("keeps 0001 unverändert und main.sql als Summe 0001 … 0012", () => {
+  it("keeps 0001 unverändert und main.sql als Summe 0001 … 0013", () => {
     // 0001 ist unveränderlich; main.sql beschreibt den Zielzustand nach 0012.
     expect(initialMigration).toContain("CREATE TABLE IF NOT EXISTS tag_routing");
     expect(initialMigration).not.toContain("tag_ownership");
@@ -84,6 +85,8 @@ describe("TAG Application D1 schema", () => {
     expect(tagDetailsMigration).toContain("tag_details");
     expect(accountFeaturesMigration).toContain("CREATE TABLE IF NOT EXISTS tag_accounts");
     expect(accountFeaturesMigration).toContain("CREATE TABLE IF NOT EXISTS tag_features");
+    expect(tagRangeCounterMigration).toContain("ADD COLUMN counter INTEGER NOT NULL DEFAULT 0");
+    expect(tagRangeCounterMigration).toContain("claim_range_id");
     expect(schema).toContain("CREATE TABLE IF NOT EXISTS tag_ranges");
     expect(schema).not.toContain("tag_claim_ranges");
     expect(schema).toContain("range_type");
@@ -95,7 +98,7 @@ describe("TAG Application D1 schema", () => {
     expect(schema).not.toContain("render_type");
   });
 
-  it("applies 0001 bis 0012 to the same schema as main.sql", () => {
+  it("applies 0001 bis 0013 to the same schema as main.sql", () => {
     const migrated = openDatabase();
     try {
       migrated.exec(adminMigration);
@@ -109,6 +112,7 @@ describe("TAG Application D1 schema", () => {
       migrated.exec(tagTypeMigration);
       migrated.exec(tagDetailsMigration);
       migrated.exec(accountFeaturesMigration);
+      migrated.exec(tagRangeCounterMigration);
       const fresh = openDatabase(schema);
       try {
         expect(describeSchema(migrated)).toEqual(describeSchema(fresh));
@@ -557,6 +561,7 @@ describe("TAG Application D1 schema", () => {
       db.exec(tagTypeMigration);
       db.exec(tagDetailsMigration);
       db.exec(accountFeaturesMigration);
+      db.exec(tagRangeCounterMigration);
 
       db.exec(`INSERT INTO tag_accounts (account_sub, plan, status, created_at, updated_at)
         VALUES ('user-1', 'premium', 'active', 'now', 'now')`);
