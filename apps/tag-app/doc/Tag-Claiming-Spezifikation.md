@@ -179,9 +179,9 @@ dieselbe KV-Range zeigen; die Bereiche dürfen sich nicht überlappen.
 | `CLAIM_CLIENT_LOCK_SECONDS` | `1800` | `1800` | `1800` | Sperre je `(claim_key, client_key)` |
 | `CLAIM_MAX_ATTEMPTS_PER_TAG` | `5` | `5` | `5` | Versuche je TAG (1–5) |
 
-### 6.4 Skript-Config (nicht versioniert)
+### 6.4 Range-Daten für den Deployment-Seed (nicht versioniert)
 
-`apps/tag-app/config/scripts/claim-ranges.json` (gitignored) enthält die Range,
+`apps/tag-app/scripts/tag-ranges/tag-ranges.json` (gitignored) enthält die Range,
 die PINs und die API-Basis:
 
 | Feld | Bedeutung |
@@ -192,9 +192,13 @@ die PINs und die API-Basis:
 | `maxClaimsPerAccount`, `validUntil` | Defaults für alle Ranges |
 | `ranges[]` | `claimRangeId`, `kvRangeId`, `name`, `start`, `end`, `length`, `pinPolicy`, `pin` oder `pinEnv`, `maxClaims` |
 
-`claim-ranges.example.json` ist versioniert und enthält `"pin": "CHANGE_ME"`.
+`tag-ranges.example.json` ist versioniert und enthält `"pin": "CHANGE_ME"`.
 Das Skript bricht bei diesem Platzhalter ab. PIN-Priorität: `-Pin` →
 Range-`pin` → Range-`pinEnv` → `defaultPin`.
+
+Die Datei ist **Deployment-Input** (sie landet in D1 `tag_ranges`) und deshalb
+keine App-Konfiguration: Die Range-Daten liegen unter `scripts/tag-ranges/`,
+nicht unter `config/`.
 
 ```powershell
 $env:CLAIM_ADMIN_KEY = '<Wert von TAG_TEST_ADMIN_KEY_S01>'
@@ -339,7 +343,7 @@ TAGs. Der Besitzer aendert `tag_text` ueber `PATCH /api/v1/tags/{tagId}` (Feld `
 
 | Seite | Datei | Ziel | Felder |
 | --- | --- | --- | --- |
-| TAG-App | `apps/tag-app/config/scripts/claim-ranges.json` | D1 `tag_ranges` | `rangeId`, `name`, `description`, `rangeType`, `tagType`, `start`, `end`, `length`, `pinPolicy`, `pin`; `kvRangeId` nur als optionale Gruppen-Referenz |
+| TAG-App | `apps/tag-app/scripts/tag-ranges/tag-ranges.json` | D1 `tag_ranges` | `rangeId`, `name`, `description`, `rangeType`, `tagType`, `start`, `end`, `length`, `pinPolicy`, `pin`; `kvRangeId` nur als optionale Gruppen-Referenz |
 | Edge-Router | `apps/edge-router/config/ranges.json` | KV `tag-range-index` | `id`, `start`, `end`, `groupId`, `type`, `description`, `length`, `active`, `routes` |
 
 - Beide Dateien werden **unabhaengig** gepflegt; gemeinsame Klammer ist nur der Name

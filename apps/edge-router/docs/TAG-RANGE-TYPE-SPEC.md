@@ -83,7 +83,7 @@ sie nicht weiter und wertet sie nicht aus.
 | R-TYPE-05 | Die Range bleibt stabil; `type` ist Konfiguration, kein Zustand. |
 | R-TYPE-06 | Der Range-Index bleibt streng aufsteigend, überlappungsfrei und kanonisch. |
 | R-TYPE-07 | `type` ist die **Vertriebsart** (`claimable`, `free`, `issuance`, `test`). Der **Starttyp** eines TAGs (`tag_type`) ist Sache der TAG-App und steht **nicht** im Range-Index. |
-| R-TYPE-08 | Die Range-Liste des Routers ist eine **eigene** Konfiguration (`apps/edge-router/config/ranges.json`) und wird unabhängig von `apps/tag-app/config/scripts/claim-ranges.json` gepflegt. Gemeinsam ist nur der Name (`id` ↔ `rangeId`). |
+| R-TYPE-08 | Die Range-Liste des Routers ist eine **eigene** Konfiguration (`apps/edge-router/config/ranges.json`) und wird unabhängig von den TAG-App-Range-Daten (`apps/tag-app/scripts/tag-ranges/tag-ranges.json`) gepflegt. Gemeinsam ist nur der Name (`id` ↔ `rangeId`). |
 
 ## 6. Akzeptanzkriterien und Testfälle
 
@@ -114,7 +114,7 @@ Die Testfälle liegen in `apps/edge-router/test/worker.test.ts`
 | Seite | Datei | Ziel | Felder |
 | --- | --- | --- | --- |
 | Edge-Router | `apps/edge-router/config/ranges.json` | KV `tag-range-index` | `id`, `start`, `end`, `groupId`, `type`, `description`, `length`, `active`, `routes` |
-| TAG-App | `apps/tag-app/config/scripts/claim-ranges.json` | D1 `tag_ranges` | `rangeId`, `name`, `description`, `rangeType`, `tagType`, `start`, `end`, `length`, `pinPolicy`, `pin` |
+| TAG-App | `apps/tag-app/scripts/tag-ranges/tag-ranges.json` | D1 `tag_ranges` | `rangeId`, `name`, `description`, `rangeType`, `tagType`, `start`, `end`, `length`, `pinPolicy`, `pin` |
 
 Der Router kennt **keinen** TAG-Typ und **keine** Claim-PIN. Die TAG-App kennt **keine** KV-Sichtbarkeit
 (`active`, `routes`). Beide Dateien nennen dieselben Bereiche, dürfen aber unabhängig voneinander

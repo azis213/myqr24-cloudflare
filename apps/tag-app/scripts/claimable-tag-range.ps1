@@ -28,7 +28,7 @@ Claim-Ziel, wenn `group:{GroupId}` und die Feature-Kette existieren – sonst
 antwortet der Router fail-closed mit `404`.
 
 Optional legt das Skript anschließend die **D1-Claim-Range** über die API an
-(`POST /api/v1/claim-ranges`). Dafür liest es `config/scripts/claim-ranges.json`
+(`POST /api/v1/claim-ranges`). Dafür liest es `scripts/tag-ranges/tag-ranges.json`
 (Range, PIN, API-Basis, Admin-Key-Name) und den Admin-Key aus der dort genannten
 Umgebungsvariable. `-SkipClaimRange` bleibt beim KV-Teil; `-DryRun` zeigt den
 API-Payload ohne PIN; `-RotatePin` ersetzt eine vorhandene PIN (pin_version + 1).
@@ -93,7 +93,7 @@ param(
     [string]$IndexPath,
     [switch]$DryRun,
     [switch]$NoPublish,
-    # Claim-Config (Range, PINs, API). Default: config/scripts/claim-ranges.json
+    # Claim-Config (Range, PINs, API). Default: scripts/tag-ranges/tag-ranges.json
     [string]$Config,
     # Ueberschreibt die PIN aus der Config (hoechste Prioritaet).
     [string]$Pin,
@@ -115,7 +115,7 @@ $kvBinding = 'TAG_CONFIG'
 $supportedLengths = @(6, 8, 10)
 $identifierPattern = '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$'
 $routePattern = '^[a-z][a-z0-9]{0,7}$'
-$defaultClaimConfigPath = Join-Path $repositoryRoot 'apps\tag-app\config\scripts\claim-ranges.json'
+$defaultClaimConfigPath = Join-Path $repositoryRoot 'apps\tag-app\scripts\tag-ranges\tag-ranges.json'
 
 if (-not $IndexPath) {
     $IndexPath = $seedPath
@@ -416,7 +416,7 @@ $claimPinSource = ''
 
 if (-not $SkipClaimRange) {
     if (-not (Test-Path -LiteralPath $claimConfigPath -PathType Leaf)) {
-        throw ("Die Claim-Config fehlt: {0}`nKopiere config/scripts/claim-ranges.example.json nach claim-ranges.json und trage die PIN ein." -f $claimConfigPath)
+        throw ("Die Claim-Config fehlt: {0}`nKopiere scripts/tag-ranges/tag-ranges.example.json nach tag-ranges.json und trage die PIN ein." -f $claimConfigPath)
     }
 
     $claimConfig = Get-Content -LiteralPath $claimConfigPath -Raw | ConvertFrom-Json -AsHashtable

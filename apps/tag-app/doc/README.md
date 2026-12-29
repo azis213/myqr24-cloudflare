@@ -6,8 +6,8 @@
 - [Umsetzungsplan](./Umsetzungsplan.md) – Etappen T0–T9, Umsetzungsstand, Deployment
 - [Deploy-Skript](../scripts/deploy-tag-app.ps1) – Gates, Migration, Worker + Pages, Smoke
 - [Claim-Range anlegen](../scripts/claimable-tag-range.ps1) – Claimable-TAG-Range im Staging-Range-Index (KV) und als D1-Range
-- [Ranges-Seed](../scripts/seed-tag-ranges.ps1) – alle fachlichen Ranges (`claimable`, `free`, `issuance`, `test`) aus der Config nach D1
-- [Claim-Config (Beispiel)](../config/scripts/claim-ranges.example.json) – Ranges, PINs und API für das Range-Deployment; die echte `claim-ranges.json` ist gitignored
+- [Ranges-Seed](../scripts/seed-tag-ranges.ps1) – alle fachlichen Ranges (`claimable`, `free`, `issuance`, `test`) aus `scripts/tag-ranges/tag-ranges.json` nach D1
+- [TAG-Ranges (Beispiel)](../scripts/tag-ranges/tag-ranges.example.json) – Ranges, PINs und API für das Range-Deployment; die echte `tag-ranges.json` ist gitignored
 - [Refinement: TAG Claiming](../docs/refinement/TAG-CLAIMING-REFINEMENT.md) – Claimable TAGs, Claim-Modelle, offene Entscheidungen
 - [Konfiguration](../config) – `price-tiers`, `feature-config`, `addons` (KV-Seed)
 

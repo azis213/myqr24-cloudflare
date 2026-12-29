@@ -36,9 +36,9 @@ apps/tag-control-plane/config/tcp-secrets.*.local.json
 apps/tag-control-plane/.env.local
 
 # Local TAG Application runtime configuration and secrets
-# Claim-Ranges (Skript-Config mit Claim-PINs): nur das Beispiel ist versioniert.
-apps/tag-app/config/scripts/*.json
-!apps/tag-app/config/scripts/*.example.json
+# TAG-Ranges (Deployment-Daten mit Claim-PINs): nur das Beispiel ist versioniert.
+apps/tag-app/scripts/tag-ranges/*.json
+!apps/tag-app/scripts/tag-ranges/*.example.json
 postman\.archive
 
 .vscode/

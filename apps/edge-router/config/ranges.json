@@ -12,21 +12,10 @@
       "active": false
     },
     {
-      "id": "staging-test-10-001",
-      "start": "2821109907456",
-      "end": "2821109907456",
-      "groupId": "staging-test",
-      "type": "test",
-      "description": "Testanker 36^8 (inaktiv)",
-      "length": 10,
-      "active": false,
-      "routes": ["t"]
-    },
-    {
       "id": "staging-claim-10-001",
       "description": "Staging Claim 1000 (10-digit) für Tests",
-      "start": "2821109907457",
-      "end": "2821109908456",
+      "start": "2821109907456",
+      "end": "2821119999999",
       "groupId": "claim-test",
       "type": "claimable",
       "length": 10,

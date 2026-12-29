@@ -8,15 +8,19 @@ Zweiter, unabhaengiger Seed neben dem KV-Index:
 
 * KV-Seed (`test/20-test-staging/seed/tag-range-index.staging.json`) beschreibt
   nur die groben, im Edge-Router freigeschalteten Bereiche.
-* Diese Datei (`config/scripts/claim-ranges.json`) beschreibt die fachlichen
+* Diese Datei (`scripts/tag-ranges/tag-ranges.json`) beschreibt die fachlichen
   Ranges in D1: `claimable` (mit PIN), `free`, `issuance`, `test` – inklusive
   Beschreibung. Der Endpunkt ist `POST /api/v1/ranges`.
+
+Die Ranges sind **Deployment-Daten** (sie werden in D1 geschrieben), keine
+App-Konfiguration – deshalb liegen sie unter `scripts/tag-ranges/`, nicht unter
+`config/`.
 
 Der Admin-Key steht nicht in der Config, sondern in der Umgebungsvariable, die
 `adminKeyEnv` nennt (Default `CLAIM_ADMIN_KEY`).
 
 .PARAMETER Config
-Pfad der Ranges-Config. Default: `config/scripts/claim-ranges.json`.
+Pfad der Ranges-Config. Default: `scripts/tag-ranges/tag-ranges.json`.
 
 .PARAMETER DryRun
 Nur pruefen und die Payloads zeigen (ohne PIN); nichts senden.
@@ -38,7 +42,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$defaultConfigPath = Join-Path $repositoryRoot 'apps\tag-app\config\scripts\claim-ranges.json'
+$defaultConfigPath = Join-Path $repositoryRoot 'apps\tag-app\scripts\tag-ranges\tag-ranges.json'
 $identifierPattern = '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$'
 $allowedTypes = @('claimable', 'free', 'issuance', 'test')
 
@@ -47,7 +51,7 @@ if (-not $Config) {
 }
 
 if (-not (Test-Path -LiteralPath $Config -PathType Leaf)) {
-    throw ("Die Ranges-Config fehlt: {0}`nKopiere config/scripts/claim-ranges.example.json nach claim-ranges.json und trage die PINs ein." -f $Config)
+    throw ("Die Ranges-Config fehlt: {0}`nKopiere scripts/tag-ranges/tag-ranges.example.json nach tag-ranges.json und trage die PINs ein." -f $Config)
 }
 
 $claimConfig = Get-Content -LiteralPath $Config -Raw | ConvertFrom-Json -AsHashtable

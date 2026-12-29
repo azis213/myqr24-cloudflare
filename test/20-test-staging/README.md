@@ -136,10 +136,10 @@ KV ist eventual consistent (~60 s): erst prüfen, wenn der Key zurückgelesen wu
   groben, im Edge-Router freigeschalteten Bereiche. `type` und `description` sind
   Betriebsdaten; der Router reicht `type` als `{rangeType}` weiter und ignoriert
   `description`.
-* `apps/tag-app/config/scripts/claim-ranges.json` (gitignored) →
+* `apps/tag-app/scripts/tag-ranges/tag-ranges.json` (gitignored) →
   `apps/tag-app/scripts/seed-tag-ranges.ps1`: alle fachlichen Ranges
   (`claimable`, `free`, `issuance`, `test`) mit PIN und Beschreibung in `tag_ranges`.
-  Das Beispiel `claim-ranges.example.json` ist versioniert (`"pin": "CHANGE_ME"`).
+  Das Beispiel `tag-ranges.example.json` ist versioniert (`"pin": "CHANGE_ME"`).
 
 `HOME_APP_PATH` (`https://www-staging.myqr24.com/`) leitet dekodierbare TAGs, die in
 keiner KV-Range liegen, auf die Home-App (`302`); ohne die Variable antwortet der
@@ -347,7 +347,7 @@ Fassung liefern (Rand-Cache, meist unter einer Minute). `_headers` setzt deshalb
 
 ## Range-Tag-Type und TAG-Text
 
-- `claim-ranges.json` / `claim-ranges.example.json` tragen `rangeType`
+- `tag-ranges.json` / `tag-ranges.example.json` tragen `rangeType`
   (`claimable`/`free`/`issuance`/`test`) und `tagType`
   (`redirect`/`text`/`content`/`lost-found`/`event`).
 - `seed-tag-ranges.ps1` sendet beide Felder an `POST /api/v1/ranges`; `tagType`

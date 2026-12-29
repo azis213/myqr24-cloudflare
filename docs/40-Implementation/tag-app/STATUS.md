@@ -162,7 +162,7 @@ typabhängigem Menü (Mindestpunkte `Übersicht` + `Einstellungen`), Einstellung
 Schreibort mit `Speichern`/`Verwerfen` und Verlassen-Dialog, TAG-Speicher aus echter R2-Messung,
 `aktiv`/`inaktiv`, Übergabe-PIN. **Starttyp kommt aus der Range**, in der die TAG-ID liegt; neue IDs
 entstehen aus `start + counter` per Codec-Encode (`tag_ranges.counter`, Migration 0013); Anlegen ist
-**ein** Schritt ohne Typ-/Tarifwahl, Tarif liegt am Konto. TAG-App-Ranges (`claim-ranges.json`) und
+**ein** Schritt ohne Typ-/Tarifwahl, Tarif liegt am Konto. TAG-App-Range-Daten (`scripts/tag-ranges/tag-ranges.json`) und
 Router-Ranges (`apps/edge-router/config/ranges.json`) werden getrennt gepflegt. Etappen **T16–T24** im
 [`Umsetzungsplan`](../../../apps/tag-app/doc/Umsetzungsplan.md), Konzept in
 [`doc/refinements/tag-detail-konfiguration.md`](../../../apps/tag-app/doc/refinements/tag-detail-konfiguration.md);

@@ -7,4 +7,4 @@ Wir arbeiten nun am Rendering unsere TAG-APP unter apps\tag-app weiter. Ziel ist
 
 Wir haben im Prinzip 2 verschiedene TAG-Ranges. Einmal die vom routing, die die Ranges enthält, die freigeschaltet sind und einen redirect auf ein default Ziel pro gruppen routing range haben.
 In der TAG-App brauchen wir eine verfeinerung von den gruppen in TAG-Ranges mit eigenschaften.
-In der Datei apps\tag-app\config\scripts\claim-ranges.json mit den Claim-Ranges habe ich nun eine weitere Range definiert mit lost&found als default TAGs.
+In der Datei `apps\tag-app\scripts\tag-ranges\tag-ranges.json` mit den TAG-Ranges habe ich nun eine weitere Range definiert mit lost&found als default TAGs.
