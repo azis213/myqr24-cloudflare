@@ -1205,7 +1205,7 @@ bucket_name = "myqr24-content-world"
 
 ```text
 apps/home-app/
-  doc/Plattform-Spezifikation.md
+  docs/Plattform-Spezifikation.md
   assets/screenshots/          (Referenzmaterial, nicht deployen)
   content/de/                  (Seiteninhalte, Markdown + Frontmatter)
   public/brand/                (qr-icon-192.png, qr-icon-512.png, qr-icon-1024.png, apple-touch-icon-180.png, maskable-512.png)

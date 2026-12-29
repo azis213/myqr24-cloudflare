@@ -9,11 +9,11 @@ Tarife, Checkout (simuliert), Zahlungen, Einstellungen – **ohne** das öffentl
 TAG-Inhalten in der Gast-Ansicht.
 **Grundlage:** [`Tag-App-Spezifikation.md`](Tag-App-Spezifikation.md),
 [`Tag-Rendering-Spezifikation.md`](Tag-Rendering-Spezifikation.md) (nur als Abgrenzung),
-[`Preis-und-Feature-Matrix.md`](../../home-app/doc/Preis-und-Feature-Matrix.md),
-[`Plattform-Spezifikation.md`](../../home-app/doc/Plattform-Spezifikation.md),
+[`Preis-und-Feature-Matrix.md`](../../home-app/docs/Preis-und-Feature-Matrix.md),
+[`Plattform-Spezifikation.md`](../../home-app/docs/Plattform-Spezifikation.md),
 [`ADR-003`](../../../docs/10-Architecture/ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md),
 [`ADR-004`](../../../docs/10-Architecture/ADR-004-PKCE-SESSION-ON-STATIC-SITE.md)
-**Form:** [`apps/home-app/doc/Umsetzungsplan.md`](../../home-app/doc/Umsetzungsplan.md)
+**Form:** [`apps/home-app/docs/Umsetzungsplan.md`](../../home-app/docs/Umsetzungsplan.md)
 
 ---
 
@@ -78,8 +78,8 @@ und §8.4, jeweils Version 1.2) **und umgesetzt**:
 | **T17** | Menü je TAG-Typ: Registry mit Gruppen und Mindestpunkten (`Übersicht`/`Einstellungen`), Kopf ohne Kennzahlen, alter Pfad `/type` → `/settings#typ`; **Kachel entrümpelt:** kein Hauptbutton (`Öffnen`/`Zahlung`/`Details`), kein Typ-Link, Einstellungen als Zahnrad-Icon | offen |
 | **T18** | Einstellungen als **ein** Schreibort: Profilformular (Name, Untertitel, Typtextfelder), `Speichern`/`Verwerfen`, Verlassen-Dialog, `details`-Merge; **Block „TAG-Typ“** mit fünf Typkarten + `Typ speichern` (Dialog, Reset im selben Vorgang) | offen |
 | **T19** | Sofort-Aktionen: `PUT /status` (aktiv/inaktiv), **`PUT /type` mit `reset: true`** (`409 reset_required` statt `tag_type_locked`), Gast-PIN unter `#zugang`, Tarif-Block (Konto-Tarif anzeigen), Gefahrenzone | offen |
-| **T20** | **Range-Trennung:** Range-Daten (`scripts/tag-ranges/tag-ranges.json`, `kvRangeId` nur Referenz) und Router-Config (`apps/edge-router/config/ranges.json` + `apps/edge-router/scripts/publish-range-index.ps1`); `claimable-tag-range.ps1` entfällt (ersetzt durch Config + Publish bzw. `seed-tag-ranges.ps1`); Verhältnis **1:n** (Router-Range = Rahmen, D1-Ranges = Chargen darin); Abgleich-Skript prüft „Charge vollständig in aktiver Router-Range" und meldet Abweichungen, ohne zu schreiben | teilweise umgesetzt |
-| **T21** | **Migration 0013** (`tag_ranges.counter` + Backfill `claimable`) auf Staging anwenden; zusätzlich `tag_type IS NULL → text`-Backfill | offen |
+| **T20** | **Range-Trennung:** Range-Daten (`scripts/tag-ranges/tag-ranges.json`, `kvRangeId` nur Referenz) und Router-Config (`apps/edge-router/config/ranges.json` + `apps/edge-router/scripts/publish-range-index.ps1`); `claimable-tag-range.ps1` entfällt; Verhältnis **1:n** (Router-Range = Rahmen, D1-Ranges = Chargen); **Abgleich** `scripts/tools/check-range-alignment.ps1` (`-Source remote\|file`, `-Strict`) prüft „Charge vollständig in aktiver Router-Range", meldet Router-Ranges ohne Charge und Typ-Abweichungen und schreibt nichts | erledigt |
+| **T21** | **Migration 0013** (`tag_ranges.counter`) auf Staging **angewendet** (2026-12-29): Spalte vorhanden, Backfill `claimable` = 3 (`staging-claim-10-main`), `free`/`test` = 0; `tag_type IS NULL` = 0, der Zusatz-Backfill entfällt; `d1_migrations` mit 0001–0013 nachgetragen (`migrations list` = „No migrations to apply"); `deploy-tag-app.ps1 -Migrate` nutzt jetzt `wrangler d1 migrations apply --force` und bricht bei Altbestand ohne Historie ab | erledigt |
 | **T22** | **Anlegen:** `POST /api/v1/tags { name? }` – Ausgabe-Range wählen, Counter atomar, Codec-Encode, Starttyp + Initialtext, `tier` aus dem Konto, `409 range_exhausted`; Wizard- und Kachel-UI entfernen | offen |
 | **T23** | **TAG-Speicher:** R2-Summe je TAG-Präfix, `tag_quota_usage.checked_at`, Karte in der Übersicht | offen |
 | **T24** | **Übergabe-PIN:** `GET/PUT/DELETE /claim-pin` auf `tag_claim_credentials` | offen |

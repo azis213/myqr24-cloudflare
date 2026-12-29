@@ -139,7 +139,7 @@ Nach dem Entfernen des Launcher-Icons bot Chrome weder „App installieren" noch
 
 ## TAG-Verwaltung (Umsetzungsplan T0–T9, Stand 2026-12-12)
 
-Die Verwaltung aus [`apps/tag-app/doc/Tag-App-Spezifikation.md`](../../../apps/tag-app/doc/Tag-App-Spezifikation.md) ist umgesetzt und auf Staging deployt. Plan und Evidenz: [`apps/tag-app/doc/Umsetzungsplan.md`](../../../apps/tag-app/doc/Umsetzungsplan.md).
+Die Verwaltung aus [`apps/tag-app/docs/Tag-App-Spezifikation.md`](../../../apps/tag-app/docs/Tag-App-Spezifikation.md) ist umgesetzt und auf Staging deployt. Plan und Evidenz: [`apps/tag-app/docs/Umsetzungsplan.md`](../../../apps/tag-app/docs/Umsetzungsplan.md).
 
 | Baustein | Stand | Nachweis |
 | --- | --- | --- |
@@ -162,14 +162,15 @@ typabhängigem Menü (Mindestpunkte `Übersicht` + `Einstellungen`), Einstellung
 Schreibort mit `Speichern`/`Verwerfen` und Verlassen-Dialog, TAG-Speicher aus echter R2-Messung,
 `aktiv`/`inaktiv`, Übergabe-PIN. **Starttyp kommt aus der Range**, in der die TAG-ID liegt; neue IDs
 entstehen aus `start + counter` per Codec-Encode (`tag_ranges.counter`, Migration 0013); Anlegen ist
-**ein** Schritt ohne Typ-/Tarifwahl, Tarif liegt am Konto. TAG-App-Range-Daten (`scripts/tag-ranges/tag-ranges.json`) und
-Router-Ranges (`apps/edge-router/config/ranges.json`) werden getrennt gepflegt. Etappen **T16–T24** im
-[`Umsetzungsplan`](../../../apps/tag-app/doc/Umsetzungsplan.md), Konzept in
-[`doc/refinements/tag-detail-konfiguration.md`](../../../apps/tag-app/doc/refinements/tag-detail-konfiguration.md);
+**ein** Schritt ohne Typ-/Tarifwahl, Tarif liegt am Konto. TAG-App-Range-Daten (`scripts/tag-ranges/tag-ranges.json`, D1-Chargen) und
+Router-Ranges (`apps/edge-router/config/ranges.json`) werden getrennt gepflegt –
+**1:n**, mehrere Chargen je Router-Range; die Router-Range darf größer sein. Etappen **T16–T24** im
+[`Umsetzungsplan`](../../../apps/tag-app/docs/Umsetzungsplan.md), Konzept in
+[`doc/refinements/tag-detail-konfiguration.md`](../../../apps/tag-app/docs/refinements/tag-detail-konfiguration.md);
 offen: **O-7** (Quelle der Menü-/Feldmetadaten), **O-8** (Tarifwechsel im Block), **O-9** (Ort der
 Tarifwahl), **O-10** (Free-Test-Slot pro Konto).
 
-**Nicht Teil:** öffentliches Rendering der TAG-Inhalte (Gast-Ansicht) – siehe [`apps/tag-app/doc/Tag-Rendering-Spezifikation.md`](../../../apps/tag-app/doc/Tag-Rendering-Spezifikation.md). Die Detailseite zeigt dafür bereits das Gerüst.
+**Nicht Teil:** öffentliches Rendering der TAG-Inhalte (Gast-Ansicht) – siehe [`apps/tag-app/docs/Tag-Rendering-Spezifikation.md`](../../../apps/tag-app/docs/Tag-Rendering-Spezifikation.md). Die Detailseite zeigt dafür bereits das Gerüst.
 
 ## Kamera-Scanner (Umsetzungsplan T15, Stand 2026-12-17)
 

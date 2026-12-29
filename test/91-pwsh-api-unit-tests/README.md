@@ -85,7 +85,7 @@ pwsh -NoProfile -File test/91-pwsh-api-unit-tests/Invoke-ApiUnitTests.ps1 -Colle
 Der Bearer-Token der Edge-Router-Suite kommt aus `TAG_CODEC_API_KEY_S01` in
 `apps/edge-router/.dev.vars`; die Suite spricht den Codec-Worker auf Port `8788`
 an. Den Range-Index der Staging-Umgebung veröffentlicht dagegen
-`test/20-test-staging/publish-range-index-staging.ps1` (kein HTTP-Endpunkt).
+`apps/edge-router/scripts/publish-range-index.ps1` (kein HTTP-Endpunkt).
 
 Staging nur bewusst und explizit starten:
 

@@ -1,4 +1,4 @@
--- TAG Claiming (Refinement E1-E13, apps/tag-app/doc/Tag-Claiming-Spezifikation.md).
+-- TAG Claiming (Refinement E1-E13, apps/tag-app/docs/Tag-Claiming-Spezifikation.md).
 --
 -- Modell B: eine Range-Zeile traegt die Claim-PIN fuer eine Charge.
 -- Modell A bleibt als TAG-Credential nur fuer Re-Claim (Weitergabe).

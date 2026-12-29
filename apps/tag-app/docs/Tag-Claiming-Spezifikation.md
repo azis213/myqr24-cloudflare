@@ -358,8 +358,9 @@ TAGs. Der Besitzer aendert `tag_text` ueber `PATCH /api/v1/tags/{tagId}` (Feld `
   claimbar (`404 claim_failed`) – die PIN entscheidet, nicht die KV-Sichtbarkeit.
 - `kvRangeId` ist keine technische Kopplung mehr: `claim_group_id` wird aus der optionalen
   `kvRangeId` abgeleitet, sonst bleibt das Feld `NULL`.
-- Ein Abgleich-Skript **meldet** Chargen ohne deckende Router-Range, Router-Ranges ohne Charge und
-  Längen-/Typ-Abweichungen; es schreibt nie automatisch.
+- Der Abgleich (`scripts/tools/check-range-alignment.ps1`, `-Source remote|file`, `-Strict`) **meldet**
+  Chargen ohne deckende Router-Range, Router-Ranges ohne Charge und Längen-/Typ-Abweichungen; er
+  schreibt nie automatisch.
 
 
 ## 13. Typ setzen und wechseln (Reset)

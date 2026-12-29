@@ -266,7 +266,7 @@ export interface ResolvedTag {
 /**
  * Shared KV key of the routing projection. Exactly one writer at a time feeds
  * this document — today the `wrangler kv key put` publish path
- * (`test/20-test-staging/publish-range-index-staging.ps1`), later the TCP
+ * (`apps/edge-router/scripts/publish-range-index.ps1`), later the TCP
  * outbox. The public scan worker only reads it.
  */
 const RANGE_INDEX_KEY = "tag-range-index";

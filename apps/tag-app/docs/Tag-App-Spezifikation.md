@@ -4,10 +4,10 @@
 **Stand:** 2026-12-29
 **Status:** Konzept zur Abstimmung (Struktur verbindlich, Preise und Grenzen sind Konfiguration)
 **Gilt für:** `apps/tag-app` – TAG-Erstellung, TAG-Verwaltung, Tarifdarstellung, Checkout-Vorbereitung
-**Vorgänger:** [`Plattform-Spezifikation.md`](../../home-app/doc/Plattform-Spezifikation.md) Kapitel 12
+**Vorgänger:** [`Plattform-Spezifikation.md`](../../home-app/docs/Plattform-Spezifikation.md) Kapitel 12
 (dort ersetzt durch eine Kurzfassung mit Verweis hierher)
 **Umsetzungsplan:** [`Umsetzungsplan.md`](Umsetzungsplan.md)
-**Führende Tarif-Quelle:** [`Preis-und-Feature-Matrix.md`](../../home-app/doc/Preis-und-Feature-Matrix.md)
+**Führende Tarif-Quelle:** [`Preis-und-Feature-Matrix.md`](../../home-app/docs/Preis-und-Feature-Matrix.md)
 
 ---
 
@@ -1057,7 +1057,7 @@ Seit **1.24** wird der Tarif **am Konto** gewählt, nicht im Anlegefluss (§8.1.
 
 ### 8.1 Führende Quelle und Datenvertrag
 
-Führend bleibt [`Preis-und-Feature-Matrix.md`](../../home-app/doc/Preis-und-Feature-Matrix.md)
+Führend bleibt [`Preis-und-Feature-Matrix.md`](../../home-app/docs/Preis-und-Feature-Matrix.md)
 (Inhalt) und KV `TAG_CONFIG` (Werte). Die TAG-App liest ausschließlich projizierte Daten:
 
 ```http
@@ -1280,7 +1280,7 @@ beschreibt nur, was die TAG-App davon zeigt.
 ## 10. Laufzeit, Free-Modus und Löschung
 
 Die **führende** Quelle für Preise, Laufzeiten, Grenzen und Fristen ist die
-[`Preis-und-Feature-Matrix.md`](../../home-app/doc/Preis-und-Feature-Matrix.md). Dieses Kapitel
+[`Preis-und-Feature-Matrix.md`](../../home-app/docs/Preis-und-Feature-Matrix.md). Dieses Kapitel
 sagt nur, wie die TAG-App damit umgeht – es erfindet keine Zahlen. Die folgenden Werte sind der
 aktuelle Arbeitsstand der Matrix und ausdrücklich **Konfiguration**.
 

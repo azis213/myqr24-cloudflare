@@ -6,8 +6,9 @@ Deployt alle fachlichen TAG-Ranges nach D1 (`tag_ranges`).
 .DESCRIPTION
 Zweiter, unabhaengiger Seed neben dem KV-Index:
 
-* KV-Seed (`test/20-test-staging/seed/tag-range-index.staging.json`) beschreibt
-  nur die groben, im Edge-Router freigeschalteten Bereiche.
+* Die Router-Konfiguration (`apps/edge-router/config/ranges.json`, veröffentlicht
+  über `apps/edge-router/scripts/publish-range-index.ps1`) beschreibt die im
+  Edge-Router freigeschalteten Bereiche.
 * Diese Datei (`scripts/tag-ranges/tag-ranges.json`) beschreibt die fachlichen
   Ranges in D1: `claimable` (mit PIN), `free`, `issuance`, `test` – inklusive
   Beschreibung. Der Endpunkt ist `POST /api/v1/ranges`.

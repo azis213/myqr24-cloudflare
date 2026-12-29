@@ -45,7 +45,7 @@ Diese Verantwortlichkeiten gehören zur [TAG-App und ihrer späteren Application
 | [`22-TEST-DATA.md`](22-TEST-DATA.md) | Router-Fixtures und Testdatenkonventionen |
 | [`30-TRACEABILITY.md`](30-TRACEABILITY.md) | Story-, Test-, Code- und Evidenzzuordnung |
 | [`../../../apps/edge-router/docs/TAG-RANGE-TYPE-SPEC.md`](../../../apps/edge-router/docs/TAG-RANGE-TYPE-SPEC.md) | Spezifikation Range-Typ: `type`, `{rangeType}`, Weiterleitung an die TAG-App (Entwurf) |
-| [`../../../apps/tag-app/doc/Tag-Claiming-Spezifikation.md`](../../../apps/tag-app/doc/Tag-Claiming-Spezifikation.md) | Claiming-Vertrag der TAG-App: PIN, D1-Credentials, Re-Claim (Entwurf) |
+| [`../../../apps/tag-app/docs/Tag-Claiming-Spezifikation.md`](../../../apps/tag-app/docs/Tag-Claiming-Spezifikation.md) | Claiming-Vertrag der TAG-App: PIN, D1-Credentials, Re-Claim (Entwurf) |
 
 ## Historische IDs und Status
 

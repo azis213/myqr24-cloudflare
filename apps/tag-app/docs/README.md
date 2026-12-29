@@ -7,6 +7,7 @@
 - [Deploy-Skript](../scripts/deploy-tag-app.ps1) – Gates, Migration, Worker + Pages, Smoke
 - [Ranges-Seed](../scripts/seed-tag-ranges.ps1) – alle fachlichen Ranges (`claimable`, `free`, `issuance`, `test`) aus `scripts/tag-ranges/tag-ranges.json` nach D1
 - [TAG-Ranges (Beispiel)](../scripts/tag-ranges/tag-ranges.example.json) – Ranges, PINs und API für das Range-Deployment; die echte `tag-ranges.json` ist gitignored
+- [Range-Abgleich](../../../scripts/tools/check-range-alignment.ps1) – prüft die D1-Chargen gegen die Router-Ranges (`-Source remote|file`, `-Strict`), schreibt nichts
 - [Refinement: TAG Claiming](./refinements/TAG-CLAIMING-REFINEMENT.md) – Claimable TAGs, Claim-Modelle, offene Entscheidungen
 - [Konfiguration](../config) – `price-tiers`, `feature-config`, `addons` (KV-Seed)
 
@@ -22,8 +23,11 @@ pwsh -NoProfile -File apps/tag-app/scripts/deploy-tag-app.ps1 -Target staging -D
 
 Das Skript bricht vor jedem Upload ab, wenn Typpruefung, Build oder Tests rot sind,
 wenn die Worker-Bindings nicht aufloesbar sind oder die SPA ohne `_redirects` gebaut
-wurde. `-Migrate` wendet fehlende Migrationen an; die Markertabelle `tag_ownership`
-verhindert ein doppeltes Ausfuehren der nicht-idempotenten Migration 0002. Danach
+wurde. `-Migrate` wendet **nur offene** Migrationen an: Es vergleicht die Dateien im
+Migrationsordner mit der Historie `d1_migrations` und ruft dann
+`wrangler d1 migrations apply --force` auf (Backup und Rollback je Datei). Ist das
+Schema vorhanden, die Historie aber leer, bricht der Lauf ab, statt Migrationen
+doppelt auszufuehren. Danach
 prueft `scripts/smoke-admin.mjs` die Staging-Domain (`npm run smoke:admin`).
 
 
@@ -45,5 +49,5 @@ Blöcke, Galerie, PIN, Freigaben) – siehe [`Tag-Rendering-Spezifikation.md`](T
 [`docs/10-Architecture/TAG_APP_ARCHITECTURE.md`](../../../docs/10-Architecture/TAG_APP_ARCHITECTURE.md)
 und [`docs/40-Implementation/tag-app/`](../../../docs/40-Implementation/tag-app/README.md).
 
-**Führende Tarifquelle:** [`apps/home-app/doc/Preis-und-Feature-Matrix.md`](../../home-app/doc/Preis-und-Feature-Matrix.md).
-**Plattform und Startseite:** [`apps/home-app/doc/Plattform-Spezifikation.md`](../../home-app/doc/Plattform-Spezifikation.md).
+**Führende Tarifquelle:** [`apps/home-app/docs/Preis-und-Feature-Matrix.md`](../../home-app/docs/Preis-und-Feature-Matrix.md).
+**Plattform und Startseite:** [`apps/home-app/docs/Plattform-Spezifikation.md`](../../home-app/docs/Plattform-Spezifikation.md).

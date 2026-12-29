@@ -1385,8 +1385,8 @@ ist.
 
 ```
 apps/account-app/
-  doc/Account-Specification.md
-  doc/Umsetzungsplan.md
+  docs/Account-Specification.md
+  docs/Umsetzungsplan.md
   package.json                       # @myqr24/account-app
   tsconfig.json                      # ES2022, WebWorker, strict
   wrangler.toml                      # [env.local] [env.staging] [env.production]

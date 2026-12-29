@@ -73,7 +73,7 @@ export interface AppApiEnv {
   TAG_TYPE_CHANGE_MODE?: string;
   /** `staging` = keine Feature-/Quota-Grenzen, alle Accounts Premium. */
   TAG_ENTITLEMENTS_MODE?: string;
-  /** Claiming (apps/tag-app/doc/Tag-Claiming-Spezifikation.md § 6.3). */
+  /** Claiming (apps/tag-app/docs/Tag-Claiming-Spezifikation.md § 6.3). */
   CLAIM_TAG_LOCK_SECONDS?: string;
   CLAIM_CLIENT_LOCK_SECONDS?: string;
   CLAIM_MAX_ATTEMPTS_PER_TAG?: string;

@@ -7,7 +7,7 @@
 | Datum | 2026-12-22 |
 | Geltung | Staging; Produktion erst nach dokumentierter Abnahme |
 | Bezug | `apps/edge-router/src/index.ts`, `apps/edge-router/wrangler.toml`, `docs/DOMAIN_RULES.md` |
-| Abgrenzung | **Claiming** (PIN, Ownership, D1-Claim-Tabellen) ist nicht Gegenstand: [`apps/tag-app/doc/Tag-Claiming-Spezifikation.md`](../../tag-app/doc/Tag-Claiming-Spezifikation.md) |
+| Abgrenzung | **Claiming** (PIN, Ownership, D1-Claim-Tabellen) ist nicht Gegenstand: [`apps/tag-app/docs/Tag-Claiming-Spezifikation.md`](../../tag-app/docs/Tag-Claiming-Spezifikation.md) |
 
 ## 1. Gegenstand
 
@@ -106,8 +106,8 @@ Die Testfälle liegen in `apps/edge-router/test/worker.test.ts`
    (KV-Key `feature:test-pwa-redirect`).
 3. Range-Index aus **`apps/edge-router/config/ranges.json`** veröffentlichen
    (Skript validiert `type`/`description`/`length`/Überlappung, Backup, Read-back).
-   Der Staging-Seed `test/20-test-staging/seed/tag-range-index.staging.json` ist nur noch ein
-   **Snapshot** derselben Struktur, keine eigene Quelle.
+   Die frühere Kopie `test/20-test-staging/seed/tag-range-index.staging.json` ist
+   entfallen – die Konfiguration ist die einzige Quelle.
 
 ## 7.1 Zwei getrennte Range-Konfigurationen
 
@@ -117,14 +117,30 @@ Die Testfälle liegen in `apps/edge-router/test/worker.test.ts`
 | TAG-App | `apps/tag-app/scripts/tag-ranges/tag-ranges.json` | D1 `tag_ranges` | `rangeId`, `name`, `description`, `rangeType`, `tagType`, `start`, `end`, `length`, `pinPolicy`, `pin` |
 
 Der Router kennt **keinen** TAG-Typ und **keine** Claim-PIN. Die TAG-App kennt **keine** KV-Sichtbarkeit
-(`active`, `routes`). Beide Dateien nennen dieselben Bereiche, dürfen aber unabhängig voneinander
-geändert werden; ein Abgleich-Skript meldet Abweichungen, ohne zu schreiben.
+(`active`, `routes`). Beide Dateien werden unabhängig voneinander gepflegt; der Abgleich
+(`scripts/tools/check-range-alignment.ps1`) **meldet** Abweichungen, ohne zu schreiben.
+
+**Verhältnis 1:n.** Eine Router-Range ist der **äußere Rahmen** (Sichtbarkeit, Routing, `{rangeType}`).
+Die D1-Ranges der TAG-App sind **Chargen** innerhalb dieses Rahmens: Zu einer Router-Range dürfen
+mehrere Chargen gehören; eine Charge liegt vollständig in genau einer aktiven Router-Range derselben
+Länge.
+
+| Beispiel (Staging) | Router-Range | D1-Chargen |
+| --- | --- | --- |
+| Claim | `staging-claim-10-001`, `…907456` … `2.821.119.999.999` | `staging-claim-10-main`, `…907457` … `…908456` |
+| Free | `staging-free-10-002-5Mio`, `2.821.120.000.000` … `2.821.124.999.999` | (keine – TAGs entstehen über den Free-Weg) |
+
+Die Router-Range darf deshalb **größer** sein als die Summe der Chargen. Ein TAG außerhalb jeder
+Charge erreicht zwar die Claim-Seite, ist dort aber ohne Range-Credential nicht claimbar
+(`404 claim_failed`): Die **PIN** entscheidet über den Claim, nicht die Sichtbarkeit. Für Staging ist
+das ausreichend; eine Verkleinerung der Router-Range bleibt jederzeit möglich (nur `config/ranges.json`
+ändern und neu veröffentlichen).
 
 `HOME_APP_PATH` steht in `[env.staging.vars]` (`https://www-staging.myqr24.com/`)
 und `[env.production.vars]` (`https://www.myqr24.com/`). Lokal bleibt sie ungesetzt,
 damit Tests den fail-closed-Fall (`404`) sehen.
 
-Staging-Beispiel (Seed `test/20-test-staging/seed/tag-range-index.staging.json`):
+Staging-Beispiel (Quelle `apps/edge-router/config/ranges.json`):
 
 | Range-ID | Bereich | `type` | Gruppe |
 | --- | --- | --- | --- |
@@ -135,6 +151,6 @@ Staging-Beispiel (Seed `test/20-test-staging/seed/tag-range-index.staging.json`)
 
 ## 8. Verweise
 
-- Claiming-Vertrag: [`apps/tag-app/doc/Tag-Claiming-Spezifikation.md`](../../tag-app/doc/Tag-Claiming-Spezifikation.md)
-- Refinement (Diskussionsgrundlage): [`apps/tag-app/docs/refinement/TAG-CLAIMING-REFINEMENT.md`](../../tag-app/docs/refinement/TAG-CLAIMING-REFINEMENT.md)
+- Claiming-Vertrag: [`apps/tag-app/docs/Tag-Claiming-Spezifikation.md`](../../tag-app/docs/Tag-Claiming-Spezifikation.md)
+- Refinement (Diskussionsgrundlage): [`apps/tag-app/docs/refinements/TAG-CLAIMING-REFINEMENT.md`](../../tag-app/docs/refinements/TAG-CLAIMING-REFINEMENT.md)
 - Implementierungsnachweis: [`docs/40-Implementation/edge-router/README.md`](../../../docs/40-Implementation/edge-router/README.md)

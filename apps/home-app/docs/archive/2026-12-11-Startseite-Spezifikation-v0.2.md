@@ -1205,7 +1205,7 @@ Das trägt keine Startseite mit Bildern, Schriften, Unterseiten, `sitemap.xml` u
 
 ```text
 apps/home-app/
-  doc/Startseite-Spezifikation.md      <- dieses Dokument
+  docs/Startseite-Spezifikation.md      <- dieses Dokument
   assets/screenshots/                  <- Referenz-Screenshots (nicht deployen)
   content/de/                          <- Seiteninhalte (Markdown + Frontmatter)
   content/en/                          <- vorbereitet

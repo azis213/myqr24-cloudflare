@@ -110,7 +110,8 @@ Der Modus ist Deploy-Zeit-Konfiguration in `[vars]` (`wrangler.toml`, `wrangler.
 Am 2026-12-08 zurückgebaut (WP-12 = `superseded`). Es gibt keinen HTTP-Endpunkt
 für Ranges mehr; die früheren Fälle TC-RANGES-ADMIN-001 bis 009 sind entfallen.
 Der Range-Index wird stattdessen über
-`test/20-test-staging/publish-range-index-staging.ps1` veröffentlicht und dort
+`apps/edge-router/scripts/publish-range-index.ps1` (Quelle:
+`apps/edge-router/config/ranges.json`) veröffentlicht und dort
 gegen dieselben Invarianten geprüft, die der Scan-Worker erzwingt
 (`isValidRangeIndex`: globale Sortierung, keine Überlappung, kanonische Grenzen
 für 6/8/10 Stellen, `routes`-Scope). Die Validierung selbst bleibt durch

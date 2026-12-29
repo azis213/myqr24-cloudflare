@@ -12,8 +12,8 @@ Vor wesentlichen Änderungen diese Dokumente lesen:
 
 - `docs/ARCHITECTURE.md` – verbindliche Gesamtarchitektur, Sicherheitsmodell, KV-Datenmodell und Deployment-Regeln
 - `docs/DOMAIN_RULES.md` – Geschäftsregeln, URL-Formate, Range- und Feature-Modell
-- `docs/10-Architecture/35-Contracts/account-api-v1.md` – **Zeiger** auf den Account-API-Vertrag (Login, Session, Muster A/B). Kanonische Datei: `apps/account-app/doc/account-api-v1.md`; dort § 0 Kurzvertrag für den Überblick, § 6.x je Endpunkt. Die Account-D1-Datenbank ist von außen **nicht** zu nutzen.
-- `apps/tag-app/doc/Tag-App-Spezifikation.md` – **TAG-Verwaltung** in der TAG-App (Seitenleiste, Meine Tags, TAG-Assistent, TAG-Detail, Tarife, Checkout). Die Startseiten-Spezifikation verweist in Kapitel 12 nur noch dorthin; Preise und Grenzen bleiben in `apps/home-app/doc/Preis-und-Feature-Matrix.md`.
+- `docs/10-Architecture/35-Contracts/account-api-v1.md` – **Zeiger** auf den Account-API-Vertrag (Login, Session, Muster A/B). Kanonische Datei: `apps/account-app/docs/account-api-v1.md`; dort § 0 Kurzvertrag für den Überblick, § 6.x je Endpunkt. Die Account-D1-Datenbank ist von außen **nicht** zu nutzen.
+- `apps/tag-app/docs/Tag-App-Spezifikation.md` – **TAG-Verwaltung** in der TAG-App (Seitenleiste, Meine Tags, TAG-Assistent, TAG-Detail, Tarife, Checkout). Die Startseiten-Spezifikation verweist in Kapitel 12 nur noch dorthin; Preise und Grenzen bleiben in `apps/home-app/docs/Preis-und-Feature-Matrix.md`.
 - `docs/10-Architecture/CLOUDFLARE_PWA_COMPONENT.md` – Abgrenzung von Edge Router, PWA, API, D1/R2 und späteren Komponenten
 - `docs/40-Implementation/STATUS.md` – aktueller Implementierungsstatus
 - `docs/40-Implementation/20-TEST-STRATEGY.md` und `21-TEST-CASES.md` – Teststrategie und Testfälle
@@ -118,7 +118,7 @@ Verbindliche Regeln daraus:
 4. **Tarif-Gating passiert in der Anwendung**, nie im Edge-Router: der Router kennt keine Preisstufen.
 5. **Personendaten bleiben in der Edge.** Die Verwaltung erhält Pseudonyme (`sub`), Region, Zeitpunkte und Metadaten – keine Inhalte, keine PIN-Werte.
 
-Maßgeblich: [`docs/10-Architecture/ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md`](docs/10-Architecture/ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md) sowie [`apps/home-app/doc/Plattform-Spezifikation.md`](apps/home-app/doc/Plattform-Spezifikation.md) Kapitel 19 und [`apps/home-app/doc/Preis-und-Feature-Matrix.md`](apps/home-app/doc/Preis-und-Feature-Matrix.md).
+Maßgeblich: [`docs/10-Architecture/ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md`](docs/10-Architecture/ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md) sowie [`apps/home-app/docs/Plattform-Spezifikation.md`](apps/home-app/docs/Plattform-Spezifikation.md) Kapitel 19 und [`apps/home-app/docs/Preis-und-Feature-Matrix.md`](apps/home-app/docs/Preis-und-Feature-Matrix.md).
 
 Für die Anmeldung über die statische Startseite gilt zusätzlich
 [`docs/10-Architecture/ADR-004-PKCE-SESSION-ON-STATIC-SITE.md`](docs/10-Architecture/ADR-004-PKCE-SESSION-ON-STATIC-SITE.md):

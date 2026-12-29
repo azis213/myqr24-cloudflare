@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Datum:** 2026-12-11
 **Entscheidung:** Der gesamte Privatkundenpfad läuft auf Cloudflare. Die TAG Control Plane (TCP) verwaltet Registry, Vorfertigung, Produktion und Management und wird über Schnittstellen versorgt.
-**Betroffene Dokumente:** `apps/home-app/doc/Plattform-Spezifikation.md` (Kapitel 1.5, 3.5, 4.6–4.11, 19), `apps/home-app/doc/Preis-und-Feature-Matrix.md`, `docs/10-Architecture/31-App-Architecture/10-COMPONENTS-AND-APPLICATIONS.md`, `docs/10-Architecture/10-Functional-Architecture/10-TAG-PLATFORM-PROCESS-ARCHITECTURE.md`, `AGENT.md`
+**Betroffene Dokumente:** `apps/home-app/docs/Plattform-Spezifikation.md` (Kapitel 1.5, 3.5, 4.6–4.11, 19), `apps/home-app/docs/Preis-und-Feature-Matrix.md`, `docs/10-Architecture/31-App-Architecture/10-COMPONENTS-AND-APPLICATIONS.md`, `docs/10-Architecture/10-Functional-Architecture/10-TAG-PLATFORM-PROCESS-ARCHITECTURE.md`, `AGENT.md`
 
 ## Kontext
 

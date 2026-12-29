@@ -35,8 +35,8 @@
       "description": "Inaktiver Testanker am Beginn des 10-Stellen-Raums",
       "rangeType": "test",
       "tagType": "text",
-      "start": "2821130000000",
-      "end": "2821131000000",
+      "start": "2821109907456",
+      "end": "2821109907456",
       "length": 10,
       "pinPolicy": "none"
     }

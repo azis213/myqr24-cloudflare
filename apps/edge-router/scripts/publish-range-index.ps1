@@ -1,12 +1,17 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-Veröffentlicht den Range-Index des Edge Routers in der Staging-Umgebung.
+Veröffentlicht den Range-Index des Edge Routers aus `config/ranges.json` in der
+Staging-Umgebung.
 
 .DESCRIPTION
 Interim-Pfad ohne eigenen Admin-Worker: Das Dokument wird lokal vollständig
 gegen die Regeln des Scan-Workers geprüft und anschließend mit
 `wrangler kv key put` in den KV-Key `tag-range-index` geschrieben.
+
+Quelle ist die versionierte Router-Konfiguration `apps/edge-router/config/ranges.json`
+– der Range-Index liegt damit in der Komponente selbst und nicht mehr in der
+Staging-Test-Suite.
 
 Das Skript ist kein Deployment und schreibt keine Secrets:
 
@@ -25,7 +30,7 @@ nachgezogen. Das optionale Feld `type` (`[a-z][a-z0-9_-]{0,31}`) wird geprüft u
 in die kanonische Serialisierung aufgenommen, damit der Diff Typänderungen zeigt.
 
 .PARAMETER Path
-Dokument mit dem Range-Index. Default: `seed/tag-range-index.staging.json`.
+Dokument mit dem Range-Index. Default: `../config/ranges.json`.
 
 .PARAMETER DryRun
 Nur prüfen, Remote-Stand lesen und Unterschiede zeigen; nichts schreiben.
@@ -42,10 +47,13 @@ fälschlich fehl.
 Pause in Sekunden zwischen zwei Read-back-Versuchen (Default 10).
 
 .EXAMPLE
-pwsh -NoProfile -File test/20-test-staging/publish-range-index-staging.ps1 -DryRun
+pwsh -NoProfile -File apps/edge-router/scripts/publish-range-index.ps1 -DryRun
 
 .EXAMPLE
-pwsh -NoProfile -File test/20-test-staging/publish-range-index-staging.ps1
+pwsh -NoProfile -File apps/edge-router/scripts/publish-range-index.ps1
+
+.EXAMPLE
+pwsh -NoProfile -File apps/edge-router/scripts/publish-range-index.ps1 -Path ../config/ranges.json -DryRun
 #>
 [CmdletBinding()]
 param(
@@ -61,11 +69,11 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $edgeRouterPath = Join-Path $repositoryRoot 'apps\edge-router'
 $configPath = 'wrangler.toml'
 $configFullPath = Join-Path $edgeRouterPath $configPath
-$modulePath = Join-Path $PSScriptRoot 'staging-deployment.ps1'
+$modulePath = Join-Path $repositoryRoot 'test\20-test-staging\staging-deployment.ps1'
 $expectedWorkerName = 'myqr24-edge-routing-staging'
 $expectedKvNamespaceId = 'e05d3c9ead4b40b389e0e63db098e87a'
 $keyName = 'tag-range-index'
@@ -84,7 +92,7 @@ $maximumDocumentBytes = 25 * 1024 * 1024
 $readBackAttempts = [int][Math]::Max(1, [Math]::Ceiling($ReadBackTimeoutSeconds / [double]$ReadBackDelaySeconds) + 1)
 
 if (-not $Path) {
-    $Path = Join-Path $PSScriptRoot 'seed\tag-range-index.staging.json'
+    $Path = Join-Path $PSScriptRoot '..\config\ranges.json'
 }
 
 function Get-Base36Bound {

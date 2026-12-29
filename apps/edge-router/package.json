@@ -17,7 +17,9 @@
     "deploy": "wrangler deploy",
     "deploy:staging": "wrangler deploy --env staging",
     "deploy:codec": "wrangler deploy --config wrangler.codec.toml",
-    "deploy:codec:staging": "wrangler deploy --config wrangler.codec.toml --env staging"
+    "deploy:codec:staging": "wrangler deploy --config wrangler.codec.toml --env staging",
+    "range:publish": "pwsh -NoProfile -File scripts/publish-range-index.ps1",
+    "range:publish:dry": "pwsh -NoProfile -File scripts/publish-range-index.ps1 -DryRun"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260926.1",

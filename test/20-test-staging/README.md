@@ -12,7 +12,7 @@ Secret-Provisionierung sind strikt getrennt:**
 | Statische TAG-App nach Pages deployen (Production) | `deploy-pages-staging.ps1` | nein |
 | PWA-Installierbarkeit der TAG-App prüfen | `check-pwa-installability.ps1` | nein (nur lesende HTTP-Prüfungen) |
 | TAG-App-Secrets setzen/rotieren | `import-tag-app-staging-secrets.ps1 -Target AppApi\|MediaSigner` | ja, ausschließlich hier |
-| Range-Index nach Staging veröffentlichen | `publish-range-index-staging.ps1` | nein (schreibt ausschließlich KV `tag-range-index`) |
+| Range-Index nach Staging veröffentlichen | `../edge-router/scripts/publish-range-index.ps1` | nein (schreibt ausschließlich KV `tag-range-index`) |
 
 `staging-deployment.ps1` ist das gemeinsame Modul (wird dot-sourced) und stellt
 `Get-StagingNpxExecutable`, `Assert-StagingWranglerLogin`,
@@ -58,17 +58,18 @@ pwsh -NoProfile -File test/20-test-staging/import-tag-app-staging-secrets.ps1 -T
 
 ## Ranges-Index veröffentlichen
 
-`publish-range-index-staging.ps1` ist der Interim-Weg, um den Staging-Range-Index
-in KV zu schreiben, solange die TCP-Outbox fehlt. Das Skript deployt keinen
-Worker und schreibt keine Secrets; es schreibt ausschließlich den KV-Key
-`tag-range-index` der Staging-Bindung `TAG_CONFIG` (`e05d3c9e…`).
+`apps/edge-router/scripts/publish-range-index.ps1` schreibt den Range-Index aus
+der versionierten Router-Konfiguration `apps/edge-router/config/ranges.json` in
+KV, solange die TCP-Outbox fehlt. Das Skript deployt keinen Worker und schreibt
+keine Secrets; es schreibt ausschließlich den KV-Key `tag-range-index` der
+Staging-Bindung `TAG_CONFIG` (`e05d3c9e…`).
 
 ```powershell
 # Nur validieren und den Unterschied zum Remote-Stand zeigen
-pwsh -NoProfile -File test/20-test-staging/publish-range-index-staging.ps1 -DryRun
+pwsh -NoProfile -File apps/edge-router/scripts/publish-range-index.ps1 -DryRun
 
 # Veröffentlichen (schreibt ein Backup des vorherigen Standes nach artifacts/)
-pwsh -NoProfile -File test/20-test-staging/publish-range-index-staging.ps1
+pwsh -NoProfile -File apps/edge-router/scripts/publish-range-index.ps1
 ```
 
 Geprüft wird exakt das, was der Scan-Worker beim Lesen erzwingt
@@ -81,27 +82,25 @@ KV-Reads eventual consistent sind (global üblich bis etwa 60 s), pollt der
 Read-back bis zu 90 Sekunden lang (`-ReadBackTimeoutSeconds`,
 `-ReadBackDelaySeconds`) und meldet erst danach einen Fehler.
 
-`tag-range-index` ist nicht secret, sondern Betriebsdaten: die Datei ist ein
-Einspiel-Artefakt, keine Autorität. Sobald die TCP-Outbox schreibt, entfällt das
-Skript.
+`tag-range-index` ist nicht secret, sondern Betriebsdaten. Autorität ist die
+versionierte Router-Konfiguration `apps/edge-router/config/ranges.json`; der
+KV-Key ist ihre veröffentlichte Projektion. Sobald die TCP-Outbox schreibt,
+entfällt das Skript.
 
 ### 10-Stellen-Ranges und `routes`-Scope
 
-Der Seed enthält neben `staging-test-6-001` zwei 10-Stellen-Ranges:
+Die Router-Konfiguration enthält neben `staging-test-6-001` eine 10-Stellen-Range:
 
 | Range-ID | Start | Ende | Werte | routes | Zweck |
 | --- | --- | --- | --- | --- | --- |
-| `staging-test-10-001` | `2821109907456` (`36^8`) | `2821109907456` | 1 | `["t"]` | Testanker am Beginn des 10-Stellen-Raums |
-| `staging-claim-10-001` | `2821109907457` | `2821109908456` | 1000 | `["t"]` | Claimable-Range für TAG Claiming |
+| `staging-claim-10-001` | `2821109907456` (`36^8`) | `2821119999999` | 10.092.544 | `["t"]` | Claimable-Range für TAG Claiming |
 
 `36^8 = 2821109907456` ist die Untergrenze des kanonischen 10-Stellen-Raums
-(`36^(L-2) ≤ Wert < 36^L`). Die Claim-Range wurde mit
-`apps/tag-app/scripts/claimable-tag-range.ps1` angelegt. Sie ersetzt die frühere
-401-Werte-Range `staging-test-10-001` (`…456`..`…856`) und behält deren ersten
-Wert als Testanker; deshalb liegt `2821109907456` weiterhin in einer eigenen
-Range, während `…457`..`…8456` claimbar sind. Beide Ranges tragen einen
-`routes`-Scope (`["t"]`) und gelten nur für die Routenfamilie `/t/`, während
-`staging-test-6-001` ohne `routes`-Feld weiterhin auf `/t/` und `/t1/` auflöst.
+(`36^(L-2) ≤ Wert < 36^L`). Die Claim-Range beginnt genau dort; der frühere
+Ein-Wert-Testanker `staging-test-10-001` ist entfallen, weil er mit ihr
+überlappen würde (die Validierung verbietet Überlappung). `staging-test-6-001`
+trägt keinen `routes`-Scope und löst deshalb auf `/t/` und `/t1/` auf, die
+10-Stellen-Range gilt nur für `/t/`.
 
 Prüfwerte (Stand 2026-12-22, live über `s.myqr24.com` geprüft). Die öffentliche
 `tagId` entsteht über den Codec (`/api/v1/codec/encode`, `length: 10`) und hängt
@@ -126,14 +125,14 @@ Eine Claim-Range antwortet nur dann mit dem Claim-Ziel, wenn im selben
 KV-Namespace `group:{groupId}` und die Feature-Kette existieren; sonst bleibt
 der Router fail-closed bei `404`. Siehe
 [`apps/edge-router/docs/TAG-RANGE-TYPE-SPEC.md`](../../apps/edge-router/docs/TAG-RANGE-TYPE-SPEC.md)
-und [`apps/tag-app/doc/Tag-Claiming-Spezifikation.md`](../../apps/tag-app/doc/Tag-Claiming-Spezifikation.md).
+und [`apps/tag-app/docs/Tag-Claiming-Spezifikation.md`](../../apps/tag-app/docs/Tag-Claiming-Spezifikation.md).
 
 KV ist eventual consistent (~60 s): erst prüfen, wenn der Key zurückgelesen wurde.
 
 ## Zwei Seeds: KV (grob) und D1 (fachlich)
 
-* `seed/tag-range-index.staging.json` → `publish-range-index-staging.ps1`: nur die
-  groben, im Edge-Router freigeschalteten Bereiche. `type` und `description` sind
+* `apps/edge-router/config/ranges.json` → `apps/edge-router/scripts/publish-range-index.ps1`:
+  nur die groben, im Edge-Router freigeschalteten Bereiche. `type` und `description` sind
   Betriebsdaten; der Router reicht `type` als `{rangeType}` weiter und ignoriert
   `description`.
 * `apps/tag-app/scripts/tag-ranges/tag-ranges.json` (gitignored) →

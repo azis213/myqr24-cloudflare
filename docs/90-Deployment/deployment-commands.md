@@ -102,7 +102,7 @@ pwsh -NoProfile -File apps/tag-app/scripts/deploy-tag-app.ps1 -Target staging -S
 # -SkipSmoke       Smoke-Test auslassen
 # -StrictSmoke     bei Smoke-Fehler abbrechen
 # -SkipTests       Gates ueberspringen (nicht empfohlen)
-# -Migrate         fehlende Migrationen anwenden (0002 ist nicht idempotent)
+# -Migrate         offene Migrationen anwenden (d1_migrations, --force, Backup/Rollback)
 # -SeedConfig      KV-Konfiguration (Preise/Features/Addons) laden
 # -DryRun          nur pruefen, kein Upload
 # -BaseUrl <url>   anderes Smoke-Ziel
@@ -112,8 +112,10 @@ pwsh -NoProfile -File apps/tag-app/scripts/deploy-tag-app.ps1 -Target staging -S
 Hinweise:
 
 - Staging-Projekt `myqr24-staging-test-pwa` bedient `app-staging.myqr24.com`.
-- `-Migrate` nur bewusst einsetzen; ohne Migrationen meldet das Skript fehlende
-  Verwaltungstabellen.
+- `-Migrate` wendet nur **offene** Migrationen an: `database/migrations/*.sql` wird
+  gegen die Historie `d1_migrations` verglichen, angewendet über
+  `wrangler d1 migrations apply --force` (Backup, Rollback je Datei). Ist das
+  Schema vorhanden, die Historie aber leer, bricht der Lauf ab (Altbestand).
 - Smoke-Test: `apps/tag-app/scripts/smoke-admin.mjs` gegen `https://app-staging.myqr24.com`.
 
 ### Nur SPA (Pages) – ohne Gates

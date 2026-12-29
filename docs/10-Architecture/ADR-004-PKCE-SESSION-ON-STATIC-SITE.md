@@ -5,9 +5,9 @@
 **Entscheidung:** Die Startseite (`myqr24-home`, Cloudflare Pages) meldet Nutzer über
 **Authorization Code + PKCE (S256)** an. Sie hält kein Secret, setzt keine eigenen Cookies und
 liest den Konto-Zustand mit einem Bearer-Token aus der account-app.
-**Betroffene Dokumente:** `apps/account-app/doc/Account-Specification.md` (§6.4, §15.2),
-`apps/account-app/doc/account-api-v1.md` (§6.10), `apps/home-app/doc/Plattform-Spezifikation.md`
-(Kapitel 5), `apps/home-app/doc/Umsetzungsplan.md`, `apps/home-app/README.md`
+**Betroffene Dokumente:** `apps/account-app/docs/Account-Specification.md` (§6.4, §15.2),
+`apps/account-app/docs/account-api-v1.md` (§6.10), `apps/home-app/docs/Plattform-Spezifikation.md`
+(Kapitel 5), `apps/home-app/docs/Umsetzungsplan.md`, `apps/home-app/README.md`
 
 ## Kontext
 

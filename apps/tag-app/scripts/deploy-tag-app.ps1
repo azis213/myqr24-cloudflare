@@ -10,9 +10,10 @@ Fuehrt in dieser Reihenfolge aus:
   1. Vorpruefung der Wrangler-Konfiguration (Zielabschnitt, D1, KV, Pages-Ziel)
   2. Qualitaetsgates: `tsc -b`, `vite build` und `vitest run`
   3. Worker-Validierung ohne Upload (`wrangler deploy --dry-run`)
-  4. Migrationen: prueft die Markertabelle `tag_ownership` und wendet fehlende
-     Dateien nur mit `-Migrate` an (Migration 0002 ist **nicht** idempotent,
-     deshalb wird nie doppelt ausgefuehrt)
+  4. Migrationen: vergleicht `database/migrations/*.sql` mit der Historie
+     `d1_migrations` (wrangler) und wendet offene Dateien nur mit `-Migrate`
+     ueber `wrangler d1 migrations apply --force` an (Backup und Rollback je
+     Datei; kein doppeltes Ausfuehren)
   5. Optional: KV-Konfiguration laden (`scripts/seed-config.ps1`, idempotent)
   6. Worker deployen (`wrangler deploy --config wrangler.app-api.toml --env <ziel>`)
   7. SPA deployen (`wrangler pages deploy dist`)
@@ -29,7 +30,10 @@ Zielumgebung: `staging` oder `production`.
 Oeffentliche Basis-URL fuer den Smoke-Test (Default je Ziel).
 
 .PARAMETER Migrate
-Wendet fehlende Migrationsdateien an (Markerpruefung bleibt vorgeschaltet).
+Wendet offene Migrationen an: `d1_migrations` wird gegen die Dateien im
+Migrationsordner verglichen, angewendet wird `wrangler d1 migrations apply --force`
+(Backup und Rollback je Datei). Ist das Schema vorhanden, aber die Historie leer,
+bricht der Lauf ab, statt alles erneut auszufuehren.
 
 .PARAMETER SeedConfig
 Laedt `config/price-tiers.json`, `config/feature-config.json` und
@@ -330,6 +334,43 @@ function Get-D1Row {
     return $rows[0]
 }
 
+<#
+Alle Namen aus der Migrationshistorie (`d1_migrations`). Liefert ein leeres
+Array, wenn die Tabelle fehlt oder keine Zeilen enthaelt.
+#>
+function Get-D1Names {
+    param(
+        [Parameter(Mandatory = $true)][string]$Database,
+        [Parameter(Mandatory = $true)][string]$Sql,
+        [Parameter(Mandatory = $true)][string]$FailureMessage
+    )
+
+    Push-Location -LiteralPath $appPath
+
+    try {
+        $raw = & $npx wrangler d1 execute $Database --remote --config wrangler.app-api.toml --env $Target --json --command $Sql 2>&1 | Out-String
+
+        if ($LASTEXITCODE -ne 0) {
+            throw ('{0} (Exitcode {1})' -f $FailureMessage, $LASTEXITCODE)
+        }
+    }
+    finally {
+        Pop-Location
+    }
+
+    $match = [regex]::Match($raw, '(?s)\[\s*\{.*\}\s*\]')
+
+    if (-not $match.Success) {
+        throw ('{0}: keine JSON-Antwort erhalten.' -f $FailureMessage)
+    }
+
+    $parsed = $match.Value | ConvertFrom-Json
+
+    if (@($parsed).Count -eq 0 -or $null -eq $parsed[0].results) { return @() }
+
+    return @($parsed[0].results | ForEach-Object { [string]$_.name })
+}
+
 
 <#
 Smoke-Test mit Wiederholung: ein frisch deployter Worker braucht manchmal ein
@@ -600,35 +641,58 @@ Write-Ok 'Bindings und Konfiguration sind aufloesbar.'
 # ------------------------------------------------------------------ Migrationen
 
 $migrationApplied = $false
+$pendingMigrations = @()
 
 Write-Step "Migrationen pruefen ($($wrangler.DatabaseName))"
 
-try {
-    $marker = Get-D1Row -Database $wrangler.DatabaseName -Sql "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'tag_ownership'" -FailureMessage 'Die Markertabelle konnte nicht geprueft werden.'
-    $migrationApplied = $null -ne $marker
-}
-catch {
-    Write-Note ("Migrationsstatus unklar: {0}" -f $_.Exception.Message)
-}
-
-if ($migrationApplied) {
-    Write-Ok 'Verwaltungstabellen sind vorhanden (0002 angewendet).'
-}
-elseif ($Migrate) {
-    if ($migrationDir -eq '' -or -not (Test-Path -LiteralPath $migrationDir -PathType Container)) {
-        throw 'Es gibt keinen Migrationsordner; -Migrate ist nicht moeglich.'
-    }
-
-    foreach ($file in Get-ChildItem -LiteralPath $migrationDir -Filter '*.sql' | Sort-Object Name) {
-        Write-Detail ("wende {0} an" -f $file.Name)
-        Invoke-Npx -Arguments @('wrangler', 'd1', 'execute', $wrangler.DatabaseName, '--remote', '--config', 'wrangler.app-api.toml', '--env', $Target, '--file', $file.FullName) -FailureMessage ("Migration {0} ist fehlgeschlagen." -f $file.Name)
-    }
-
-    Write-Ok 'Migrationen angewendet.'
-    $migrationApplied = $true
+if ($migrationDir -eq '' -or -not (Test-Path -LiteralPath $migrationDir -PathType Container)) {
+    Write-Note 'Es gibt keinen Migrationsordner; der Migrationsstatus bleibt ungeprueft.'
 }
 else {
-    Write-Note 'Verwaltungstabellen fehlen: /api/v1/tags antwortet 500. Mit -Migrate anwenden.'
+    $migrationFiles = @(Get-ChildItem -LiteralPath $migrationDir -Filter '*.sql' | Sort-Object Name)
+    $appliedMigrations = @()
+
+    try {
+        $appliedMigrations = @(Get-D1Names -Database $wrangler.DatabaseName -Sql 'SELECT name FROM d1_migrations ORDER BY id' -FailureMessage 'Die Migrationshistorie konnte nicht gelesen werden.')
+    }
+    catch {
+        Write-Note ("Migrationshistorie nicht lesbar: {0}" -f $_.Exception.Message)
+    }
+
+    if ($appliedMigrations.Count -eq 0) {
+        $legacySchema = $null
+
+        try {
+            $legacySchema = Get-D1Row -Database $wrangler.DatabaseName -Sql "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'tag_ownership'" -FailureMessage 'Der Schema-Marker konnte nicht geprueft werden.'
+        }
+        catch {
+            Write-Note ("Schema-Marker nicht pruefbar: {0}" -f $_.Exception.Message)
+        }
+
+        if ($null -ne $legacySchema) {
+            throw 'Altbestand ohne Migrationshistorie: das Schema ist vorhanden, `d1_migrations` ist leer. Trage die bereits angewendeten Migrationen nach (T21 im Umsetzungsplan), damit nichts doppelt ausgefuehrt wird.'
+        }
+    }
+
+    $pendingMigrations = @($migrationFiles | Where-Object { $appliedMigrations -notcontains $_.Name })
+
+    if ($pendingMigrations.Count -eq 0) {
+        Write-Ok ("Schema ist aktuell ({0} Migrationen registriert)." -f $migrationFiles.Count)
+        $migrationApplied = $true
+    }
+    elseif (-not $Migrate) {
+        Write-Note ("{0} offene Migration(en): {1} - mit -Migrate anwenden." -f $pendingMigrations.Count, (($pendingMigrations | ForEach-Object { $_.Name }) -join ', '))
+    }
+    elseif ($DryRun) {
+        Write-Note ("Dry-Run: {0} offene Migration(en) wuerden angewendet: {1}" -f $pendingMigrations.Count, (($pendingMigrations | ForEach-Object { $_.Name }) -join ', '))
+    }
+    else {
+        Write-Detail ("wende an: {0}" -f (($pendingMigrations | ForEach-Object { $_.Name }) -join ', '))
+        Invoke-Npx -Arguments @('wrangler', 'd1', 'migrations', 'apply', $wrangler.DatabaseName, '--remote', '--config', 'wrangler.app-api.toml', '--env', $Target, '--force') -FailureMessage 'Die Migrationen sind fehlgeschlagen (Rollback je Datei, vorheriges Backup).'
+
+        Write-Ok 'Migrationen angewendet.'
+        $migrationApplied = $true
+    }
 }
 
 # ---------------------------------------------------------- KV-Konfiguration
@@ -711,6 +775,6 @@ else {
 Write-Step 'Fertig'
 Write-Ok ("Ziel: {0} | Worker: {1} | Pages: {2} ({3})" -f $Target, $wrangler.WorkerName, $pages.ProjectName, $pages.Branch)
 Write-Detail ("Domain:   {0}" -f $BaseUrl)
-Write-Detail ("Migration: {0}" -f $(if ($migrationApplied) { 'vorhanden' } else { 'fehlt (-Migrate)' }))
+Write-Detail ("Migration: {0}" -f $(if ($migrationApplied) { 'aktuell' } elseif ($pendingMigrations.Count -gt 0) { ('{0} offen (-Migrate)' -f $pendingMigrations.Count) } else { 'ungeprueft' }))
 Write-Detail ("Smoke:    {0}" -f $smokeResult)
 

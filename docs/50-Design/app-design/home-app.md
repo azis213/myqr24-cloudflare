@@ -1,7 +1,7 @@
 # Design der home-app
 
 **Kopie** der Designbeschreibung aus
-`apps/home-app/doc/Plattform-Spezifikation.md` §8.1–8.6 (Stand 2026-12-18).
+`apps/home-app/docs/Plattform-Spezifikation.md` §8.1–8.6 (Stand 2026-12-18).
 Die Spezifikation bleibt für die App maßgeblich; diese Datei dokumentiert das
 Design zentral und dient der Weiterentwicklung.
 

@@ -829,7 +829,7 @@ Alle Aufrufe gehen an `{ACCOUNT_BASE_URL}{API_BASE_PATH}` mit `content-type: app
 | Code tauschen (Ziel-App) | `POST /token` | `code`, `redirect_uri` | `200 authenticated` + Token | `code_invalid`, `code_expired`, `code_used`, `invalid_redirect_uri` |
 | Session prüfen | `GET /session` | – | `200 authenticated` + `user` | `unauthorized`, `region_unavailable` |
 
-Quelle: `apps/account-app/doc/account-api-v1.md` § 0 und § 6 **[R]**.
+Quelle: `apps/account-app/docs/account-api-v1.md` § 0 und § 6 **[R]**.
 
 **Pflichten der home-app (Variante V1, nur Verlinkung):**
 
@@ -927,7 +927,7 @@ Das trägt keine Startseite mit Bildern, Schriften, Unterseiten und Sitemap. Die
 
 ```text
 apps/home-app/
-  doc/Startseite-Spezifikation.md      <- dieses Dokument
+  docs/Startseite-Spezifikation.md      <- dieses Dokument
   assets/screenshots/                  <- Referenz-Screenshots (nicht deployen)
   content/de/                          <- Seiteninhalte (Markdown + Frontmatter)
   content/en/                          <- vorbereitet

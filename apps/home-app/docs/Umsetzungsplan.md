@@ -4,7 +4,7 @@
 **Stand:** 2026-12-11
 **Ziel:** Die Startseite von `www.myqr24.com` ist auf **Staging** erreichbar, führt in Login und Registrierung und ist dort mit **maximal 10 Testnutzern** benutzbar.
 **Grundlage:** [`Plattform-Spezifikation.md`](Plattform-Spezifikation.md) (v1.3), [`Preis-und-Feature-Matrix.md`](Preis-und-Feature-Matrix.md), [`ADR-003`](../../../docs/10-Architecture/ADR-003-EDGE-FIRST-CUSTOMER-FLOWS.md)
-**Vorbild der Form:** [`apps/account-app/doc/Umsetzungsplan.md`](../../account-app/doc/Umsetzungsplan.md)
+**Vorbild der Form:** [`apps/account-app/docs/Umsetzungsplan.md`](../../account-app/docs/Umsetzungsplan.md)
 
 ---
 
@@ -52,7 +52,7 @@ Abnahme (Lighthouse, Screenreader, echter Scan).
 | `apps/tag-app` | Vite/React-PWA, Pages-Deploy `myqr24-staging-test-pwa` (`--branch staging`), App-Edge-Fassade | Login-Ziel und Ziel nach dem Login existieren |
 | `apps/account-app` | Worker auf `account-staging.myqr24.com`, Registrierung/Login/Verify, `scripts/deploy-account-app.ps1` | hier entsteht das 10-Nutzer-Limit |
 | `apps/edge-router` | Staging-Hosts `s.qx4.uk`, `s.myqr24.com` | liefert den Beispiel-TAG für den Hero |
-| `apps/home-app` | bislang nur `doc/`, `assets/` | wird jetzt zur App ausgebaut |
+| `apps/home-app` | bislang nur `docs/`, `assets/` | wird jetzt zur App ausgebaut |
 | Wurzel-Skripte | `build:*`, `deploy:*`, `test:*` je Workspace | werden um `home` ergänzt |
 
 **Fehlt heute:** Workspace `@myqr24/home-app`, Pages-Projekt `myqr24-home`, Staging-Domain `www-staging.myqr24.com`, Build-Skript, Tests, Login-Limit.
@@ -337,7 +337,7 @@ Ablauf im Login-Handler (Reihenfolge ist verbindlich):
 | Limit-Variable | `HOME_APP_USER_COUNT=10` in `account-app` `[env.staging.vars]` |
 | Limit-Logik | Tabelle `access_quota_members`, Login-/Registrierungs-Handler wie 6.4, Fehlercode `user_limit_reached` |
 | UI im Account | verständliche Meldung + Kontaktlink |
-| Doku | `apps/account-app/doc/Account-Specification.md` (§2.2 Variablen) und `account-api-v1.md` (§0 Kurzvertrag/Fehlercodes) um `HOME_APP_USER_COUNT` und `user_limit_reached` ergänzen |
+| Doku | `apps/account-app/docs/Account-Specification.md` (§2.2 Variablen) und `account-api-v1.md` (§0 Kurzvertrag/Fehlercodes) um `HOME_APP_USER_COUNT` und `user_limit_reached` ergänzen |
 | Tests | `TC-QUOTA-01…07` in der account-app |
 
 **Exit:** AC-04, AC-05, AC-17…AC-24 (Login-Kette), AC-33…AC-39 (Limit) erfüllt; 11. Konto wird abgewiesen.
@@ -375,7 +375,7 @@ Ablauf im Login-Handler (Reihenfolge ist verbindlich):
 
 | Aufgabe | Details |
 | --- | --- |
-| STATUS | `apps/home-app/doc/STATUS.md`: Umgebung, Deploy-Kommandos, Limit-Wert, offene Punkte |
+| STATUS | `apps/home-app/docs/STATUS.md`: Umgebung, Deploy-Kommandos, Limit-Wert, offene Punkte |
 | Session-Summary | `docs/90-Session-Change-Summaries/…` mit Ergebnis und Evidence-Verweisen |
 | README | `apps/home-app/README.md`: lokale Befehle, Staging-URL, Kontakt |
 | Aufräumen | alte Route, alte Preview-Deployments, ungenutzte Worker |
