@@ -199,7 +199,6 @@ CREATE TABLE IF NOT EXISTS tag_ranges (
   length INTEGER NOT NULL CHECK (length IN (6, 8, 10)),
   start TEXT NOT NULL,
   end TEXT NOT NULL,
-  counter INTEGER NOT NULL DEFAULT 0 CHECK (counter >= 0),
   pin_policy TEXT NULL CHECK (pin_policy IS NULL OR pin_policy IN ('range_pin', 'none')),
   claim_pin_hash TEXT NULL,
   pin_version INTEGER NOT NULL DEFAULT 1 CHECK (pin_version >= 1),
@@ -207,6 +206,7 @@ CREATE TABLE IF NOT EXISTS tag_ranges (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   tag_type TEXT NOT NULL DEFAULT 'redirect' REFERENCES tag_types(tag_type),
+  counter INTEGER NOT NULL DEFAULT 0 CHECK (counter >= 0),
   CHECK (
     (range_type = 'claimable' AND pin_policy IS NOT NULL AND ((pin_policy = 'range_pin') = (claim_pin_hash IS NOT NULL)))
     OR (range_type != 'claimable' AND pin_policy IS NULL AND claim_pin_hash IS NULL)

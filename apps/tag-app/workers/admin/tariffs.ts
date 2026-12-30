@@ -44,6 +44,8 @@ interface ProjectedTier {
   order: number;
   termMonths: number | null;
   renewalMonths: number;
+  /** Erlaubte eigene TAGs dieser Stufe (`price-tiers.tagsPerAccount`). */
+  tagsPerAccount?: number;
   freeOnly?: boolean;
   recommended?: boolean;
   term?: { unit: "days" | "months"; value: number; label: string };
@@ -226,6 +228,7 @@ export function projectTariffs(
       order: typeof raw.order === "number" ? raw.order : TIER_RANK[id] + 1,
       termMonths: isFree ? null : termMonths,
       renewalMonths: typeof raw.renewalMonths === "number" ? raw.renewalMonths : 0,
+      ...(typeof raw.tagsPerAccount === "number" ? { tagsPerAccount: raw.tagsPerAccount } : {}),
       ...(isFree ? { freeOnly: true } : {}),
       ...(raw.recommended === true ? { recommended: true } : {}),
       ...(term ? { term } : {}),

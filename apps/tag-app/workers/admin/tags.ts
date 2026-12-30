@@ -179,7 +179,9 @@ export function isOverLimit(
 }
 
 export function groupForRow(row: TagListRow): TagGroup {
-  if (row.status === "suspended") return "suspended";
+  // `suspended` (Support) und `deactivated` (vom Eigentuemer pausiert) stehen
+  // beide in der Gruppe „gesperrt“; das Status-Label unterscheidet sie.
+  if (row.status === "suspended" || row.status === "deactivated") return "suspended";
   if (row.status === "active") {
     if (row.tier === "free") return "freeTest";
     return isOverLimit(row) ? "limit" : "active";

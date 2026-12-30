@@ -27,6 +27,7 @@ export const STATUS_LABELS: Record<TagDetail["status"], string> = {
   limited: "Test beendet",
   expired: "abgelaufen",
   deletion_pending: "Löschung läuft",
+  deactivated: "pausiert",
   suspended: "gesperrt",
 };
 

@@ -157,10 +157,16 @@ Reset und neuen Typ in einem Vorgang aus (`reset: true`), ohne `reset` → `409 
 `tag_type_locked` entfällt. Tests: `TagCard.test.tsx`, `TagSettingsPage.test.tsx`,
 `app-api-tag-type.test.ts`.
 
-**Spezifiziert, noch nicht umgesetzt** (Spezifikation **1.24**, 2026-12-29): Detailansicht mit
-typabhängigem Menü (Mindestpunkte `Übersicht` + `Einstellungen`), Einstellungen als **einziger**
-Schreibort mit `Speichern`/`Verwerfen` und Verlassen-Dialog, TAG-Speicher aus echter R2-Messung,
-`aktiv`/`inaktiv`, Übergabe-PIN. **Starttyp kommt aus der Range**, in der die TAG-ID liegt; neue IDs
+**Umgesetzt** (Spezifikation **1.28**, 2026-12-30): Anlegen in **einem** Schritt mit **Typwahl**
+(`POST /api/v1/tags { name?, tagType }`, fünf Karten; Range-`tag_type` nur Fallback) und
+**Kontingent je Tarif** (`tag-count`-Feature, Fallback `price-tiers`: Free 3 · Starter 10 · Standard 25 ·
+Comfort 50 · Premium/All 100; Claims zählen nicht, `409 tag_limit_reached`). Davor (1.27): Anlegen aus
+der Range mit atomarem `counter` und Codec-Encode, Assistent entfernt. (1.26): typabhängiges Menü,
+Einstellungen als einziger Schreibort (`#profil`, `#typ`, `#betrieb`, `#zugang`, `#tarif`,
+`#gefahrenzone`).
+
+**Noch offen:** TAG-Speicher aus echter R2-Messung (T23), Übergabe-PIN (T24), TAG-Pakete (T25).
+**Starttyp kommt beim Anlegen aus der Typwahl** (Range nur Fallback; beim Claim aus der Range). Neue IDs
 entstehen aus `start + counter` per Codec-Encode (`tag_ranges.counter`, Migration 0013); Anlegen ist
 **ein** Schritt ohne Typ-/Tarifwahl, Tarif liegt am Konto. TAG-App-Range-Daten (`scripts/tag-ranges/tag-ranges.json`, D1-Chargen) und
 Router-Ranges (`apps/edge-router/config/ranges.json`) werden getrennt gepflegt –

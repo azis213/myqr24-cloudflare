@@ -57,4 +57,36 @@ describe("TagSettingsPage", () => {
     // Der aktuelle Typ ist markiert.
     expect(html).toContain('aria-checked="true"');
   });
+
+  it("zeigt Profil, Betrieb, Zugang, Tarif und Gefahrenzone", () => {
+    const html = renderPage(detail);
+
+    expect(html).toContain('id="profil"');
+    expect(html).toContain('id="betrieb"');
+    expect(html).toContain('id="zugang"');
+    expect(html).toContain('id="tarif"');
+    expect(html).toContain('id="gefahrenzone"');
+
+    // Profil ist das einzige Formular mit Speichern/Verwerfen.
+    expect(html).toContain('id="profile-name"');
+    expect(html).toContain('id="profile-subtitle"');
+    expect(html).toContain("Verwerfen");
+
+    // Betrieb: aktiv → Pausieren anbieten.
+    expect(html).toContain("Pausieren");
+
+    // Tarif nennt die Stufe und verweist auf die Tarifseite.
+    expect(html).toContain(">free<");
+    expect(html).toContain('href="/tarife"');
+
+    // Gefahrenzone bietet Löschen an.
+    expect(html).toContain("TAG löschen");
+  });
+
+  it("bietet bei pausiertem TAG das Wiedereinschalten an", () => {
+    const html = renderPage({ ...detail, status: "deactivated" });
+
+    expect(html).toContain("pausiert");
+    expect(html).toContain("Wieder einschalten");
+  });
 });

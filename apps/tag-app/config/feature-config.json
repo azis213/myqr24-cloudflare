@@ -1,6 +1,6 @@
 {
   "configVersion": 1,
-  "free": { "tagsPerAccount": 10, "activeSlots": 1, "deletionWarningDays": 14, "downloadAllowed": false, "notificationsPerDay": 20 },
+  "free": { "activeSlots": 1, "deletionWarningDays": 14, "downloadAllowed": false, "notificationsPerDay": 20 },
   "features": {
     "dynamic-link": {
       "label": "Dynamic Link",

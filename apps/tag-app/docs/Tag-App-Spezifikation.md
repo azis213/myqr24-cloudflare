@@ -1,6 +1,6 @@
 # Spezifikation: myQR24 TAG-App – TAG-Verwaltung
 
-**Version:** 1.25
+**Version:** 1.28
 **Stand:** 2026-12-29
 **Status:** Konzept zur Abstimmung (Struktur verbindlich, Preise und Grenzen sind Konfiguration)
 **Gilt für:** `apps/tag-app` – TAG-Erstellung, TAG-Verwaltung, Tarifdarstellung, Checkout-Vorbereitung
@@ -147,7 +147,7 @@ das TAG angelegt oder geclaimt wird:
 
 | Weg | Starttyp | Beleg im Datensatz |
 | --- | --- | --- |
-| **Anlegen** (manuell, `POST /api/v1/tags`) | `range.tag_type` der Ausgabe-Range | `tag_issuance.block_id = <rangeId>` |
+| **Anlegen** (`POST /api/v1/tags { name?, tagType }`) | `tagType` aus dem Request; ohne Angabe `range.tag_type` | `tag_issuance.block_id = <rangeId>` |
 | **Claim** (Erstclaim) | `range.tag_type` der Treffer-Range | `claim_range_id`, `claim_group_id` |
 | **Re-Claim** | unverändert (kein Typwechsel) | – |
 | **Reset** (`POST /type/reset`) | `text` (bewusster Minimalzustand) | – |
@@ -156,9 +156,9 @@ das TAG angelegt oder geclaimt wird:
 Regeln:
 
 1. **Kopie, keine Referenz:** Wird `tag_type` in der Range geändert, gilt das nur für **künftige** TAGs.
-2. **Der Client setzt den Starttyp nicht.** Ein `tagType` im Anlege-Body wird abgelehnt (`400 tag_type_fixed`);
-   es zählt ausschließlich `tag_ranges.tag_type`. Fehlt das Feld in der Range, gilt der DB-Default
-   `redirect`.
+2. **Beim Anlegen wählt der Nutzer den Typ** (`tagType` im Body, geprüft gegen `TAG_TYPES`; unbekannt →
+   `400 tag_type_invalid`). Fehlt der Wert, gilt der Starttyp der Range. **Beim Claim** entscheidet
+   ausschließlich `tag_ranges.tag_type`; ein Typ im Claim-Body wird ignoriert.
 3. **Eine Range hat genau eine Rolle.** `free`/`issuance` vergeben neue IDs, `claimable` wird
    geclaimt, `test` ist ein Anker. Der Zähler der Range setzt das voraus (§12.1).
 4. **IDs entstehen im Bereich der Range.** `decoded = start + offset`, public ID per Codec-Encode;
@@ -741,21 +741,22 @@ Die Seite heißt in Navigation und Kopf `TAG hinzufügen` (§4.1). Sie bietet vi
 
 ### 6.1 Anlegen (einziger Weg)
 
-Ein TAG entsteht in **einem** Schritt. Es gibt keinen Assistenten mehr: Typ und Tarif werden beim
-Anlegen **nicht** gewählt.
+Ein TAG entsteht in **einem** Schritt: Name (optional) und Typ wählen, „TAG erstellen", fertig. Es gibt
+keinen Assistenten, keinen Tarifschritt und keine Zahlung beim Anlegen.
 
 | Schritt | Oberfläche | API |
 | --- | --- | --- |
-| 1 | `+ TAG hinzufügen` → `TAG anlegen` (Feld `Name` optional) | `POST /api/v1/tags` mit `{ name? }` |
-| 2 | Antwort `201 { tagId, tagType, status, tier, tagText }` | – |
-| 3 | Weiterleitung in die **Einstellungen** des neuen TAGs mit Hinweis „Dein TAG ist aktiv. Hier gestaltest du es.“ | – |
+| 1 | `+ TAG hinzufügen` → `TAG anlegen`: Namensfeld und fünf Typkarten (`ART_DEFINITIONS`) | `POST /api/v1/tags` mit `{ name?, tagType }` |
+| 2 | Antwort `201 { tagId, tagType, status, tier, region, rangeId, validUntil? }` | – |
+| 3 | Zurück zu „Meine Tags"; das neue TAG steht sofort in der Liste. Details folgen in den Einstellungen | – |
 
 | Regel | Festlegung |
 | --- | --- |
-| Name | optional; ohne Eingabe `Mein TAG <TAG-ID>`, sonst 3–60 Zeichen |
-| Typ | **nicht wählbar** – kommt aus der Range (§2.1.2) und wird nur angezeigt |
+| Name | optional; ohne Eingabe `Mein TAG <TAG-ID>`, sonst max. 60 Zeichen |
+| Typ | **wählbar** (fünf Karten); ohne Auswahl gilt der Starttyp der Range (§2.1.2) |
 | Tarif | **nicht wählbar** – kommt aus dem Konto (§8.1.1) |
-| Inhalt | Initialinhalt des Starttyps (§2.1.3) |
+| Kontingent | eigene TAGs je Tarif (`tag-count`): Free 3, Starter 10, Standard 25, Comfort 50, Premium/All 100; **Claims zählen nicht** (§8.1.2) |
+| Inhalt | Initialinhalt des gewählten Typs (§2.1.3) |
 | Dauer | ein Klick, kein Zwischenschritt, kein Client-Entwurf |
 | Nach Erfolg | TAG existiert und ist konfigurierbar (§7) und – im Entwurf – löschbar (§10.3) |
 
@@ -765,15 +766,18 @@ Weiterleitungsziel, Inhalte, Tarif – passiert in der Detailansicht (§7), nich
 ### 6.2 Was serverseitig passiert
 
 1. Konto prüfen (`requireAccount`) und `ensureTagAccount` sicherstellen.
-2. **Ausgabe-Range** wählen: `tag_ranges` mit `range_type IN ('free','issuance')` und Status `open`/`limited`.
-3. **Offset atomar ziehen:** `UPDATE tag_ranges SET counter = counter + 1 … WHERE counter < limit RETURNING counter`;
+2. **Kontingent prüfen:** `limit` = aktives Konto-Feature `tag-count`, sonst `price-tiers.tagsPerAccount`
+   des Plans (Free 3, Premium 100). `used` = eigene TAGs (`tag_ownership.source != 'claim'`,
+   `revoked_at IS NULL`). `used ≥ limit` → `409 tag_limit_reached` (mit `used`, `limit`, `plan`).
+3. **Ausgabe-Range** wählen: `tag_ranges` mit `range_type IN ('free','issuance')` und Status `open`/`limited`.
+4. **Offset atomar ziehen:** `UPDATE tag_ranges SET counter = counter + 1 … WHERE counter < limit RETURNING counter`;
    kein Datensatz → `409 range_exhausted`.
-4. **Wert und ID:** `decoded = start + (counter − 1)`, danach Codec-Encode → `tagId`
-   (`503 codec_unavailable`, wenn der Codec nicht antwortet).
-5. **Kollision:** existiert die `tag_id` bereits in `tag_routing`, nächster Offset (max. 5 Versuche).
-6. **Datensatz:** `tag_type = range.tag_type`, `tag_text = defaultTagText(startType)`, `tier` aus dem Konto,
+5. **Wert und ID:** `decoded = start + (counter − 1)`, danach Codec-Encode → `tagId`
+   (`503 codec_unavailable`, wenn der Codec nicht antwortet; der Offset wird freigegeben).
+6. **Kollision:** existiert die `tag_id` bereits in `tag_routing`, nächster Offset (max. 5 Versuche).
+7. **Datensatz:** `tag_type` = gewählter Typ (Fallback `range.tag_type`), `tag_text = defaultTagText(startType)`, `tier` aus dem Konto,
    `status` nach §9.1, `tag_issuance.block_id = range.range_id`.
-7. Antwort `201` mit `tagId`, `tagType`, `status`, `tier`, `tagText`.
+8. Antwort `201` mit `tagId`, `tagType`, `status`, `tier`, `region`, `rangeId` (`validUntil` bei Free).
 
 ### 6.3 Fehlerfälle beim Anlegen
 
@@ -783,6 +787,8 @@ Weiterleitungsziel, Inhalte, Tarif – passiert in der Detailansicht (§7), nich
 | Keine Ausgabe-Range konfiguriert | `503 issuance_unavailable` | „Zurzeit können keine TAGs ausgegeben werden.“ |
 | Range erschöpft | `409 range_exhausted` | „Dieser TAG-Vorrat ist aufgebraucht.“ + Support-Link |
 | Codec nicht erreichbar | `503 codec_unavailable` | „Bitte in einem Moment erneut versuchen.“ |
+| Kontingent ausgeschöpft | `409 tag_limit_reached` (`used`, `limit`, `plan`) | „Dein Kontingent ist ausgeschöpft" + Hinweis auf TAG-Pakete |
+| Typ ungültig | `400 tag_type_invalid` (Feld `tagType`) | – (die Oberfläche bietet nur gültige Karten) |
 | Name ungültig | `400 validation_failed` (Feld `name`) | Feldfehler am Eingabefeld |
 | Kollision nach 5 Versuchen | `503 issuance_unavailable` | wie oben |
 
@@ -833,13 +839,16 @@ Typ. Die Tabelle ist die einzige Quelle der Menüstruktur (Spiegel von `tag_type
 
 | TAG-Typ | Gruppe | Einträge in dieser Reihenfolge | Route | Stand |
 | --- | --- | --- | --- | --- |
-| `text` | – | `Übersicht`, `Einstellungen` | `/`, `/settings` | umgesetzt |
-| `redirect` | – | `Übersicht`, `Einstellungen` | `/`, `/settings` | umgesetzt |
+| alle | – | `Übersicht` | `/` | umgesetzt |
 | `content` | `Inhalte` | `Inhalte` | `/content` | Platzhalter (7.8) |
 | `lost-found` | `Meldungen` | `Meldungen` | `/reports` | geplant |
 | `event` | `Album` | `Album`, `Downloads` | `/album`, `/downloads` | geplant |
 | `event` | `Für Gäste` | `Gästeseiten`, `QR & Schilder`, `Live-Wand` | `/guests`, `/qr`, `/live-wall` | geplant |
-| `event` | `Verwalten` | `Moderation`, `Einstellungen` | `/moderation`, `/settings` | `Moderation` geplant |
+| alle | `Verwalten` | `Zugriff`, `Besitz`, `Einstellungen` (bei `event` zuerst `Moderation`) | `/access`, `/ownership`, `/settings` | umgesetzt |
+
+Die Tabelle ist in `src/pages/tags/detail/tagMenu.ts` abgebildet (`tagMenuFor`); `TagTabs` rendert
+Gruppen mit Überschrift und zeigt geplante Punkte als Text mit `aria-disabled="true"` – ohne Link,
+damit im Menü kein 404 entsteht.
 
 Menübild:
 
@@ -1113,6 +1122,23 @@ Bis auf Weiteres wird der Tarif **am Konto** gewählt (beim Login der TAG-App), 
   der Client sendet **keinen** Tarif (§6.2).
 - Tarife auf **TAG-Ebene** (Upgrade, Verlängerung, Add-ons) folgen später; §7.5 (Block „Tarif &
   Laufzeit“) und §8.6 bleiben die Stellen dafür.
+
+#### 8.1.2 Kontingent eigener TAGs (`tag-count`)
+
+Die Anzahl eigener TAGs hängt am **Konto-Tarif** und wird als Konto-Feature geführt:
+
+| Ebene | Quelle | Bedeutung |
+| --- | --- | --- |
+| Feature | `tag_features` mit `feature='tag-count'`, `value=<Anzahl>`, `unit='count'` | gebuchtes Kontingent (Tarif oder Pack) |
+| Fallback | `price-tiers.tiers[plan].tagsPerAccount` | Free 3 · Starter 10 · Standard 25 · Comfort 50 · Premium 100 · All Inclusive 100 |
+
+- `limit` = aktives `tag-count`-Feature (höchster Wert im Gültigkeitsfenster), sonst der Fallback.
+- `used` = `COUNT(tag_ownership)` mit `source != 'claim'` und `revoked_at IS NULL`.
+- **Claims zählen nicht:** Sie sind vorab bezahlt oder verteilt und damit unbegrenzt.
+- `used ≥ limit` → `409 tag_limit_reached` mit `{ used, limit, plan }`; die Oberfläche verweist auf
+  TAG-Pakete.
+- **TAG-Pakete** (3 × 10er, 1 × 50er) buchen später zusätzliche `tag-count`-Features
+  (`source='purchase'`); die Preise stehen in `addons`/`price-tiers` (Etappe **T25**).
 - Ein Wechsel des Konto-Tarifs wirkt auf **neue** TAGs; bestehende behalten ihren Tarif
   (Bestandsschutz, §10.2).
 
@@ -1735,6 +1761,8 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 ## 18. Änderungshistorie
 
 | Version | Datum      | Änderung                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 1.28    | 2026-12-30 | **Typwahl beim Anlegen und Kontingent je Tarif:** `POST /api/v1/tags { name?, tagType }` – der Nutzer wählt den TAG-Typ im Dialog (fünf Karten, `ART_DEFINITIONS`), `tag_ranges.tag_type` ist nur noch Fallback; der Claim bleibt Range-basiert (§2.1.2). Neues Konto-Kontingent `tag-count` (§8.1.2): limit aus aktivem `tag_features`-Feature, Fallback `price-tiers.tagsPerAccount` (Free 3 · Starter 10 · Standard 25 · Comfort 50 · Premium/All 100), `used` = eigene TAGs ohne Claims → `409 tag_limit_reached`; `price-tiers` korrigiert, `feature-config.free.tagsPerAccount` entfernt; Etappe **T25 (TAG-Pakete)** neu |
+
 | ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1.0     | 2026-12-12 | Erste Fassung: Kapitel 12 der Startseiten-Spezifikation übernommen und auf die TAG-App übertragen; Seitenleiste, Gast-Stufenplan (G0–G3), Vier-Schritt-Assistent je TAG-Art, TAG-Detail mit **TAG-Speicher**, gemeinsame Tarifdarstellung (Modell + CSS + zwei Renderer), Checkout-Sicht, Laufzeit-/Löschregeln, API- und Datenmodell, Akzeptanzkriterien AC-TAG-01…40, Entscheidungen D-50…D-58                                                                                                              |
 | 1.1     | 2026-12-12 | **Besitzer-Vorschau ohne Scan:** eigene TAGs dürfen mit der Benutzer-Session über `/tags/{tagId}/preview` angezeigt werden (Route 4.3, Aktion 7.1, Zugang 3.1); fremde TAGs und nicht angemeldete Besucher brauchen weiterhin den Scan-Weg über den Edge-Router (Rendering-Spez §2)                                                                                                                                                                                                                           |
@@ -1758,6 +1786,10 @@ Reihenfolge: T1 → T2 parallel zu T3 → T4 → T5 → T6 → T7; T8 nur nach T
 | 1.19    | 2026-12-18 | **Kopfzeile mit Marke, mobiles Menü von rechts:** Die Kopfzeile liegt wieder über die volle Breite (Marke `myQR24` + Titel); Konto/`Abmelden` nur noch im Konto-Bereich der Seitenleiste. Auf dem Gerät ist das Menü standardmäßig ausgeblendet und öffnet per Burger **rechts** als scrollbares Panel **von rechts** (X, Schleier, `Esc`, Wisch nach rechts). Die Notiz `doc/refinements/app-design.md` ist damit umgesetzt und entfernt (4.1, 4.2) |
 | 1.20    | 2026-12-21 | **Diagnose für den PWA-Compositor-Effekt:** Build-Stempel (JS + CSS) und Monitoring (Boot/Shell, Heap, Long Tasks) im Verwaltungs-Footer. Die temporäre Overlay-Testseite `/overlay-test.html` ist nach der Ursachenfindung (modaler Dialog, 1.21) wieder entfernt; das Monitoring bleibt (4.1). **Vor Production entfernen** (O-7 im Umsetzungsplan); der Deploy prüft das automatisch |
 | 1.21    | 2026-12-21 | **Mobiles Menü als modaler Dialog:** Das fixierte `div`-Menü blieb im WebAPK im Hit-Test hinter der Seite; der statische `showModal()`-Test (D) war stabil. `AppShell` rendert mobil ein natives `<dialog class="admin-drawer">` (Top Layer, Seite inert) und öffnet es mit `showModal()`; X, `Esc`, Schleier und Wisch schließen, der Fokus kehrt zum Burger zurück. Desktop behält die sticky Seitenleiste; der 1-px-Scroll- und der Hit-Test-Refresh-Ansatz entfallen (4.1) |
+| 1.27    | 2026-12-29 | **Anlegen in einem Schritt umgesetzt (T22):** `POST /api/v1/tags { name? }` wählt die Ausgabe-Range (`free`/`issuance`, `open`/`limited`), zieht den Zähler atomar (`counter < end − start + 1`, sonst `409 range_exhausted`), verschlüsselt `decoded = start + counter − 1` im Codec-Worker (Kollisions-Loop max. 5, `503 codec_unavailable`), übernimmt den Starttyp aus `tag_ranges.tag_type` und den Tarif aus dem Konto; `tag_issuance.block_id = range_id`; Assistent (`NewTagWizard`), `DetailsFields`, `draft.ts` und `GET /api/v1/tags/issuance` entfallen, `AddTagPage` hat nur noch ein Namensfeld |
+
+| 1.26    | 2026-12-29 | **Menü-Registry und Einstellungen vervollständigt:** §7.3 als eine Tabelle (Kopf `Übersicht` + typspezifische Gruppen + `Verwalten` mit `Zugriff`/`Besitz`/`Einstellungen` für alle Typen), Umsetzung `tagMenu.ts`/`TagTabs` (geplante Punkte `aria-disabled`, kein 404); Einstellungen mit `#profil` (Name/Untertitel, `Verwerfen`, Verlassen-Dialog), `#betrieb` (neuer Endpunkt `PUT /status`, aktiv ↔ inaktiv, `409 invalid_transition`), `#zugang` (PIN-Status), `#tarif`, `#gefahrenzone`; `deactivated` als Betriebszustand in `TAG_STATUSES`/Kachel-Label |
+
 | 1.25    | 2026-12-29 | **Kachel entrümpelt, Typwahl in die Einstellungen:** kein Hauptbutton mehr (`Öffnen`/`Zahlung abschließen`/`Details` entfallen, Klick auf die Zeile öffnet das Detail, fällige Aktion im Hinweisbalken), `Einstellungen` als Zahnrad-Icon, kein Typ-Link in der Kachel (5.3); Typwechsel **direkt** in den Einstellungen – fünf Typkarten + `Typ speichern`, Reset und neuer Typ in einem Vorgang, `409 reset_required` statt `tag_type_locked` (7.2, 7.5, 11); AC-TAG-77 neu, AC-TAG-94…97 neu |
 | 1.24    | 2026-12-29 | **Starttyp ausschließlich aus der Range, kein Anlege-Assistent, Tarif am Konto:** `tag_type` ist bei **jedem** neuen TAG der `tag_type` der Range, in der die TAG-ID liegt (2.1.2) – **kein Sonderfall, kein Fallback** (ohne Ausgabe-Range entsteht kein TAG; fehlt der Wert, gilt der DB-Default `redirect`); neue IDs entstehen aus `start + counter` per Codec-Encode mit Range-Zähler `tag_ranges.counter` (12.1, Rolle je `range_type`); Anlegen ist **ein** Schritt ohne Typ-/Tarifwahl (6.1–6.3), Tarif kommt aus dem Konto (8.1.1); TAG-App-Ranges (`scripts/tag-ranges/tag-ranges.json`) und Router-Ranges (KV) werden getrennt gepflegt; `tag_text`-Default und Renderer je Typ (2.1.3); AC-TAG-05/06/12–19/24/25/36/38/84 nachgezogen, O-9/O-10 neu |
 

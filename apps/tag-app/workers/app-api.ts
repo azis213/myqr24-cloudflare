@@ -18,8 +18,9 @@ import {
 } from "./tag-content/principal";
 import { publishTagContent } from "./tag-content/publish";
 import { getTagContentDocument, getTagContentSource } from "./tag-content/read";
-import { createTag, getIssuance } from "./admin/create";
+import { createTag } from "./admin/create";
 import { deleteTag, getTagDashboard, getTagDetail, patchTag } from "./admin/detail";
+import { setTagStatus } from "./admin/tag-status";
 import { resetTagType, setTagType } from "./admin/tag-type";
 import { ensureTagAccount, getTagAccount, listAccountFeatures, listTagFeatures } from "./admin/tag-features";
 import { createPurchase, listPayments, simulatePayment } from "./admin/payments";
@@ -956,12 +957,7 @@ app.get("/api/v1/tags", async (c) => {
   return listTags(c.req.raw, c.env);
 });
 
-/** Verfügbarkeit vor dem letzten Assistenten-Schritt (T5). */
-app.get("/api/v1/tags/issuance", async (c) => {
-  return getIssuance(c.req.raw, c.env);
-});
-
-/** TAG anlegen (T5). */
+/** TAG anlegen (T22): ein Schritt, Typ und Startseite kommen aus der Range. */
 app.post("/api/v1/tags", async (c) => {
   return createTag(c.req.raw, c.env);
 });
@@ -1010,6 +1006,11 @@ app.post("/api/v1/tags/:tagId/type/reset", async (c) => {
 
 app.put("/api/v1/tags/:tagId/type", async (c) => {
   return setTagType(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+/* Betrieb (aktiv/inaktiv) – Sofort-Aktion ohne Datenverlust. */
+app.put("/api/v1/tags/:tagId/status", async (c) => {
+  return setTagStatus(c.req.raw, c.env, c.req.param("tagId"));
 });
 
 /* Zahlungen (T7): Kauf, Belege und der Simulator für Staging. */

@@ -208,6 +208,46 @@ export async function resolveFeatureLimits(
   };
 }
 
+/** Feature-Name des Konto-Kontingents: Anzahl erlaubter eigener TAGs. */
+export const TAG_COUNT_FEATURE = "tag-count";
+
+/**
+ * Erlaubte eigene TAGs eines Kontos: gebuchtes Feature `tag-count` (aktives
+ * Fenster, höchster Wert) oder der Fallback aus dem Tarif.
+ */
+export async function resolveAccountTagLimit(
+  env: FeatureEnv,
+  accountSub: string,
+  fallback: number,
+): Promise<{ limit: number; source: "feature" | "fallback" }> {
+  const now = new Date().toISOString();
+  const row = await env.APP_DB.prepare(
+    `SELECT value FROM tag_features WHERE account_sub = ?2 AND feature = ?3 AND ${ACTIVE}
+      ORDER BY value DESC LIMIT 1`,
+  )
+    .bind(now, accountSub, TAG_COUNT_FEATURE)
+    .first<{ value: number | null }>();
+
+  const value = row?.value;
+  return typeof value === "number" && value >= 0
+    ? { limit: value, source: "feature" }
+    : { limit: fallback, source: "fallback" };
+}
+
+/**
+ * Zählt die eigenen TAGs eines Kontos. **Claims zählen nicht**: sie sind
+ * vorab bezahlt oder verteilt (`tag_ownership.source = 'claim'`).
+ */
+export async function countOwnedTags(env: FeatureEnv, accountSub: string): Promise<number> {
+  const row = await env.APP_DB.prepare(
+    "SELECT COUNT(*) AS n FROM tag_ownership WHERE account_sub = ?1 AND source != 'claim' AND revoked_at IS NULL",
+  )
+    .bind(accountSub)
+    .first<{ n: number }>();
+
+  return typeof row?.n === "number" ? row.n : 0;
+}
+
 /** Setzt Plan/Status eines Accounts (Test-Admin/Backoffice). */
 export async function setAccountPlan(
   env: FeatureEnv,

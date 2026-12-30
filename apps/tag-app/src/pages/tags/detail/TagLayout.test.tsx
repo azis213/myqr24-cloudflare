@@ -62,10 +62,15 @@ describe("TagLayout", () => {
 
     for (const html of [overview, access]) {
       expect(html).toContain('aria-label="TAG-Navigation"');
-      expect(html).toContain('href="/accounts/tags/4f7k2m/content"');
+      // Mindestpunkte und Verwalten-Gruppe (Spezifikation §7.3)
       expect(html).toContain('href="/accounts/tags/4f7k2m/access"');
       expect(html).toContain('href="/accounts/tags/4f7k2m/ownership"');
       expect(html).toContain('href="/accounts/tags/4f7k2m/settings"');
+      // `event` bringt Album/Gäste-Gruppen; geplante Punkte sind keine Links.
+      expect(html).toContain("Album");
+      expect(html).toContain("Für Gäste");
+      expect(html).toContain('aria-disabled="true"');
+      expect(html).not.toContain('href="/accounts/tags/4f7k2m/album"');
     }
 
     // Übersicht aktiv, wenn die Index-Route gerendert wird.

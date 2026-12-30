@@ -333,6 +333,75 @@
   letter-spacing: 0.1em;
 }
 
+/* TAG-Menü: Gruppen mit Überschrift (Spezifikation §7.3) */
+
+.detail-tab-group + .detail-tab-group {
+  margin-top: 0.35rem;
+}
+
+.detail-tab-group-title {
+  margin: 0 0 0.2rem;
+  padding: 0 0.35rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mq-text-2);
+}
+
+.detail-tab-disabled {
+  display: inline-block;
+  padding: 0.35rem 0.7rem;
+  border: 1px dashed var(--mq-border);
+  border-radius: 999px;
+
+/* Gefahrenzone und Verlassen-Dialog (Spezifikation §7.6) */
+
+.button-danger {
+  border-color: #b42318;
+  color: #b42318;
+}
+
+.button-danger:hover:not(:disabled) {
+  background: #b42318;
+  color: #fff;
+}
+
+.detail-leave-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 40;
+  width: min(30rem, calc(100vw - 2rem));
+  transform: translate(-50%, -50%);
+  padding: 1rem 1.15rem;
+  background: var(--mq-surface);
+  border: 1px solid var(--mq-border);
+  border-radius: 12px;
+}
+
+.detail-leave-dialog h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.detail-leave-dialog p {
+  margin: 0 0 0.75rem;
+}
+
+.detail-leave-dialog p:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0;
+}
+
+  color: var(--mq-text-2);
+  font-size: 0.85rem;
+  opacity: 0.6;
+}
+
+
 .structure-storage .tag-row-storage {
   margin-top: 0.35rem;
 }

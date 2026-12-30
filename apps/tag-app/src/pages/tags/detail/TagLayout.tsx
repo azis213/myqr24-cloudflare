@@ -133,7 +133,7 @@ export function TagLayoutView({ detail }: { detail: TagDetail }) {
           </aside>
         )}
 
-        <TagTabs tagId={detail.tagId} />
+        <TagTabs tagId={detail.tagId} tagType={detail.tagType} />
 
         <Outlet context={{ detail } satisfies TagContext} />
       </section>

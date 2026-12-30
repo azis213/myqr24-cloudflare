@@ -17,6 +17,7 @@ export type TagStatus =
   | "limited"
   | "expired"
   | "deletion_pending"
+  | "deactivated"
   | "suspended";
 
 /** Stufe eines TAGs. */

@@ -56,6 +56,7 @@ const GROUP_FOR_STATUS: Record<TagStatus, TagGroupKey> = {
   limited: "expired",
   expired: "expired",
   deletion_pending: "expired",
+  deactivated: "suspended",
   suspended: "suspended",
 };
 
@@ -86,43 +87,24 @@ export interface CreateTagResponse {
   tier: TagTier;
   tagType: TagType;
   region: "eu" | "world";
+  rangeId?: string;
   validUntil?: string;
 }
 
-/** Verfügbarkeit vor Schritt 4 (Free-Test-Slot, Mindeststufe). */
-export async function fetchIssuance(tagType: TagType, fetchImpl: typeof fetch = fetch): Promise<IssuanceInfo> {
-  return apiGet<IssuanceInfo>("/api/v1/tags/issuance", { tagType }, fetchImpl);
-}
-
 /**
- * TAG anlegen. Auch im Fixture-Modus geht das über die API: eine erfundene
- * `tagId` wäre schlimmer als ein Fehler.
+ * TAG anlegen – **ein** Schritt (T22): Der Server wählt die Ausgabe-Range,
+ * zieht den Zähler, verschlüsselt die ID und übernimmt Starttyp, Initialtext
+ * und Tarif. Der Client sendet höchstens einen Namen.
  */
 export async function createTag(
-  payload: ReturnType<typeof buildCreatePayload>,
+  input: { name?: string; tagType?: TagType } = {},
   fetchImpl: typeof fetch = fetch,
 ): Promise<CreateTagResponse> {
-  return apiFetch<CreateTagResponse>("/api/v1/tags", { method: "POST", body: payload }, fetchImpl);
-}
-
-export interface BuildCreatePayloadInput {
-  tagType: TagType;
-  name: string;
-  subtitle?: string;
-  tier: TagTier;
-  details: Record<string, unknown>;
-  ownerPin?: string;
-}
-
-export function buildCreatePayload(input: BuildCreatePayloadInput) {
-  return {
-    tagType: input.tagType,
-    name: input.name,
-    ...(input.subtitle ? { subtitle: input.subtitle } : {}),
-    tier: input.tier,
-    details: input.details,
-    ...(input.ownerPin ? { ownerPin: input.ownerPin } : {}),
+  const body = {
+    ...(input.name && input.name.trim() ? { name: input.name.trim() } : {}),
+    ...(input.tagType ? { tagType: input.tagType } : {}),
   };
+  return apiFetch<CreateTagResponse>("/api/v1/tags", { method: "POST", body }, fetchImpl);
 }
 
 
@@ -164,6 +146,19 @@ export async function setTagType(
   return apiFetch<TagDetail>(
     `/api/v1/tags/${encodeURIComponent(tagId)}/type`,
     { method: "PUT", body: { tagType, ...(options.reset ? { reset: true } : {}) } },
+    fetchImpl,
+  );
+}
+
+/** Setzt den Betriebszustand: `active` (an) oder `deactivated` (pausiert). */
+export async function setTagStatus(
+  tagId: string,
+  status: "active" | "deactivated",
+  fetchImpl: typeof fetch = fetch,
+): Promise<TagDetail> {
+  return apiFetch<TagDetail>(
+    `/api/v1/tags/${encodeURIComponent(tagId)}/status`,
+    { method: "PUT", body: { status } },
     fetchImpl,
   );
 }
