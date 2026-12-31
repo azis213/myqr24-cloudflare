@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../../api/client";
-import { claimTag, type ClaimTagResponse } from "../../../api/tags";
+import { claimTag, fetchTag, type ClaimTagResponse } from "../../../api/tags";
 import {
   normalizePin,
   normalizeTagId,
@@ -13,17 +13,21 @@ import {
 import "../../../styles/wizard.css";
 
 /**
- * Claim-Formular der Seite „TAG hinzufügen" (Spezifikation § 5.6).
+ * Claim-Formular der Seite „TAG hinzufügen" (Spezifikation § 5.6, § 6).
  *
- * Zwei Einstiege, ein Aufruf: `claim` verlangt die PIN, `add` lässt sie leer
- * (offene Range). Der Server entscheidet endgültig; Fehlermeldungen bleiben
- * neutral, damit die Oberfläche nichts über Existenz oder Zustand verrät.
+ * Zwei Einstiege, ein Aufruf: `claim` kommt vom Scan (`?claim=`), `id` ist der
+ * Weg „TAG per Kennung". Beide verlangen die Claim-PIN, weil sich nur TAGs aus
+ * einer Claim-Range oder TAGs mit neu vergebener Claim-PIN übernehmen lassen.
+ * Der Server entscheidet endgültig; Fehlermeldungen bleiben neutral, damit die
+ * Oberfläche nichts über Existenz oder Zustand verrät.
  */
 export interface ClaimTagFormProps {
   variant: ClaimVariant;
   initialTagId?: string;
   /** Nur für Tests: Claim ohne Netzwerk. */
   claim?: (tagId: string, pin: string) => Promise<ClaimTagResponse>;
+  /** Nur für Tests: Vorprüfung „gehört schon zu mir" ohne Netzwerk. */
+  lookup?: (tagId: string) => Promise<unknown>;
   onCancel?: () => void;
 }
 
@@ -31,18 +35,26 @@ const TEXT = {
   claim: {
     eyebrow: "Claim per PIN",
     title: "TAG übernehmen",
-    hint: "Gib die Kennung des vorproduzierten TAGs und die Claim-PIN ein. Nach der Übernahme gehört der TAG deinem Konto.",
+    hint: "Gib die Claim-PIN ein, die auf der Karte oder der Verpackung steht. Nach der Übernahme gehört der TAG deinem Konto.",
     action: "TAG übernehmen",
+    pinHint: "Die Claim-PIN steht auf der Karte oder der Verpackung.",
   },
-  add: {
+  id: {
     eyebrow: "TAG per Kennung",
     title: "TAG hinzufügen",
-    hint: "Gib die Kennung ein. Verlangt die Range eine PIN, wird sie zusätzlich geprüft.",
-    action: "TAG hinzufügen",
+    hint: "Gib die Kennung des TAGs und die Claim-PIN ein. Übernehmen lassen sich vorproduzierte TAGs und TAGs, für die der Besitzer eine neue Claim-PIN vergeben hat.",
+    action: "TAG-Übernehmen",
+    pinHint: "Ohne Claim-PIN lässt sich kein TAG übernehmen.",
   },
 } as const;
 
-export function ClaimTagForm({ variant, initialTagId = "", claim = claimTag, onCancel }: ClaimTagFormProps) {
+export function ClaimTagForm({
+  variant,
+  initialTagId = "",
+  claim = claimTag,
+  lookup = fetchTag,
+  onCancel,
+}: ClaimTagFormProps) {
   const navigate = useNavigate();
   const text = TEXT[variant];
   const [tagId, setTagId] = useState(initialTagId);
@@ -74,6 +86,15 @@ export function ClaimTagForm({ variant, initialTagId = "", claim = claimTag, onC
 
     setSubmitting(true);
     try {
+      // Vorprüfung: Gehört der TAG bereits zu diesem Konto, ist kein zweiter
+      // Claim nötig. `GET /api/v1/tags/{id}` antwortet für fremde TAGs neutral
+      // mit 404 – dann läuft der normale Claim.
+      const alreadyOwned = await lookup(normalizedId).then(() => true).catch(() => false);
+      if (alreadyOwned) {
+        navigate(`/accounts/tags/${encodeURIComponent(normalizedId)}`, { replace: true });
+        return;
+      }
+
       const result = await claim(normalizedId, normalizedPin);
       navigate(`/accounts/tags/${encodeURIComponent(result.tagId)}`, { replace: true });
     } catch (error) {
@@ -127,6 +148,7 @@ export function ClaimTagForm({ variant, initialTagId = "", claim = claimTag, onC
               {errors.pin}
             </p>
           )}
+          {!errors.pin && <p className="wizard-help">{text.pinHint}</p>}
         </div>
         {failure && (
           <p className="wizard-error" role="alert">

@@ -5,12 +5,22 @@ import { classifyScan } from "./scanPayload";
 const staging = { hostname: "app-staging.myqr24.com", protocol: "https:" };
 
 describe("Aktionen des Scan-Ergebnisses", () => {
-  it("bietet bei TAGs Öffnen und Speichern an", () => {
+  it("bietet bei TAGs Öffnen, Übernehmen und Speichern an", () => {
     const scan = classifyScan("https://s.myqr24.com/t/ab12cd", staging)!;
     expect(resultActions(scan, { authenticated: true, savedInCollection: false })).toEqual([
       expect.objectContaining({ id: "open-tag", label: "TAG öffnen", tone: "primary" }),
+      expect.objectContaining({ id: "claim-tag", label: "TAG übernehmen", tone: "secondary" }),
       expect.objectContaining({ id: "save-collection", label: "TAG speichern", tone: "secondary" }),
     ]);
+  });
+
+  it("sperrt die Übernahme ohne Anmeldung", () => {
+    const scan = classifyScan("https://s.myqr24.com/t/ab12cd", staging)!;
+    expect(resultActions(scan, { authenticated: false, savedInCollection: false })[1]).toMatchObject({
+      id: "claim-tag",
+      disabled: true,
+      hint: "Zum Übernehmen wird eine Anmeldung benötigt.",
+    });
   });
 
   it("öffnet fremde Links und bietet Speichern an", () => {

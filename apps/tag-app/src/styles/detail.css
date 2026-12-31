@@ -321,16 +321,38 @@
   background: linear-gradient(to top, var(--mq-blue-050) 60%, transparent 60%);
 }
 
-.structure-qr {
+/* QR & Link (Übersicht, §7.4): Anzeige und Downloads.
+   Der QR entsteht im Client; hier nur die Darstellung. */
+
+.tag-qr {
   display: grid;
-  place-items: center;
-  width: 6rem;
-  height: 6rem;
-  border-radius: 0.5rem;
-  border: 1px dashed var(--mq-border);
-  color: var(--mq-text-2);
+  gap: 0.6rem;
+  justify-items: start;
+}
+
+.tag-qr-svg {
+  inline-size: min(220px, 60vw);
+  block-size: auto;
+  border: 1px solid var(--mq-border);
+  border-radius: var(--radius-input);
+  background: #fff;
+}
+
+.tag-qr-url {
+  margin: 0;
   font-size: 0.8rem;
-  letter-spacing: 0.1em;
+  color: var(--mq-text-2);
+  overflow-wrap: anywhere;
+}
+
+.tag-qr-url code {
+  font-size: 0.78rem;
+}
+
+.tag-qr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 /* TAG-Menü: Gruppen mit Überschrift (Spezifikation §7.3) */

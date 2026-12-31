@@ -6,7 +6,7 @@ import { collectionText, type ClassifiedScan } from "./scanPayload";
  * Bewusst eine Liste statt fester Buttons: weitere Funktionen (Teilen, NFC
  * beschreiben, Karte) lassen sich später ergänzen, ohne die Ansicht umzubauen.
  */
-export type ScanActionId = "open-tag" | "open-link" | "show-wlan" | "save-collection";
+export type ScanActionId = "open-tag" | "claim-tag" | "open-link" | "show-wlan" | "save-collection";
 
 export interface ScanAction {
   id: ScanActionId;
@@ -41,11 +41,21 @@ export function resultActions(scan: ClassifiedScan, context: ScanActionContext):
   };
 
   switch (scan.kind) {
-    case "tag":
+    case "tag": {
+      // Zweiter Weg neben „öffnen": den TAG direkt in den Account übernehmen.
+      // Ohne Anmeldung bleibt die Aktion sichtbar, aber gesperrt.
+      const claim: ScanAction = {
+        id: "claim-tag",
+        label: "TAG übernehmen",
+        tone: "secondary",
+        ...(context.authenticated ? {} : { disabled: true, hint: "Zum Übernehmen wird eine Anmeldung benötigt." }),
+      };
       return [
         { id: "open-tag", label: "TAG öffnen", tone: "primary" },
+        claim,
         save,
       ];
+    }
     case "link":
       return [
         { id: "open-link", label: "Öffnen", tone: "primary" },

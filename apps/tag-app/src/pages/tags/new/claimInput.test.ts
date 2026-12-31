@@ -19,8 +19,10 @@ describe("claimInput", () => {
     expect(validateClaimInput({ tagId: "56cvus01p4", pin: "", variant: "claim" }).pin).toBeTruthy();
   });
 
-  it("erlaubt bei 'add' eine leere PIN (offene Range)", () => {
-    expect(validateClaimInput({ tagId: "56cvus01p4", pin: "", variant: "add" })).toEqual({});
+  it("erlaubt bei der Kennung keine leere PIN mehr", () => {
+    // Nur TAGs mit Claim-PIN sind übernehmbar – in beiden Einstiegen.
+    expect(validateClaimInput({ tagId: "56cvus01p4", pin: "", variant: "id" }).pin).toBeTruthy();
+    expect(validateClaimInput({ tagId: "56cvus01p4", pin: "12345678", variant: "id" })).toEqual({});
   });
 
   it("begrenzt die PIN auf 4 bis 20 Ziffern", () => {

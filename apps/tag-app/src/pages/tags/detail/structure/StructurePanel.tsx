@@ -153,12 +153,6 @@ function body(
       );
     case "preview":
       return <p className="structure-value">Vorschau öffnet die öffentliche Ansicht – sie folgt mit dem Rendering.</p>;
-    case "qr":
-      return (
-        <div aria-hidden="true" className="structure-qr">
-          QR
-        </div>
-      );
     case "checklist":
       return checklist();
     case "activity":

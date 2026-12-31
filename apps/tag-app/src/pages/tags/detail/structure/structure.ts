@@ -23,7 +23,6 @@ export type StructureKind =
   | "finder-preview"
   | "target"
   | "preview"
-  | "qr"
   | "validity"
   | "checklist"
   | "activity"
@@ -56,7 +55,6 @@ export const STRUCTURES: Record<TagType, StructurePanel[]> = {
   text: [
     { key: "text", kind: "text", title: "Text", laterElementType: "text", hint: "Der Text, der beim Scan erscheint." },
     { key: "preview", kind: "preview", title: "Vorschau", hint: "So sieht der Scan aus." },
-    { key: "qr", kind: "qr", title: "QR & Link", hint: "QR herunterladen oder Link teilen." },
   ],
   "content": [
     { key: "hero", kind: "hero", title: "Kopfbereich", laterElementType: "hero", hint: "Titelbild und Name." },
@@ -77,7 +75,6 @@ export const STRUCTURES: Record<TagType, StructurePanel[]> = {
     { key: "target", kind: "target", title: "Ziel-URL", hint: "Wohin der Scan führt." },
     { key: "validity", kind: "validity", title: "Laufzeit", hint: "Gültig bis und Verlängerung." },
     { key: "preview", kind: "preview", title: "Vorschau", hint: "Zielhost und Vorschau-Link." },
-    { key: "qr", kind: "qr", title: "QR & Link", hint: "QR herunterladen oder Link teilen." },
   ],
 };
 

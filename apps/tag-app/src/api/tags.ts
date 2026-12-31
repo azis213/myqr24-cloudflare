@@ -74,11 +74,24 @@ export async function fetchTags(
 
 /* ---------------------------------------------------------------- Anlegen */
 
+/**
+ * Vorrat der aktiven Free-Range (`GET /api/v1/tags/issuance`).
+ *
+ * Der TAG-Typ dieser Range ist der Starttyp neuer TAGs (§2.1.2). `available:
+ * false` heißt: Es gibt keine offene Ausgabe-Range mehr – das Anlegen antwortet
+ * dann `409 range_exhausted`.
+ */
 export interface IssuanceInfo {
-  tagType: TagType;
-  minTier: TagTier;
-  freeDays: number;
+  available: boolean;
+  tagType: TagType | null;
+  minTier: TagTier | null;
+  freeDays: number | null;
   testSlotFree: boolean;
+}
+
+/** Range-Info für die Anlege-Seite; ohne freie Range bleibt `available` false. */
+export async function fetchIssuance(fetchImpl: typeof fetch = fetch): Promise<IssuanceInfo> {
+  return apiGet<IssuanceInfo>("/api/v1/tags/issuance", undefined, fetchImpl);
 }
 
 export interface CreateTagResponse {
@@ -225,6 +238,58 @@ export async function claimTag(
   return apiFetch<ClaimTagResponse>(
     "/api/v1/claim",
     { method: "POST", body: { tagId: tagId.trim().toLowerCase(), pin } },
+    fetchImpl,
+  );
+}
+
+/* -------------------------------------------------------------- Übergabe */
+
+export interface TagClaimPinStatus {
+  /** true = es gibt eine offene Claim-PIN für dieses TAG. */
+  configured: boolean;
+  expiresAt?: string;
+}
+
+export interface TagClaimPinGrant {
+  /** Einmal-PIN im Klartext; der Server speichert nur den Hash. */
+  pin: string;
+  expiresAt: string;
+}
+
+/**
+ * Übergabe-PIN erzeugen (`PUT /api/v1/tags/{tagId}/claim-pin`, Spezifikation
+ * §11, Claiming-Spez §6.3).
+ *
+ * Ohne `pin` erzeugt der Server eine 8-stellige Zufalls-PIN; `expiresInDays`
+ * steuert die Laufzeit (1…90, Default 14). Die PIN wird genau einmal
+ * angezeigt; der TAG bleibt bis zum Claim beim Owner.
+ */
+export async function createTagClaimPin(
+  tagId: string,
+  options: { pin?: string; expiresInDays?: number } = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<TagClaimPinGrant> {
+  const body = {
+    ...(options.pin ? { pin: options.pin } : {}),
+    ...(options.expiresInDays ? { expiresInDays: options.expiresInDays } : {}),
+  };
+  return apiFetch<TagClaimPinGrant>(
+    `/api/v1/tags/${encodeURIComponent(tagId)}/claim-pin`,
+    { method: "PUT", body },
+    fetchImpl,
+  );
+}
+
+/** Status der Übergabe-PIN (nie PIN oder Hash). */
+export async function fetchTagClaimPin(tagId: string, fetchImpl: typeof fetch = fetch): Promise<TagClaimPinStatus> {
+  return apiGet<TagClaimPinStatus>(`/api/v1/tags/${encodeURIComponent(tagId)}/claim-pin`, undefined, fetchImpl);
+}
+
+/** Übergabe-PIN widerrufen: Der TAG ist danach nicht mehr claimbar. */
+export async function revokeTagClaimPin(tagId: string, fetchImpl: typeof fetch = fetch): Promise<TagClaimPinStatus> {
+  return apiFetch<TagClaimPinStatus>(
+    `/api/v1/tags/${encodeURIComponent(tagId)}/claim-pin`,
+    { method: "DELETE" },
     fetchImpl,
   );
 }

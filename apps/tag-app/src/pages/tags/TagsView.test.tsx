@@ -31,14 +31,15 @@ const render = (props: Partial<TagsViewProps> = {}) =>
   );
 
 describe("TagsView", () => {
-  it("zeigt Kopf, Suche, Sortierung und den Weg zu neuen TAGs", () => {
+  it("zeigt Kopf, Suche und Sortierung ohne eigenen Anlege-Button", () => {
     const html = render();
 
     expect(html).toMatch(/<h1[^>]*>Meine Tags<\/h1>/);
     expect(html).toContain("Suche: Name oder TAG-ID");
     expect(html).toContain("Zuletzt geändert");
-    expect(html).toContain('href="/accounts/tags/new"');
-    expect(html).toContain("+ TAG hinzufügen");
+    // Der Weg zu neuen TAGs liegt im Menü (Sidebar), nicht auf der Übersicht.
+    expect(html).not.toContain('href="/accounts/tags/new"');
+    expect(html).not.toContain("+ TAG hinzufügen");
   });
 
   it("gruppiert die Fixture-TAGs mit Zähler in der Überschrift", () => {
@@ -65,14 +66,15 @@ describe("TagsView", () => {
     expect(html).toContain("Erneut versuchen");
   });
 
-  it("zeigt den Leerzustand mit Aktionen", () => {
+  it("zeigt den Leerzustand mit Filter-Reset und Menü-Hinweis", () => {
     const html = render({
       state: { kind: "ready", data: { items: [], counts: { limit: 0, freeTest: 0, active: 0, draft: 0, expired: 0, suspended: 0 }, nextCursor: null } },
     });
 
     expect(html).toContain("Keine TAGs für diese Auswahl.");
     expect(html).toContain("Filter zurücksetzen");
-    expect(html).toContain("Ersten TAG anlegen");
+    expect(html).toContain("Seitenleiste");
+    expect(html).not.toContain("Ersten TAG anlegen");
   });
 
   it("zeigt aktive Filter als entfernbare Chips", () => {

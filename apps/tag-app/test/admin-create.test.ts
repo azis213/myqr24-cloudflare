@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearAccountSessionCache } from "../workers/account-session";
-import { planCreation, createTag } from "../workers/admin/create";
+import { planCreation, createTag, getIssuanceInfo } from "../workers/admin/create";
 import type { AppApiEnv } from "../workers/app-api";
 
 /**
@@ -287,6 +287,22 @@ describe("Kontingent (tag-count)", () => {
     expect(codecCalls).toHaveLength(0);
   });
 
+  it("überspringt eine erschöpfte Range und nimmt die nächste", async () => {
+    seedRange(5);
+    db.prepare(
+      `INSERT INTO tag_ranges (range_id, name, range_type, length, start, end, status, created_at, updated_at, tag_type, counter)
+       VALUES ('second-range', 'Free 2', 'free', 10, '2821130000000', '2821130000004', 'open', 'now', 'now', 'text', 0)`,
+    ).run();
+
+    const response = await createTag(apiRequest({}), makeEnv());
+    const body = (await response.json()) as { tagId: string; rangeId: string; tagType: string };
+
+    expect(response.status).toBe(201);
+    expect(body.rangeId).toBe("second-range");
+    expect(body.tagType).toBe("text");
+    expect(codecCalls).toEqual([{ value: "2821130000000", length: 10 }]);
+  });
+
   it("meldet 503 issuance_unavailable ohne Ausgabe-Range", async () => {
     const response = await createTag(apiRequest({}), makeEnv());
 
@@ -313,5 +329,32 @@ describe("Kontingent (tag-count)", () => {
 
     expect(response.status).toBe(400);
     expect(counterOf()).toBe(0);
+  });
+});
+
+describe("getIssuanceInfo", () => {
+  it("meldet Starttyp, Free-Laufzeit und freie Plätze der Range", async () => {
+    seedRange(0, "event");
+
+    const response = await getIssuanceInfo(apiRequest({}), makeEnv());
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      available: true,
+      tagType: "event",
+      minTier: "standard",
+      freeDays: 30,
+      testSlotFree: true,
+    });
+  });
+
+  it("meldet available:false, wenn die Range erschöpft ist", async () => {
+    seedRange(5);
+
+    const response = await getIssuanceInfo(apiRequest({}), makeEnv());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ available: false, tagType: null });
   });
 });

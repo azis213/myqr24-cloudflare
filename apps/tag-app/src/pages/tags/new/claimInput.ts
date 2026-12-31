@@ -17,7 +17,7 @@ export function normalizePin(value: string): string {
   return value.replace(/\D/g, "");
 }
 
-export type ClaimVariant = "claim" | "add";
+export type ClaimVariant = "claim" | "id";
 
 export interface ClaimInputErrors {
   tagId?: string;
@@ -27,22 +27,24 @@ export interface ClaimInputErrors {
 export interface ValidateClaimInputArgs {
   tagId: string;
   pin: string;
-  /** `claim` verlangt eine PIN, `add` erlaubt eine offene Range ohne PIN. */
+  /**
+   * `claim` = Einstieg über den Scan (`?claim=`), `id` = Weg „TAG per
+   * Kennung“. Beide verlangen die Claim-PIN: Übernehmen lassen sich nur TAGs
+   * aus einer Claim-Range oder TAGs mit neu vergebener Claim-PIN.
+   */
   variant: ClaimVariant;
 }
 
-export function validateClaimInput({ tagId, pin, variant }: ValidateClaimInputArgs): ClaimInputErrors {
+export function validateClaimInput({ tagId, pin }: ValidateClaimInputArgs): ClaimInputErrors {
   const errors: ClaimInputErrors = {};
 
   if (!TAG_ID_PATTERN.test(tagId)) {
     errors.tagId = "Die TAG-Kennung hat 6, 8 oder 10 Zeichen (Ziffern und Buchstaben).";
   }
 
-  if (variant === "claim" && pin.length === 0) {
+  if (pin.length === 0) {
     errors.pin = "Bitte gib die Claim-PIN ein.";
-  }
-
-  if (pin.length > 0 && (pin.length < 4 || pin.length > 20)) {
+  } else if (pin.length < 4 || pin.length > 20) {
     errors.pin = "Die PIN hat 4 bis 20 Ziffern.";
   }
 

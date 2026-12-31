@@ -18,7 +18,7 @@ describe("structure", () => {
     ]);
     expect(kinds("content")).toEqual(["hero", "text", "gallery", "documents", "maintenance", "storage"]);
     expect(kinds("lost-found")).toEqual(["notice", "finder-form", "contact", "reports", "finder-preview"]);
-    expect(kinds("redirect")).toEqual(["target", "validity", "preview", "qr"]);
+    expect(kinds("redirect")).toEqual(["target", "validity", "preview"]);
   });
 
   it("nennt für jedes Block-Panel den späteren Elementtyp", () => {

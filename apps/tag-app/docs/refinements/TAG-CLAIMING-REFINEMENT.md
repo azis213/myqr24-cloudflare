@@ -296,6 +296,16 @@ Damit ist die Bedingung „der bisherige Owner kann zugreifen, bis der neue
 Besitzer geclaimt hat" erfuellt – der Besitzwechsel ist der einzige Zeitpunkt,
 an dem der alte Zugriff endet.
 
+**Umgesetzt (2026-12-30):** `GET/PUT/DELETE /api/v1/tags/{tagId}/claim-pin`
+(`workers/admin/handover.ts`, nur Owner, nur `status = active`). `PUT` liefert
+die PIN genau einmal (`8` Ziffern zufällig oder eigene PIN mit 4…20 Ziffern,
+`expiresInDays` 1…90, Default 14); gespeichert wird nur der Hash, dazu
+`pin_version = pin_version + 1` und `claim_state = 'claimable'`. `DELETE`
+setzt das Credential auf `revoked` und `claim_state` auf `NULL`. Die Owner-UI
+liegt unter `Besitz & Übergabe` (`/accounts/tags/{tagId}/ownership`).
+Der Claim selbst weist einen Selbstclaim (`owner_sub` = anfragender Account)
+neutral mit `404 claim_failed` ab (§6.4).
+
 ### 6.4 Fehlerfälle, Neutralität, Idempotenz
 
 | Fall | Antwort |
@@ -363,28 +373,28 @@ Der Claim wuerde in dieses Modell eingreifen. Deshalb:
 
 ### 6.8 Die Seite „TAG hinzufügen" (`/accounts/tags/new`)
 
-Die Seite existiert heute als 4-Schritte-Wizard „TAG erstellen". Sie wird der
-Einstieg für alle Wege, ein TAG in den Account zu holen:
+Die Seite ist der Einstieg für alle Wege, ein TAG in den Account zu holen. Sie zeigt
+**drei** Optionen; einen zusätzlichen Anlege-Button auf der Übersicht gibt es nicht
+(der Weg liegt im normalen Menü `+ TAG hinzufügen`).
 
-| Option | Eingabe | Status |
+| Option | Eingabe | Verhalten |
 | --- | --- | --- |
-| Claim per PIN | TAG-ID + PIN | **wird zuerst umgesetzt** |
-| TAG per ID | TAG-ID (+ PIN, falls nötig) | gleicher Pfad wie Claim |
-| TAG per Scan | Kamera/QR | nutzt die bestehende Scan-Erkennung |
-| TAG anlegen (Freemium) | bestehender Wizard (Typ → Details → Tarif) | bleibt, eigenes Spec |
+| **TAG scannen** | Kamera | Ein TAG aus einer Claim-Range führt (angemeldet) direkt in den Claim-Dialog; ein TAG mit Claim-PIN bietet zusätzlich „TAG übernehmen" im Scan-Ergebnis |
+| **Freies TAG** | Name (optional) | `POST /api/v1/tags` – ID aus der Free-Range (Counter + Codec), TAG-Typ aus `tag_ranges.tag_type`; keine Typwahl |
+| **TAG per Kennung** | TAG-ID + Claim-PIN, Button `TAG-Übernehmen` | gleicher Pfad wie Claim (`POST /api/v1/claim`) |
 
 Regeln:
 
 - Nur für angemeldete Accounts (Guard-Route `/accounts`).
-- Alle Wege enden im selben Claim-Service: Decode, Bereich, Credential,
-  Ownership.
-- Ein TAG, der dem Account bereits gehört, wird nicht erneut geclaimt.
+- Alle Wege enden im selben Claim-Service: Decode, Bereich, Credential, Ownership.
+- Ein TAG, der dem Account bereits gehört, wird nicht erneut geclaimt (Vorprüfung über
+  `GET /api/v1/tags/{tagId}`, serverseitig zusätzlich `claim_failed`).
 - Fehler sind neutral und identisch.
-- Ein Scan auf `/tag/{tagId}` erkennt claimbare TAGs und führt in denselben
-  Claim-Dialog; die Seite ist der direkte Weg ohne Scan.
+- Ein Scan auf `/tag/{tagId}` erkennt claimbare TAGs und führt in denselben Claim-Dialog.
 
-Der Claim-Fall ist die erste Option. Die anderen bleiben sichtbar, haben aber
-noch keine eigene Logik (Scan = Link, Freemium = bestehender Wizard).
+**Re-Claim (Weitergabe):** Der Owner erzeugt die Claim-PIN im TAG-Detail unter
+`Besitz & Übergabe` (`PUT /api/v1/tags/{tagId}/claim-pin`). Sie wird genau einmal angezeigt;
+`DELETE` widerruft sie. Bis zum erfolgreichen Claim behält der Owner den Zugriff.
 
 ---
 

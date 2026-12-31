@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { ClaimTagForm } from "./ClaimTagForm";
 
-const render = (variant: "claim" | "add") =>
+const render = (variant: "claim" | "id") =>
   renderToStaticMarkup(
     <MemoryRouter>
       <ClaimTagForm variant={variant} />
@@ -19,12 +19,15 @@ describe("ClaimTagForm", () => {
     expect(html).toContain("Claim-PIN");
     expect(html).toContain('type="password"');
     expect(html.toLowerCase()).toContain('inputmode="numeric"');
+    expect(html).toContain("Die Claim-PIN steht auf der Karte oder der Verpackung.");
   });
 
-  it("nutzt bei der Kennung denselben Claim-Weg", () => {
-    const html = render("add");
+  it("nutzt bei der Kennung denselben Claim-Weg mit „TAG-Übernehmen“", () => {
+    const html = render("id");
 
     expect(html).toContain("TAG hinzufügen");
     expect(html).toContain("TAG-Kennung");
+    expect(html).toContain("TAG-Übernehmen");
+    expect(html).toContain("Ohne Claim-PIN lässt sich kein TAG übernehmen.");
   });
 });

@@ -175,13 +175,42 @@ interface OutputRangeRow {
 
 const NAME_MAX = 60;
 
-/** Hebt eine Reservierung wieder auf, wenn die ID-Erzeugung danach scheitert. */
-async function releaseOffset(env: CreateTagEnv, rangeId: string, now: string): Promise<void> {
+/**
+ * Hebt eine Reservierung wieder auf – aber nur die **eigene**.
+ *
+ * `counter` ist der gezogene Offset (der Wert nach `counter + 1`). Nur wenn er
+ * noch unverändert ist, wird zurückgezählt. So kann eine parallele Reservierung
+ * nicht versehentlich freigegeben werden (§2.1.2, §6.2).
+ */
+async function releaseOffset(env: CreateTagEnv, rangeId: string, offset: number, now: string): Promise<void> {
   await env.APP_DB.prepare(
-    "UPDATE tag_ranges SET counter = counter - 1, updated_at = ?2 WHERE range_id = ?1 AND counter > 0",
+    "UPDATE tag_ranges SET counter = counter - 1, updated_at = ?3 WHERE range_id = ?1 AND counter = ?2",
   )
-    .bind(rangeId, now)
+    .bind(rangeId, offset, now)
     .run();
+}
+
+/**
+ * Nächste Ausgabe-Range: `free`/`issuance`, offen und **nicht erschöpft**.
+ * Erschöpfte Ranges werden übersprungen, damit eine zweite Charge weiterläuft.
+ */
+async function selectIssuanceRange(env: CreateTagEnv): Promise<OutputRangeRow | null> {
+  return env.APP_DB.prepare(
+    `SELECT range_id, length, start, end, tag_type
+       FROM tag_ranges
+      WHERE range_type IN ('free', 'issuance') AND status IN ('open', 'limited')
+        AND counter < (CAST(end AS INTEGER) - CAST(start AS INTEGER) + 1)
+      ORDER BY CAST(start AS INTEGER) ASC
+      LIMIT 1`,
+  ).first<OutputRangeRow>();
+}
+
+/** Gibt es überhaupt eine (offene) Ausgabe-Range? Trennt `409` von `503`. */
+async function hasIssuanceRange(env: CreateTagEnv): Promise<boolean> {
+  const row = await env.APP_DB.prepare(
+    "SELECT range_id FROM tag_ranges WHERE range_type IN ('free', 'issuance') AND status IN ('open', 'limited') LIMIT 1",
+  ).first<{ range_id: string }>();
+  return row !== null;
 }
 
 async function tagIdExists(env: CreateTagEnv, tagId: string): Promise<boolean> {
@@ -191,7 +220,9 @@ async function tagIdExists(env: CreateTagEnv, tagId: string): Promise<boolean> {
   return row !== null;
 }
 
-type AllocationResult = { ok: true; tagId: string } | { ok: false; response: Response };
+type AllocationResult =
+  | { ok: true; tagId: string; counter: number }
+  | { ok: false; response: Response };
 
 /**
  * Zieht den nächsten Offset und verschlüsselt ihn (Spezifikation §6.2, Schritt 3–5).
@@ -222,11 +253,11 @@ async function allocateTagId(
     const tagId = await encodeViaCodec(env, (start + BigInt(next.counter) - 1n).toString(), length);
 
     if (!tagId) {
-      await releaseOffset(env, rangeId, createdAt);
+      await releaseOffset(env, rangeId, next.counter, createdAt);
       return { ok: false, response: fail(503, "codec_unavailable", "Die TAG-ID konnte nicht erzeugt werden.") };
     }
 
-    if (!(await tagIdExists(env, tagId))) return { ok: true, tagId };
+    if (!(await tagIdExists(env, tagId))) return { ok: true, tagId, counter: next.counter };
     // Kollision: Die ID ist bereits vergeben, der nächste Offset wird genommen.
   }
 
@@ -281,16 +312,14 @@ export async function createTag(request: Request, env: CreateTagEnv): Promise<Re
     );
   }
 
-  const range = await env.APP_DB.prepare(
-    `SELECT range_id, length, start, end, tag_type
-       FROM tag_ranges
-      WHERE range_type IN ('free', 'issuance') AND status IN ('open', 'limited')
-      ORDER BY CAST(start AS INTEGER) ASC
-      LIMIT 1`,
-  ).first<OutputRangeRow>();
+  const range = await selectIssuanceRange(env);
 
   if (!range) {
-    return fail(503, "issuance_unavailable", "Zurzeit können keine neuen TAGs ausgegeben werden.");
+    // Es gibt Ranges, aber alle sind aufgebraucht → 409; sonst ist nichts
+    // konfiguriert (503). Beides bleibt ein harter Fehler ohne halben TAG.
+    return (await hasIssuanceRange(env))
+      ? fail(409, "range_exhausted", "Die Ausgabe-Range ist erschöpft.")
+      : fail(503, "issuance_unavailable", "Zurzeit können keine neuen TAGs ausgegeben werden.");
   }
 
   const tagType = (requestedType || range.tag_type || "redirect") as TagType;
@@ -352,7 +381,7 @@ export async function createTag(request: Request, env: CreateTagEnv): Promise<Re
   try {
     await env.APP_DB.batch(statements);
   } catch {
-    await releaseOffset(env, range.range_id, createdAt);
+    await releaseOffset(env, range.range_id, allocation.counter, createdAt);
     return fail(500, "issuance_unavailable", "Der TAG konnte nicht angelegt werden.");
   }
 
@@ -368,4 +397,38 @@ export async function createTag(request: Request, env: CreateTagEnv): Promise<Re
     },
     201,
   );
+}
+
+/* -------------------------------------------------- Range-Info für die UI */
+
+/**
+ * `GET /api/v1/tags/issuance` – Range-Info der Anlege-Seite (§6.1).
+ *
+ * Zeigt nur, was die Oberfläche braucht: Starttyp, Mindesttarif und
+ * Free-Laufzeit der aktiven Free-Range. `available: false` heißt: keine offene
+ * Range mehr – das Anlegen antwortet dann `409 range_exhausted`.
+ */
+export async function getIssuanceInfo(request: Request, env: CreateTagEnv): Promise<Response> {
+  const auth = await requireAccount(request, env);
+  if (!auth.ok) return auth.response;
+
+  const identity = auth.context.identity;
+  await ensureTagAccount(env, identity.sub);
+
+  const range = await selectIssuanceRange(env);
+  if (!range) {
+    return json({ available: false, tagType: null, minTier: null, freeDays: null, testSlotFree: false });
+  }
+
+  const tagType = (range.tag_type || "redirect") as TagType;
+  const featureConfig = env.TAG_CONFIG ? await env.TAG_CONFIG.get("feature-config", "json") : null;
+  const runtime = runtimeForType(featureConfig, tagType);
+
+  return json({
+    available: true,
+    tagType,
+    minTier: runtime?.minTier ?? DEFAULT_MIN_TIER[tagType],
+    freeDays: runtime?.freeDays ?? null,
+    testSlotFree: !(await slotBusy(env, identity.sub)),
+  });
 }

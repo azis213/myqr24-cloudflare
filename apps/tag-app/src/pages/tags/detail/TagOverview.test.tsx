@@ -54,6 +54,16 @@ describe("TagOverview", () => {
     expect(html).toContain("width:0%");
   });
 
+  it("zeigt das QR-Panel, rendert den Code aber nicht automatisch", () => {
+    const html = render();
+
+    expect(html).toContain('data-panel="qr"');
+    expect(html).toContain("QR-Code anzeigen");
+    expect(html).toContain("s.myqr24.com/t/4f7k2m");
+    // Erst der Klick erzeugt den Code – die Übersicht bleibt leicht.
+    expect(html).not.toContain("<svg");
+  });
+
   it("nennt bei einem Entwurf den Gruppenzustand", () => {
     const html = render({ detail: { ...detail, status: "draft", validUntil: undefined, daysToExpiry: undefined } });
     expect(html).toContain("Entwurf");

@@ -18,9 +18,10 @@ import {
 } from "./tag-content/principal";
 import { publishTagContent } from "./tag-content/publish";
 import { getTagContentDocument, getTagContentSource } from "./tag-content/read";
-import { createTag } from "./admin/create";
+import { createTag, getIssuanceInfo } from "./admin/create";
 import { deleteTag, getTagDashboard, getTagDetail, patchTag } from "./admin/detail";
 import { setTagStatus } from "./admin/tag-status";
+import { createTagClaimPin, getTagClaimPin, revokeTagClaimPin } from "./admin/handover";
 import { resetTagType, setTagType } from "./admin/tag-type";
 import { ensureTagAccount, getTagAccount, listAccountFeatures, listTagFeatures } from "./admin/tag-features";
 import { createPurchase, listPayments, simulatePayment } from "./admin/payments";
@@ -962,6 +963,15 @@ app.post("/api/v1/tags", async (c) => {
   return createTag(c.req.raw, c.env);
 });
 
+/**
+ * Range-Info der Anlege-Seite (Starttyp, Free-Laufzeit, freie Plätze).
+ * Steht **vor** `GET /api/v1/tags/:tagId`, damit „issuance“ nicht als TAG-ID
+ * gelesen wird.
+ */
+app.get("/api/v1/tags/issuance", async (c) => {
+  return getIssuanceInfo(c.req.raw, c.env);
+});
+
 /*
  * Sammlung im Konto (Spezifikation 1.8, §3.7).
  *
@@ -1011,6 +1021,23 @@ app.put("/api/v1/tags/:tagId/type", async (c) => {
 /* Betrieb (aktiv/inaktiv) – Sofort-Aktion ohne Datenverlust. */
 app.put("/api/v1/tags/:tagId/status", async (c) => {
   return setTagStatus(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+/*
+ * Übergabe (Re-Claim): Der Owner gibt sein TAG frei. Die erzeugte Claim-PIN
+ * wird genau einmal angezeigt; danach existiert nur noch der Hash.
+ * Vertrag: Spezifikation §11 (`/claim-pin`).
+ */
+app.get("/api/v1/tags/:tagId/claim-pin", async (c) => {
+  return getTagClaimPin(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+app.put("/api/v1/tags/:tagId/claim-pin", async (c) => {
+  return createTagClaimPin(c.req.raw, c.env, c.req.param("tagId"));
+});
+
+app.delete("/api/v1/tags/:tagId/claim-pin", async (c) => {
+  return revokeTagClaimPin(c.req.raw, c.env, c.req.param("tagId"));
 });
 
 /* Zahlungen (T7): Kauf, Belege und der Simulator für Staging. */
@@ -1422,6 +1449,8 @@ app.post("/api/v1/claim", async (c) => {
   // --- Re-Claim: das TAG-Credential hat Vorrang ---------------------------
   if (credential) {
     if (credential.status !== "open" || Date.parse(credential.expires_at) <= Date.now()) return claimFailed();
+    // Selbstclaim: Wer bereits Owner ist, übernimmt sein TAG nicht erneut (§6.4).
+    if (routingRow?.owner_sub && routingRow.owner_sub === identity.sub) return claimFailed();
     if (await claimLocked(c.env, `credential:${tagId}`, client)) return claimFailed();
 
     if (!await verifyPinHash(tagId, pin, c.env.APP_PIN_PEPPER_S01, credential.claim_pin_hash)) {

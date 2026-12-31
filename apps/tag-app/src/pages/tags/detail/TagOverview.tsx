@@ -3,6 +3,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import type { TagDashboard, TagDetail } from "../../../api/types";
 import { fetchDashboard } from "../../../api/tags";
 import { GROUP_LABELS } from "../groupTags";
+import { TagQrPanel } from "./qr/TagQrPanel";
 import { StructurePanel } from "./structure/StructurePanel";
 import { structureFor } from "./structure/structure";
 import type { TagContext } from "./TagLayout";
@@ -10,9 +11,10 @@ import type { TagContext } from "./TagLayout";
 /**
  * Übersicht eines TAGs (Umsetzungsplan T6, Spezifikation §7).
  *
- * Kopf, Status-Hinweis und Tabs kommen vom `TagLayout`; hier stehen nur die
- * Struktur-Panels der TAG-Art. Sie laden **keine** Inhalte: Sie zeigen das
- * Gerüst, das später durch das Rendering ersetzt wird (Umsetzungsplan §8.8).
+ * Kopf, Status-Hinweis und Tabs kommen vom `TagLayout`; hier stehen die
+ * Struktur-Panels der TAG-Art und das echte Panel „QR & Link". Der QR wird erst
+ * auf Klick erzeugt (kein Auto-Rendern in jeder Übersicht) und verlässt den
+ * Browser nie – Download als PNG/SVG.
  */
 export function TagOverview({ detail, dashboard }: { detail: TagDetail; dashboard?: TagDashboard }) {
   if (!detail.tagType) {
@@ -33,6 +35,7 @@ export function TagOverview({ detail, dashboard }: { detail: TagDetail; dashboar
   return (
     <>
       <div className="detail-grid" data-structure-page="true">
+        <TagQrPanel displayName={detail.displayName} tagId={detail.tagId} />
         {panels.map((panel) => (
           <StructurePanel
             dashboard={dashboard}

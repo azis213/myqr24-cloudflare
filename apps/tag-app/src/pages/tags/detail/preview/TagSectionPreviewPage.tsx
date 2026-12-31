@@ -9,7 +9,7 @@ import { Link, useParams } from "react-router-dom";
  * laden oder speichern nichts.
  */
 
-export type TagSectionKey = "settings" | "content" | "ownership" | "dashboard";
+export type TagSectionKey = "settings" | "content" | "dashboard";
 
 interface SectionPreview {
   eyebrow: string;
@@ -44,19 +44,6 @@ const SECTIONS: Record<TagSectionKey, SectionPreview> = {
       "Medien und Galerie",
       "Verlauf und Veröffentlichen",
       "Berechtigungen je Block",
-    ],
-  },
-  ownership: {
-    eyebrow: "Besitz",
-    title: "Besitz & Übergabe (Vorschau)",
-    description:
-      "Besitzer, Besitzverlauf und Übergabe an eine andere Person. Die Daten liegen in `tag_ownership`; diese Vorschau zeigt nur die Struktur.",
-    etappe: "T6",
-    planned: [
-      "Aktueller Besitzer",
-      "Besitzverlauf",
-      "TAG übergeben (Übergabe-PIN)",
-      "Claim-Status",
     ],
   },
   dashboard: {

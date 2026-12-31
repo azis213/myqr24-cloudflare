@@ -147,7 +147,7 @@ das TAG angelegt oder geclaimt wird:
 
 | Weg | Starttyp | Beleg im Datensatz |
 | --- | --- | --- |
-| **Anlegen** (`POST /api/v1/tags { name?, tagType }`) | `tagType` aus dem Request; ohne Angabe `range.tag_type` | `tag_issuance.block_id = <rangeId>` |
+| **Anlegen** (`POST /api/v1/tags { name? }`) | `range.tag_type` der Ausgabe-Range; die UI sendet keinen Typ | `tag_issuance.block_id = <rangeId>` |
 | **Claim** (Erstclaim) | `range.tag_type` der Treffer-Range | `claim_range_id`, `claim_group_id` |
 | **Re-Claim** | unverändert (kein Typwechsel) | – |
 | **Reset** (`POST /type/reset`) | `text` (bewusster Minimalzustand) | – |
@@ -156,9 +156,10 @@ das TAG angelegt oder geclaimt wird:
 Regeln:
 
 1. **Kopie, keine Referenz:** Wird `tag_type` in der Range geändert, gilt das nur für **künftige** TAGs.
-2. **Beim Anlegen wählt der Nutzer den Typ** (`tagType` im Body, geprüft gegen `TAG_TYPES`; unbekannt →
-   `400 tag_type_invalid`). Fehlt der Wert, gilt der Starttyp der Range. **Beim Claim** entscheidet
-   ausschließlich `tag_ranges.tag_type`; ein Typ im Claim-Body wird ignoriert.
+2. **Beim Anlegen und beim Claim entscheidet die Range.** `tag_ranges.tag_type` ist der Starttyp; die
+   TAG-App bietet keine Typwahl mehr an. Ein `tagType` im Anlege-Body bleibt API-kompatibel (geprüft
+   gegen `TAG_TYPES`, unbekannt → `400 tag_type_invalid`), wird von der Oberfläche aber nicht gesendet.
+   Den Typ ändert der Owner später in den Einstellungen (§7.5).
 3. **Eine Range hat genau eine Rolle.** `free`/`issuance` vergeben neue IDs, `claimable` wird
    geclaimt, `test` ist ein Anker. Der Zähler der Range setzt das voraus (§12.1).
 4. **IDs entstehen im Bereich der Range.** `decoded = start + offset`, public ID per Codec-Encode;
@@ -716,7 +717,7 @@ Zustand, und kommt von hier in jede Detailansicht.
 
 | Zustand                                        | Anzeige                                                                                                  |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Kein TAG im Konto                              | vier Karten der TAG-Arten + `Ersten TAG anlegen`                                                       |
+| Kein TAG im Konto                              | Hinweis auf „+ TAG hinzufügen“ in der Seitenleiste (kein eigener Anlege-Button auf der Übersicht)          |
 | Laden                                          | 3 Skeleton-Zeilen                                                                                        |
 | Fehler                                         | `Liste konnte nicht geladen werden.` + `Erneut versuchen`                                            |
 | Gesperrt (`suspended`)                       | Zeile sichtbar, Hauptbutton wird `Details`                                                             |
@@ -735,28 +736,38 @@ Zustand, und kommt von hier in jede Detailansicht.
 
 ## 6. TAG hinzufügen `/accounts/tags/new`
 
-Die Seite heißt in Navigation und Kopf `TAG hinzufügen` (§4.1). Sie bietet vier Wege: **Claim per PIN**,
-**Kennung**, **Scan** und **Anlegen**. Claim, Kennung und Scan beschreibt die
+Die Seite heißt in Navigation und Kopf `TAG hinzufügen` (§4.1). Sie ist der **einzige** Weg,
+ein TAG in das Konto zu holen, und bietet drei Eingänge:
+
+| # | Weg | Eingabe | Ergebnis |
+| --- | --- | --- | --- |
+| 1 | **TAG scannen** | Kamera; bei einer Claim-Range fragt der Dialog die Claim-PIN ab | `POST /api/v1/claim` |
+| 2 | **Freies TAG** | Name (optional); Typ und Startseite kommen aus der Free-Range | `POST /api/v1/tags` |
+| 3 | **TAG per Kennung** | Kennung + Claim-PIN („TAG-Übernehmen“) | `POST /api/v1/claim` |
+
+Ein **Anlege-Button auf der Übersicht „Meine Tags“ gibt es nicht** – der Einstieg liegt im normalen
+Menü (`+ TAG hinzufügen`, §4.1). Claim, Kennung und Scan beschreibt die
 [`Tag-Claiming-Spezifikation.md`](Tag-Claiming-Spezifikation.md).
 
-### 6.1 Anlegen (einziger Weg)
+### 6.1 Freies TAG aus der Free-Range (einziger Anlegeweg)
 
-Ein TAG entsteht in **einem** Schritt: Name (optional) und Typ wählen, „TAG erstellen", fertig. Es gibt
-keinen Assistenten, keinen Tarifschritt und keine Zahlung beim Anlegen.
+Ein freies TAG entsteht in **einem** Schritt: Name (optional) eingeben, „TAG aus Free-Range
+anlegen“, fertig. Es gibt keinen Assistenten, keine Typwahl, keinen Tarifschritt und keine Zahlung.
 
 | Schritt | Oberfläche | API |
 | --- | --- | --- |
-| 1 | `+ TAG hinzufügen` → `TAG anlegen`: Namensfeld und fünf Typkarten (`ART_DEFINITIONS`) | `POST /api/v1/tags` mit `{ name?, tagType }` |
-| 2 | Antwort `201 { tagId, tagType, status, tier, region, rangeId, validUntil? }` | – |
-| 3 | Zurück zu „Meine Tags"; das neue TAG steht sofort in der Liste. Details folgen in den Einstellungen | – |
+| 1 | `+ TAG hinzufügen` → `Freies TAG`: Namensfeld und Hinweis auf den Starttyp der Range | `GET /api/v1/tags/issuance` (Typ, Free-Laufzeit, freie Plätze) |
+| 2 | `POST /api/v1/tags` mit `{ name? }` – **ohne** `tagType` | Server zieht die ID aus der Range |
+| 3 | Antwort `201 { tagId, tagType, status, tier, region, rangeId, validUntil? }` | – |
+| 4 | Zurück zu „Meine Tags“; das neue TAG steht sofort in der Liste | – |
 
 | Regel | Festlegung |
 | --- | --- |
 | Name | optional; ohne Eingabe `Mein TAG <TAG-ID>`, sonst max. 60 Zeichen |
-| Typ | **wählbar** (fünf Karten); ohne Auswahl gilt der Starttyp der Range (§2.1.2) |
+| Typ | **nicht wählbar** – kommt aus `tag_ranges.tag_type` der Ausgabe-Range (§2.1.2); änderbar in den Einstellungen (§7.5) |
 | Tarif | **nicht wählbar** – kommt aus dem Konto (§8.1.1) |
 | Kontingent | eigene TAGs je Tarif (`tag-count`): Free 3, Starter 10, Standard 25, Comfort 50, Premium/All 100; **Claims zählen nicht** (§8.1.2) |
-| Inhalt | Initialinhalt des gewählten Typs (§2.1.3) |
+| Inhalt | Initialinhalt des Starttyps (§2.1.3) |
 | Dauer | ein Klick, kein Zwischenschritt, kein Client-Entwurf |
 | Nach Erfolg | TAG existiert und ist konfigurierbar (§7) und – im Entwurf – löschbar (§10.3) |
 
@@ -769,15 +780,23 @@ Weiterleitungsziel, Inhalte, Tarif – passiert in der Detailansicht (§7), nich
 2. **Kontingent prüfen:** `limit` = aktives Konto-Feature `tag-count`, sonst `price-tiers.tagsPerAccount`
    des Plans (Free 3, Premium 100). `used` = eigene TAGs (`tag_ownership.source != 'claim'`,
    `revoked_at IS NULL`). `used ≥ limit` → `409 tag_limit_reached` (mit `used`, `limit`, `plan`).
-3. **Ausgabe-Range** wählen: `tag_ranges` mit `range_type IN ('free','issuance')` und Status `open`/`limited`.
+3. **Ausgabe-Range** wählen: `tag_ranges` mit `range_type IN ('free','issuance')`, Status `open`/`limited`
+   und **freiem Platz** (`counter < end − start + 1`). Erschöpfte Ranges werden übersprungen, damit eine
+   zweite Charge weiterläuft. Gibt es Ranges, aber keine mit Platz → `409 range_exhausted`; gar keine
+   Ausgabe-Range → `503 issuance_unavailable`.
 4. **Offset atomar ziehen:** `UPDATE tag_ranges SET counter = counter + 1 … WHERE counter < limit RETURNING counter`;
    kein Datensatz → `409 range_exhausted`.
 5. **Wert und ID:** `decoded = start + (counter − 1)`, danach Codec-Encode → `tagId`
-   (`503 codec_unavailable`, wenn der Codec nicht antwortet; der Offset wird freigegeben).
+   (`503 codec_unavailable`, wenn der Codec nicht antwortet; der Offset wird freigegeben – nur der
+   eigene, `WHERE counter = <gezogener Offset>`).
 6. **Kollision:** existiert die `tag_id` bereits in `tag_routing`, nächster Offset (max. 5 Versuche).
-7. **Datensatz:** `tag_type` = gewählter Typ (Fallback `range.tag_type`), `tag_text = defaultTagText(startType)`, `tier` aus dem Konto,
+7. **Datensatz:** `tag_type = range.tag_type` (die UI sendet keinen Typ; ein `tagType` im Body bleibt
+   API-kompatibel), `tag_text = defaultTagText(startType)`, `tier` aus dem Konto,
    `status` nach §9.1, `tag_issuance.block_id = range.range_id`.
 8. Antwort `201` mit `tagId`, `tagType`, `status`, `tier`, `region`, `rangeId` (`validUntil` bei Free).
+
+Die Seite zeigt vorab `GET /api/v1/tags/issuance` (`{ available, tagType, minTier, freeDays, testSlotFree }`),
+damit der Starttyp sichtbar ist; die Antwort ist reine Information und entscheidet nichts.
 
 ### 6.3 Fehlerfälle beim Anlegen
 
@@ -788,7 +807,7 @@ Weiterleitungsziel, Inhalte, Tarif – passiert in der Detailansicht (§7), nich
 | Range erschöpft | `409 range_exhausted` | „Dieser TAG-Vorrat ist aufgebraucht.“ + Support-Link |
 | Codec nicht erreichbar | `503 codec_unavailable` | „Bitte in einem Moment erneut versuchen.“ |
 | Kontingent ausgeschöpft | `409 tag_limit_reached` (`used`, `limit`, `plan`) | „Dein Kontingent ist ausgeschöpft" + Hinweis auf TAG-Pakete |
-| Typ ungültig | `400 tag_type_invalid` (Feld `tagType`) | – (die Oberfläche bietet nur gültige Karten) |
+| Typ ungültig | `400 tag_type_invalid` (Feld `tagType`) | – (die Oberfläche sendet keinen Typ mehr) |
 | Name ungültig | `400 validation_failed` (Feld `name`) | Feldfehler am Eingabefeld |
 | Kollision nach 5 Versuchen | `503 issuance_unavailable` | wie oben |
 
@@ -889,6 +908,7 @@ Aufbau von oben nach unten:
 | Aktivität | Zeitverlauf (Stunde/Tag umschaltbar) | nur wenn Daten vorhanden |
 | Teilnahme / Meldungen | Punkteraster bzw. letzte Meldungen | `event` / `lost-found` |
 | **TAG-Speicher** | Werte, Balken, Warnung (7.7) | immer (7.7.2) |
+| **QR & Link** | Button `QR-Code anzeigen`; Code entsteht im Client, Download PNG/SVG (7.4.3) | immer |
 
 #### 7.4.1 Kennzahl je Typ
 
@@ -913,6 +933,23 @@ Aufbau von oben nach unten:
 `Ziel testen` ist der **Test-Knopf** der Weiterleitung: Er prüft nicht nur die URL, sondern zeigt das
 Ergebnis. Ist das Ziel ungültig, ist der Knopf deaktiviert und ein Hinweis nennt den Grund (kein HTTPS,
 interner Host, leer).
+
+#### 7.4.3 QR & Link
+
+Die Übersicht enthält **ein** Panel „QR & Link" für jeden TAG-Typ. Es rendert **nicht** automatisch –
+erst der Klick erzeugt den Code, damit jede Übersicht leicht bleibt:
+
+| Element | Festlegung |
+| --- | --- |
+| Ausgangszustand | Button `QR-Code anzeigen` (`aria-expanded="false"`) + Scan-Adresse in Anzeigeform (`s.`/`p.myqr24.com/t/<tagId>`) |
+| Erzeugung | **im Client** (`qrcode`, Fehlerkorrektur `M`) aus der kanonischen Scan-URL (`scanTagUrl`, §7.4/`scanOrigin.ts`); die Bibliothek wird erst beim Klick nachgeladen |
+| Anzeige | Inline-SVG (`role="img"`, Markenfarbe `#0A2540`, Ruhezone 4 Module) |
+| Download | `PNG` (1024 px, Ruhezone 4 Module) und `SVG`; Dateiname `myqr24-<tagId>.png` bzw. `.svg` |
+| Weitere Aktionen | `Link kopieren`, `QR-Code ausblenden` |
+| Kein Server | kein Endpunkt liefert Bilder; nichts wird gespeichert oder protokolliert |
+
+Der QR enthält dieselbe Adresse wie der gedruckte TAG. Die früheren Struktur-Platzhalter `qr`
+(Arten `text` und `redirect`) entfallen: Das Panel ist echt und für alle Typen gleich.
 
 ### 7.5 Einstellungen (der einzige Schreibort)
 
@@ -1378,7 +1415,7 @@ Neu für die Verwaltung:
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | `GET /api/v1/tags`                        | eigene TAGs: `?q=&sort=&status=&art=&region=&free=&cursor=&limit=`; Antwort `{ items[], counts{}, nextCursor }`                                | Bearer                        |
 | `POST /api/v1/tags`                       | TAG anlegen: `{ name? }`; TAG-ID aus der Ausgabe-Range (Counter + Codec-Encode), Starttyp aus `tag_ranges.tag_type` (§2.1.2), `tier` aus dem Konto (§8.1.1)                                                                                    | Bearer                        |
-| `GET /api/v1/tags/issuance`               | Verfügbarkeit prüfen (Art, Block, Test-Slot, Kontingent) – ohne Nebenwirkung                                                                    | Bearer                        |
+| `GET /api/v1/tags/issuance`               | Range-Info der Anlege-Seite: `{ available, tagType, minTier, freeDays, testSlotFree }` – ohne Nebenwirkung; `available:false` = kein Vorrat (`409 range_exhausted` bzw. `503 issuance_unavailable`) | Bearer                        |
 | `GET /api/v1/tags/{tagId}`                | Kopf und Eckdaten eines TAGs                                                                                                                       | Bearer                        |
 | `PATCH /api/v1/tags/{tagId}`              | Name, Untertitel, Typtextfelder (`details` wird zusammengeführt) und `tagText` ändern                                                                                                               | Bearer                        |
 | `GET /api/v1/tags/{tagId}/dashboard`      | Kennzahlen der Übersicht inkl. TAG-Speicher (7.9)                                                                                                                    | Bearer                        |
@@ -1405,9 +1442,9 @@ Neu für die Verwaltung:
 | `PUT /api/v1/tags/{tagId}/type` | Typ setzen; **Wechsel** nur mit `{ tagType, reset: true }`, sonst `409 reset_required` | Bearer |
 | `POST /api/v1/tags/{tagId}/type/reset` | Inhalte/Dateien löschen und auf `text` mit Initialtext zurücksetzen (§2.1.1) | Bearer |
 | `PUT /api/v1/tags/{tagId}/status` | `{ status: "active" }` bzw. `{ status: "deactivated" }`; Owner darf nur diese zwei Werte | Bearer |
-| `GET /api/v1/tags/{tagId}/claim-pin` | Übergabe-PIN: `{ configured, expiresAt }` – **nie** die PIN selbst | Bearer |
-| `PUT /api/v1/tags/{tagId}/claim-pin` | Übergabe-PIN erzeugen/ersetzen (`{ pin?, expiresInDays? }`); Klartext **einmalig** in der Antwort | Bearer |
-| `DELETE /api/v1/tags/{tagId}/claim-pin` | Übergabe-PIN widerrufen | Bearer |
+| `GET /api/v1/tags/{tagId}/claim-pin` | Übergabe-PIN: `{ configured, expiresAt? }` – **nie** die PIN selbst | Bearer |
+| `PUT /api/v1/tags/{tagId}/claim-pin` | Übergabe-PIN erzeugen/ersetzen (`{ pin?, expiresInDays? }`); ohne `pin` 8 Ziffern zufällig, `expiresInDays` 1…90 (Default 14); Klartext **einmalig** in der Antwort. Nur `status = active` (`409 invalid_transition`) | Bearer |
+| `DELETE /api/v1/tags/{tagId}/claim-pin` | Übergabe-PIN widerrufen; `claim_state` fällt auf `NULL` | Bearer |
 
 Regeln: `status` ist die einzige frei schaltbare Zustandsachse des Owners; `suspended` und
 `deletion_pending` bleiben Administration. Ein Wechsel auf `deactivated` wirkt sofort – der Edge-Router
@@ -1448,7 +1485,8 @@ antwortet neutral `404`, die TAG-App zeigt den Zustand `inaktiv` (§5.1).
 `preset_not_allowed`, `tier_too_low`, `region_mismatch`, `issuance_unavailable`,
 `test_slot_busy`, `quota_exceeded`, `unauthenticated`, `forbidden`, `tag_not_found`,
 `tag_not_deletable`, `payment_unavailable`, `already_owned`, `codec_unavailable`,
-`invalid_entry`, `limit_reached`.
+`invalid_entry`, `limit_reached`, `range_exhausted`, `tag_limit_reached`,
+`invalid_transition`, `config_invalid`, `handover_failed`, `claim_failed` (Claim: `404` ohne Body).
 
 **Sammlung (3.7/3.8):** Es findet **keine** URL-Prüfung statt. Serverseitig wird nur getrimmt,
 Steuerzeichen entfernt und die Länge (1…255) geprüft; gespeichert wird `(id, account_sub, url,

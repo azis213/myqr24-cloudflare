@@ -219,6 +219,10 @@ export function ScannerPage() {
       window.location.assign(scan.scanUrl ?? scan.raw);
       return;
     }
+    if (action.id === "claim-tag") {
+      if (scan.tagId) navigate(`/accounts/tags/new?claim=${encodeURIComponent(scan.tagId)}`);
+      return;
+    }
     if (action.id === "open-link") {
       if (scan.url) window.open(scan.url, "_blank", "noopener,noreferrer");
       return;

@@ -11,13 +11,15 @@ const render = (path = "/accounts/tags/new") =>
   );
 
 describe("AddTagPage", () => {
-  it("zeigt die vier Eingänge mit dem Claim zuerst", () => {
+  it("zeigt die drei Eingänge: Scannen, Freies TAG, Kennung", () => {
     const html = render();
 
     expect(html).toContain("Wie möchtest du das TAG hinzufügen?");
-    for (const label of ["Claim per PIN", "TAG per Kennung", "TAG scannen", "TAG anlegen"]) {
+    for (const label of ["TAG scannen", "Freies TAG", "TAG per Kennung"]) {
       expect(html).toContain(label);
     }
+    // Vierter Weg entfällt: Anlegen ist jetzt „Freies TAG" ohne Typwahl.
+    expect(html).not.toContain("<strong>TAG anlegen</strong>");
     expect(html).toContain("wizard-art-grid");
   });
 
@@ -28,22 +30,24 @@ describe("AddTagPage", () => {
     expect(html).toContain("56cvus01p4");
   });
 
-  it("legt in einem Schritt an: Name, Typ, kein Assistent", () => {
+  it("legt ein freies TAG ohne Typwahl an", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <CreateTagSection create={async () => ({ tagId: "abc123", status: "draft", tier: "free", tagType: "event", region: "eu" })} onCancel={() => {}} />
+        <CreateTagSection
+          create={async () => ({ tagId: "abc123", status: "draft", tier: "free", tagType: "event", region: "eu" })}
+          issuance={async () => ({ available: true, tagType: "event", minTier: "standard", freeDays: 30, testSlotFree: true })}
+          onCancel={() => {}}
+        />
       </MemoryRouter>,
     );
 
     expect(html).toContain('id="new-tag-name"');
     expect(html).toContain("Name (optional)");
-    expect(html).toContain('role="radiogroup"');
-    for (const label of ["Veranstaltung", "Inhalte", "Lost &amp; Found", "Weiterleitung", "Text"]) {
-      expect(html).toContain(label);
-    }
-    // Der Standardtyp ist markiert.
-    expect(html).toContain('aria-checked="true"');
-    expect(html).toContain("TAG erstellen");
+    // Der Typ kommt aus der Free-Range, nicht aus einer Kartenwahl.
+    expect(html).not.toContain('role="radiogroup"');
+    expect(html).toContain("TAG-Typ aus der Range");
+    expect(html).toContain("TAG aus Free-Range anlegen");
+    expect(html).not.toContain("TAG erstellen");
 
     // Kein Assistent: kein Tarifschritt, keine Zahlung, kein „Weiter".
     expect(html).not.toContain("Zahlung");

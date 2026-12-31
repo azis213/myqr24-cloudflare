@@ -4,15 +4,15 @@ import { describe, expect, it } from "vitest";
 import { TagSectionPreviewPage, type TagSectionKey } from "./TagSectionPreviewPage";
 
 /**
- * Die vier TAG-Bereiche sind Platzhalter: Sie müssen die TAG-ID aus der Route
- * anzeigen, den geplanten Umfang nennen und zum TAG zurückführen. Geladen oder
- * gespeichert wird nichts.
+ * Die TAG-Bereiche ohne eigene Seite sind Platzhalter: Sie müssen die TAG-ID
+ * aus der Route anzeigen, den geplanten Umfang nennen und zum TAG zurückführen.
+ * Geladen oder gespeichert wird nichts. `Besitz & Übergabe` ist inzwischen eine
+ * echte Seite (`TagOwnershipPage`) und deshalb nicht mehr dabei.
  */
 
 const CASES: Array<{ section: TagSectionKey; path: string; title: string; etappe: string }> = [
   { section: "settings", path: "/accounts/tags/4f7k2m/settings", title: "Einstellungen (Vorschau)", etappe: "T8" },
   { section: "content", path: "/accounts/tags/4f7k2m/content", title: "Inhalte (Vorschau)", etappe: "T6" },
-  { section: "ownership", path: "/accounts/tags/4f7k2m/ownership", title: "Besitz & Übergabe (Vorschau)", etappe: "T6" },
   { section: "dashboard", path: "/accounts/tags/4f7k2m/dashboard", title: "Dashboard (Vorschau)", etappe: "T6" },
 ];
 

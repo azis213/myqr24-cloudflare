@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import type { TagType, TagListResponse, TagStatus } from "../../api/types";
 import type { TagSort } from "../../api/tags";
 import { TagCard } from "./TagCard";
@@ -92,9 +91,6 @@ export function TagsView(props: TagsViewProps) {
           <p className="eyebrow">Meine Tags</p>
           <p>Jeder TAG, seine Inhalte, sein Status.</p>
         </div>
-        <Link className="button button-primary" to="/accounts/tags/new">
-          + TAG hinzufügen
-        </Link>
       </div>
 
       <div className="tags-toolbar">
@@ -199,10 +195,12 @@ export function TagsView(props: TagsViewProps) {
             <button className="button button-secondary" onClick={onReset} type="button">
               Filter zurücksetzen
             </button>
-            <Link className="button button-primary" to="/accounts/tags/new">
-              Ersten TAG anlegen
-            </Link>
           </div>
+          {/* Kein zusaetzlicher Anlege-Button: Der Weg liegt im normalen Menue
+              (`+ TAG hinzufuegen`, Sidebar) - Spezifikation §5.4. */}
+          <p className="admin-note">
+            Neue TAGs legst du über „+ TAG hinzufügen“ in der Seitenleiste an.
+          </p>
         </div>
       )}
 

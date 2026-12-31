@@ -22,6 +22,7 @@ import { TagTextPage } from "./pages/tag/TagTextPage";
 import { TagLayout } from "./pages/tags/detail/TagLayout";
 import { TagOverviewRoute } from "./pages/tags/detail/TagOverview";
 import { TagAccessPage } from "./pages/tags/detail/access/TagAccessPage";
+import { TagOwnershipPage } from "./pages/tags/detail/ownership/TagOwnershipPage";
 import { TagSettingsPage } from "./pages/tags/detail/settings/TagSettingsPage";
 import { TagSectionPreviewPage } from "./pages/tags/detail/preview/TagSectionPreviewPage";
 import { NotificationsPage } from "./pages/notifications/NotificationsPage";
@@ -509,7 +510,7 @@ export function App() {
         <Route index element={<TagOverviewRoute />} />
         <Route path="access" element={<TagAccessPage />} />
         <Route path="content" element={<TagSectionPreviewPage section="content" />} />
-        <Route path="ownership" element={<TagSectionPreviewPage section="ownership" />} />
+        <Route path="ownership" element={<TagOwnershipPage />} />
         <Route path="settings" element={<TagSettingsPage />} />
         <Route path="type" element={<Navigate replace to="settings#typ" />} />
         <Route path="dashboard" element={<TagSectionPreviewPage section="dashboard" />} />

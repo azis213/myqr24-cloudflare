@@ -1,12 +1,13 @@
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { sessionToken } from "../../session/session";
 
 /**
  * Öffentliche Claim-Seite (Spezifikation § 5.6).
  *
  * Der Edge-Router leitet TAGs aus einer `claimable`-Range mit `?type=claimable`
- * hierher. Die Seite ist neutral, nennt den TAG nicht beim Namen und führt über
- * die Anmeldung in die Claim-Ausführung (`/accounts/tags/new?claim=…`).
+ * hierher. Angemeldete Nutzer landen ohne Zwischenschritt im Claim-Dialog der
+ * Verwaltung (Weg „TAG scannen → Claim-PIN"); ohne Sitzung bleibt die neutrale
+ * Seite mit Anmelde-Link, die den TAG nicht beim Namen nennt.
  */
 export interface ClaimTagPageProps {
   tagId: string;
@@ -14,7 +15,9 @@ export interface ClaimTagPageProps {
 
 export function ClaimTagPage({ tagId }: ClaimTagPageProps) {
   const claimTarget = `/accounts/tags/new?claim=${encodeURIComponent(tagId)}`;
-  const target = sessionToken() ? claimTarget : `/auth/start?returnTo=${encodeURIComponent(claimTarget)}`;
+  if (sessionToken()) return <Navigate replace to={claimTarget} />;
+
+  const target = `/auth/start?returnTo=${encodeURIComponent(claimTarget)}`;
 
   return (
     <main className="tag-page">
